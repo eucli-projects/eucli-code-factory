@@ -26,6 +26,7 @@ import (
 	instanceapp "eucli-code-factory/internal/instance/app"
 	jobapp "eucli-code-factory/internal/job/app"
 	job "eucli-code-factory/internal/job/domain"
+	mergequeueapp "eucli-code-factory/internal/mergequeue/app"
 	spaceapp "eucli-code-factory/internal/space/app"
 	space "eucli-code-factory/internal/space/domain"
 )
@@ -190,10 +191,13 @@ func serve(args []string) error {
 	files, dirs, runner := store.SpaceFiles{}, store.Dirs{}, repoadapter.Runner{}
 	spaces := spaceapp.New(spaceapp.Deps{
 		Git: gitClient, Files: files, Dirs: dirs, Directory: data,
-		Lock:         lockFile,
-		NewID:        newSpaceID,
-		Canonical:    store.Canonical,
-		Initializers: []spaceapp.Initializer{branchapp.RegistryInitializer{Registries: files}},
+		Lock:      lockFile,
+		NewID:     newSpaceID,
+		Canonical: store.Canonical,
+		Initializers: []spaceapp.Initializer{
+			branchapp.RegistryInitializer{Registries: files},
+			mergequeueapp.QueueInitializer{Queues: files, Git: gitClient},
+		},
 	})
 	timeouts := instanceapp.DefaultTimeouts()
 	branches := branchapp.New(branchapp.Deps{

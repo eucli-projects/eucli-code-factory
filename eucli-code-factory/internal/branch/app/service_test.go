@@ -197,7 +197,7 @@ func newFixture(t *testing.T) *fixture {
 		Dirs: osDirs{}, Now: func() time.Time { return time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC) },
 		DepsTimeout: time.Minute,
 	})
-	if err := (RegistryInitializer{Registries: f.regs}).InitSpace(root); err != nil {
+	if err := (RegistryInitializer{Registries: f.regs}).InitSpace(context.Background(), sp); err != nil {
 		t.Fatal(err)
 	}
 	return f

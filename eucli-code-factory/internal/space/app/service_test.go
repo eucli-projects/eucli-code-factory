@@ -102,10 +102,10 @@ func (l *locks) lock(path string) (io.Closer, error) {
 	}), nil
 }
 
-type countingInit struct{ roots []string }
+type countingInit struct{ spaces []Space }
 
-func (c *countingInit) InitSpace(root string) error {
-	c.roots = append(c.roots, root)
+func (c *countingInit) InitSpace(_ context.Context, sp Space) error {
+	c.spaces = append(c.spaces, sp)
 	return nil
 }
 
@@ -158,8 +158,11 @@ func TestInitCreatesLayoutAndRegisters(t *testing.T) {
 	if err != nil || cfg.MainBranch != "trunk" || cfg.Repo != "my-app" {
 		t.Fatalf("配置不对：%+v，%v", cfg, err)
 	}
-	if len(e.init.roots) != 1 || len(e.dir.list) != 1 {
-		t.Fatalf("应调用一次初始化并登记一次：%v，%v", e.init.roots, e.dir.list)
+	if len(e.init.spaces) != 1 || len(e.dir.list) != 1 {
+		t.Fatalf("应调用一次初始化并登记一次：%v，%v", e.init.spaces, e.dir.list)
+	}
+	if sp := e.init.spaces[0]; sp.Config != cfg || sp.Layout != l {
+		t.Fatalf("初始化器收到的开发空间不对：%+v", sp)
 	}
 
 	if _, err := s.Init(context.Background(), `https://example.com/owner/my-app.git`, parent); err == nil ||

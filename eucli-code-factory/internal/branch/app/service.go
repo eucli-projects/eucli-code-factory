@@ -89,8 +89,8 @@ type RegistryInitializer struct {
 }
 
 // InitSpace 为新建的开发空间写入空登记表。
-func (r RegistryInitializer) InitSpace(root string) error {
-	return r.Registries.SaveRegistry(root, branch.NewRegistry())
+func (r RegistryInitializer) InitSpace(_ context.Context, sp spaceapp.Space) error {
+	return r.Registries.SaveRegistry(sp.Layout.Root(), branch.NewRegistry())
 }
 
 // Opened 是开分支的结果。

@@ -41,9 +41,10 @@ type Directory interface {
 	SaveSpaces([]space.Registration) error
 }
 
-// Initializer 在创建开发空间时初始化其他模块负责的部分，例如登记表。
+// Initializer 在创建开发空间时初始化其他模块负责的部分，例如登记表与合并队列状态。
+// 调用时源码仓库已克隆、配置已写入。
 type Initializer interface {
-	InitSpace(root string) error
+	InitSpace(ctx context.Context, sp Space) error
 }
 
 // Deps 汇集开发空间用例依赖的外部能力。
@@ -148,8 +149,9 @@ func (s *Service) create(ctx context.Context, source, root, repo string) (space.
 	if err := s.d.Files.SaveConfig(root, cfg); err != nil {
 		return space.Registration{}, err
 	}
+	sp := Space{Config: cfg, Layout: layout}
 	for _, in := range s.d.Initializers {
-		if err := in.InitSpace(root); err != nil {
+		if err := in.InitSpace(ctx, sp); err != nil {
 			return space.Registration{}, err
 		}
 	}
