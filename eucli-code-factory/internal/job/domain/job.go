@@ -2,6 +2,7 @@ package domain
 
 import (
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -23,8 +24,17 @@ type Kind string
 
 const (
 	KindInit   Kind = "init"   // 创建开发空间；对象为目标路径
+	KindOpen   Kind = "open"   // 开分支；对象为分支名
 	KindVerify Kind = "verify" // 自测；对象为分支名
+	KindRetire Kind = "retire" // 退役分支；对象为分支名
 )
+
+// branchKinds 是作用于分支的作业类型，同一分支上这些作业互相冲突。
+var branchKinds = map[Kind]bool{KindOpen: true, KindVerify: true, KindRetire: true}
+
+func conflicts(a, b Kind) bool {
+	return a == b || (branchKinds[a] && branchKinds[b])
+}
 
 // State 是作业状态。
 type State string
@@ -43,7 +53,8 @@ type Job struct {
 	Space    string // 开发空间 ID；不属于任何开发空间的作业为空
 	Target   string // 作业对象，如分支名或目标路径
 	State    State
-	Reason   string // 失败原因
+	Reason   string          // 失败原因
+	Result   json.RawMessage // 成功时的结果，内容由作业类型约定
 	Created  time.Time
 	Started  time.Time
 	Finished time.Time
@@ -63,12 +74,12 @@ func (j *Job) Start(now time.Time) error {
 	return nil
 }
 
-// Succeed 把运行中的作业标记为成功。
-func (j *Job) Succeed(now time.Time) error {
+// Succeed 把运行中的作业标记为成功，并记录结果。
+func (j *Job) Succeed(now time.Time, result json.RawMessage) error {
 	if j.State != StateRunning {
 		return fmt.Errorf("作业 %s 处于 %s 状态，不能标记为成功", j.ID, j.State)
 	}
-	j.State, j.Finished = StateSucceeded, now
+	j.State, j.Result, j.Finished = StateSucceeded, result, now
 	return nil
 }
 
@@ -89,14 +100,14 @@ func (j Job) Done() bool {
 	return j.State == StateSucceeded || j.State == StateFailed
 }
 
-// Admit 判断新作业能否接纳：同一开发空间、同一对象上的同类作业，同时只能有一个。
+// Admit 判断新作业能否接纳：同一开发空间、同一对象上互相冲突的作业，同时只能有一个。
 func Admit(candidate Job, active []Job) error {
 	for _, a := range active {
 		if a.Done() {
 			continue
 		}
-		if a.Kind == candidate.Kind && a.Space == candidate.Space && a.Target == candidate.Target {
-			return fmt.Errorf("%s 作业 %s 正在处理 %s，同一对象上的同类作业同时只能有一个", a.Kind, a.ID, a.Target)
+		if conflicts(a.Kind, candidate.Kind) && a.Space == candidate.Space && a.Target == candidate.Target {
+			return fmt.Errorf("%s 作业 %s 正在处理 %s，不能同时进行 %s 作业", a.Kind, a.ID, a.Target, candidate.Kind)
 		}
 	}
 	return nil

@@ -172,28 +172,24 @@ func (c *Client) DeleteBranch(ctx context.Context, repo, branch string) error {
 	return err
 }
 
-// Worktree 是 git 登记的一个工作树。
-type Worktree struct {
-	Path   string // 本机路径
-	Branch string // 分离头指针时为空
-}
-
-// ListWorktrees 返回仓库登记的全部工作树，第一项是主检出。
-func (c *Client) ListWorktrees(ctx context.Context, repo string) ([]Worktree, error) {
+// WorktreeBranches 返回仓库登记的全部工作树（含主检出）：路径 → 所在分支，分离头指针时分支为空。
+func (c *Client) WorktreeBranches(ctx context.Context, repo string) (map[string]string, error) {
 	out, err := c.run(ctx, repo, "worktree", "list", "--porcelain", "-z")
 	if err != nil {
 		return nil, err
 	}
-	var list []Worktree
+	result := map[string]string{}
+	current := ""
 	for _, field := range strings.Split(out, "\x00") {
 		switch {
 		case strings.HasPrefix(field, "worktree "):
-			list = append(list, Worktree{Path: filepath.Clean(filepath.FromSlash(strings.TrimPrefix(field, "worktree ")))})
-		case strings.HasPrefix(field, "branch ") && len(list) > 0:
-			list[len(list)-1].Branch = strings.TrimPrefix(strings.TrimPrefix(field, "branch "), "refs/heads/")
+			current = filepath.Clean(filepath.FromSlash(strings.TrimPrefix(field, "worktree ")))
+			result[current] = ""
+		case strings.HasPrefix(field, "branch ") && current != "":
+			result[current] = strings.TrimPrefix(strings.TrimPrefix(field, "branch "), "refs/heads/")
 		}
 	}
-	return list, nil
+	return result, nil
 }
 
 // Changes 返回工作树中未提交的改动（含未跟踪文件，不含被忽略的文件）。

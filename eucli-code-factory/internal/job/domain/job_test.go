@@ -18,7 +18,7 @@ func TestLifecycle(t *testing.T) {
 	if j.State != StateQueued {
 		t.Fatalf("新作业应为排队中，实际：%s", j.State)
 	}
-	if err := j.Succeed(t0); err == nil {
+	if err := j.Succeed(t0, nil); err == nil {
 		t.Error("排队中的作业不能直接成功")
 	}
 	if err := j.Start(t0); err != nil {
@@ -27,10 +27,10 @@ func TestLifecycle(t *testing.T) {
 	if err := j.Start(t0); err == nil {
 		t.Error("运行中的作业不能再次开始")
 	}
-	if err := j.Succeed(t0.Add(time.Minute)); err != nil {
+	if err := j.Succeed(t0.Add(time.Minute), []byte(`{"ok":true}`)); err != nil {
 		t.Fatal(err)
 	}
-	if !j.Done() || j.Finished != t0.Add(time.Minute) {
+	if !j.Done() || j.Finished != t0.Add(time.Minute) || string(j.Result) != `{"ok":true}` {
 		t.Errorf("作业应已结束：%+v", j)
 	}
 	if err := j.Fail(t0, "迟到的失败"); err == nil {
@@ -67,6 +67,9 @@ func TestAdmit(t *testing.T) {
 	}
 	if err := Admit(New("j-6", KindVerify, "fedcba9876543210", "012-a/x", t0), active); err != nil {
 		t.Errorf("不同开发空间互不影响：%v", err)
+	}
+	if err := Admit(New("j-9", KindRetire, space, "012-a/x", t0), active); err == nil {
+		t.Error("分支正在自测时不能退役")
 	}
 
 	initA := New("j-7", KindInit, "", "E:/spaces/my-app-dev-space", t0)

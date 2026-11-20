@@ -1,0 +1,160 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"testing"
+	"time"
+
+	job "eucli-code-factory/internal/job/domain"
+)
+
+type memStore struct {
+	mu   sync.Mutex
+	jobs []job.Job
+}
+
+func (s *memStore) LoadJobs() ([]job.Job, error) { return append([]job.Job(nil), s.jobs...), nil }
+func (s *memStore) SaveJobs(l []job.Job) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.jobs = append([]job.Job(nil), l...)
+	return nil
+}
+
+func newManager(t *testing.T, store *memStore, maxBuilds int) *Manager {
+	t.Helper()
+	n := 0
+	var mu sync.Mutex
+	m, err := NewManager(store, job.Limits{MaxBuilds: maxBuilds}, time.Now, func() (job.ID, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		n++
+		return job.ID(fmt.Sprintf("j-%012d", n)), nil
+	}, t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(m.Shutdown)
+	return m
+}
+
+func TestSubmitRunsAndRecordsResult(t *testing.T) {
+	m := newManager(t, &memStore{}, 1)
+	j, err := m.Submit(job.KindInit, "", "E:/x", func(ctx context.Context) (any, error) {
+		return map[string]string{"id": "0123456789abcdef"}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := m.Wait(context.Background(), j.ID, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.State != job.StateSucceeded || string(got.Result) != `{"id":"0123456789abcdef"}` {
+		t.Fatalf("作业结果不对：%+v", got)
+	}
+}
+
+func TestFailureAndPanicBecomeFailedJobs(t *testing.T) {
+	m := newManager(t, &memStore{}, 1)
+	j1, _ := m.Submit(job.KindVerify, "s", "012-a/x", func(ctx context.Context) (any, error) {
+		return nil, errors.New("test 失败：3 项不通过")
+	})
+	j2, _ := m.Submit(job.KindVerify, "s", "012-a/y", func(ctx context.Context) (any, error) {
+		panic("boom")
+	})
+	for id, want := range map[job.ID]string{j1.ID: "test 失败：3 项不通过", j2.ID: "内部错误：boom"} {
+		got, _ := m.Wait(context.Background(), id, 5*time.Second)
+		if got.State != job.StateFailed || got.Reason != want {
+			t.Errorf("作业 %s 应失败并记录原因 %q，实际：%+v", id, want, got)
+		}
+	}
+}
+
+func TestConflictingJobRejected(t *testing.T) {
+	m := newManager(t, &memStore{}, 1)
+	release := make(chan struct{})
+	j, err := m.Submit(job.KindVerify, "s", "012-a/x", func(ctx context.Context) (any, error) {
+		<-release
+		return nil, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Submit(job.KindRetire, "s", "012-a/x", func(ctx context.Context) (any, error) { return nil, nil }); err == nil {
+		t.Error("分支自测期间退役应被拒绝")
+	}
+	close(release)
+	if got, _ := m.Wait(context.Background(), j.ID, 5*time.Second); got.State != job.StateSucceeded {
+		t.Fatalf("作业应成功：%+v", got)
+	}
+	if _, err := m.Submit(job.KindRetire, "s", "012-a/x", func(ctx context.Context) (any, error) { return nil, nil }); err != nil {
+		t.Errorf("自测结束后应能退役：%v", err)
+	}
+}
+
+func TestWaitReturnsCurrentStateOnTimeout(t *testing.T) {
+	m := newManager(t, &memStore{}, 1)
+	release := make(chan struct{})
+	defer close(release)
+	j, _ := m.Submit(job.KindVerify, "s", "012-a/x", func(ctx context.Context) (any, error) {
+		<-release
+		return nil, nil
+	})
+	got, err := m.Wait(context.Background(), j.ID, 50*time.Millisecond)
+	if err != nil || got.Done() {
+		t.Fatalf("超时时应返回未结束的作业：%+v，%v", got, err)
+	}
+	if _, err := m.Wait(context.Background(), "j-missing", time.Millisecond); err == nil {
+		t.Error("不存在的作业应当报错")
+	}
+}
+
+func TestRestartFailsUnfinishedJobs(t *testing.T) {
+	store := &memStore{jobs: []job.Job{job.New("j-000000000009", job.KindVerify, "s", "012-a/x", time.Now())}}
+	m := newManager(t, store, 1)
+	got, err := m.Get("j-000000000009")
+	if err != nil || got.State != job.StateFailed || got.Reason != "服务器重启，作业中断" {
+		t.Fatalf("重启后未结束的作业应标记为失败：%+v，%v", got, err)
+	}
+}
+
+func TestBuildGateLimitsConcurrency(t *testing.T) {
+	m := newManager(t, &memStore{}, 1)
+	release, err := m.AcquireBuild(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if _, err := m.AcquireBuild(ctx); err == nil {
+		t.Fatal("名额用完时应等待，直到超时")
+	}
+	release()
+	r2, err := m.AcquireBuild(context.Background())
+	if err != nil {
+		t.Fatalf("释放后应能获得名额：%v", err)
+	}
+	r2()
+}
+
+func TestHistoryIsBounded(t *testing.T) {
+	store := &memStore{}
+	m := newManager(t, store, 1)
+	for i := 0; i < historyLimit+10; i++ {
+		j, err := m.Submit(job.KindVerify, "s", fmt.Sprintf("012-a/x%d", i), func(ctx context.Context) (any, error) { return nil, nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = m.Wait(context.Background(), j.ID, 5*time.Second)
+	}
+	m.mu.Lock()
+	n := len(m.order)
+	m.mu.Unlock()
+	if n > historyLimit {
+		t.Fatalf("保留的作业数 %d 超过上限 %d", n, historyLimit)
+	}
+}

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -52,19 +53,13 @@ func (d ServerData) SaveServerConfig(c ServerConfig) error {
 	return writeTOML(d.configPath(), c)
 }
 
-// SpaceRecord 是一条开发空间登记。
-type SpaceRecord struct {
-	ID   space.ID
-	Root string
-}
-
 type spaceJSON struct {
 	ID   string `json:"id"`
 	Root string `json:"root"`
 }
 
 // LoadSpaces 读取已登记的开发空间；尚无登记时返回空列表。
-func (d ServerData) LoadSpaces() ([]SpaceRecord, error) {
+func (d ServerData) LoadSpaces() ([]space.Registration, error) {
 	var list []spaceJSON
 	if _, err := os.Stat(d.spacesPath()); errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -72,19 +67,19 @@ func (d ServerData) LoadSpaces() ([]SpaceRecord, error) {
 	if err := readJSON(d.spacesPath(), &list); err != nil {
 		return nil, err
 	}
-	out := make([]SpaceRecord, 0, len(list))
+	out := make([]space.Registration, 0, len(list))
 	for _, s := range list {
 		id, err := space.ParseID(s.ID)
 		if err != nil {
 			return nil, fmt.Errorf("%s 损坏：%w", d.spacesPath(), err)
 		}
-		out = append(out, SpaceRecord{ID: id, Root: s.Root})
+		out = append(out, space.Registration{ID: id, Root: s.Root})
 	}
 	return out, nil
 }
 
 // SaveSpaces 写入已登记的开发空间。
-func (d ServerData) SaveSpaces(list []SpaceRecord) error {
+func (d ServerData) SaveSpaces(list []space.Registration) error {
 	out := make([]spaceJSON, 0, len(list))
 	for _, s := range list {
 		out = append(out, spaceJSON{ID: s.ID.String(), Root: s.Root})
@@ -93,15 +88,16 @@ func (d ServerData) SaveSpaces(list []SpaceRecord) error {
 }
 
 type jobJSON struct {
-	ID       string    `json:"id"`
-	Kind     string    `json:"kind"`
-	Space    string    `json:"space,omitempty"`
-	Target   string    `json:"target,omitempty"`
-	State    string    `json:"state"`
-	Reason   string    `json:"reason,omitempty"`
-	Created  time.Time `json:"created"`
-	Started  time.Time `json:"started"`
-	Finished time.Time `json:"finished"`
+	ID       string          `json:"id"`
+	Kind     string          `json:"kind"`
+	Space    string          `json:"space,omitempty"`
+	Target   string          `json:"target,omitempty"`
+	State    string          `json:"state"`
+	Reason   string          `json:"reason,omitempty"`
+	Result   json.RawMessage `json:"result,omitempty"`
+	Created  time.Time       `json:"created"`
+	Started  time.Time       `json:"started"`
+	Finished time.Time       `json:"finished"`
 }
 
 // LoadJobs 读取作业记录；尚无记录时返回空列表。
@@ -117,7 +113,7 @@ func (d ServerData) LoadJobs() ([]job.Job, error) {
 	for _, j := range list {
 		out = append(out, job.Job{
 			ID: job.ID(j.ID), Kind: job.Kind(j.Kind), Space: j.Space, Target: j.Target,
-			State: job.State(j.State), Reason: j.Reason,
+			State: job.State(j.State), Reason: j.Reason, Result: j.Result,
 			Created: j.Created, Started: j.Started, Finished: j.Finished,
 		})
 	}
@@ -130,7 +126,7 @@ func (d ServerData) SaveJobs(list []job.Job) error {
 	for _, j := range list {
 		out = append(out, jobJSON{
 			ID: string(j.ID), Kind: string(j.Kind), Space: j.Space, Target: j.Target,
-			State: string(j.State), Reason: j.Reason,
+			State: string(j.State), Reason: j.Reason, Result: j.Result,
 			Created: j.Created, Started: j.Started, Finished: j.Finished,
 		})
 	}

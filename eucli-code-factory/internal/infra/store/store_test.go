@@ -96,7 +96,7 @@ func TestServerData(t *testing.T) {
 	if list, err := d.LoadSpaces(); err != nil || len(list) != 0 {
 		t.Fatalf("尚无登记时应返回空列表：%v，%v", list, err)
 	}
-	spaces := []SpaceRecord{{ID: "0123456789abcdef", Root: `E:\spaces\my-app-dev-space`}}
+	spaces := []space.Registration{{ID: "0123456789abcdef", Root: `E:\spaces\my-app-dev-space`}}
 	if err := d.SaveSpaces(spaces); err != nil {
 		t.Fatal(err)
 	}

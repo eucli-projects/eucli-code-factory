@@ -125,3 +125,25 @@ func TestZeroCellPanics(t *testing.T) {
 	}()
 	NewLayout("root", "my-app").Worktree(Cell{})
 }
+
+func TestRepoNameFromSource(t *testing.T) {
+	cases := map[string]string{
+		`E:\projects\my-app`:                     "my-app",
+		`E:\projects\my-app\`:                    "my-app",
+		"/home/u/my-app":                         "my-app",
+		"https://github.com/owner/my-app.git":    "my-app",
+		"git@github.com:owner/my-app.git":        "my-app",
+		"https://example.com/owner/Tool.Kit.git": "Tool.Kit",
+	}
+	for src, want := range cases {
+		got, err := RepoNameFromSource(src)
+		if err != nil || got != want {
+			t.Errorf("RepoNameFromSource(%q) = %q，%v；应为 %q", src, got, err, want)
+		}
+	}
+	for _, bad := range []string{"", "https://x.com/owner/runtime.git", `E:\x\.git`} {
+		if _, err := RepoNameFromSource(bad); err == nil {
+			t.Errorf("RepoNameFromSource(%q) 应当失败", bad)
+		}
+	}
+}

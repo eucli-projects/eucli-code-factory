@@ -99,12 +99,18 @@ func TestCloneWorktreesAndStatus(t *testing.T) {
 		t.Fatalf("工作树应以相对路径连接，实际：%q，%v", link, err)
 	}
 
-	list, err := c.ListWorktrees(ctx, repo)
+	list, err := c.WorktreeBranches(ctx, repo)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list) != 2 || !strings.EqualFold(list[1].Path, wt) || list[1].Branch != "012-a/x" {
-		t.Fatalf("工作树列表不对：%+v", list)
+	found := false
+	for path, b := range list {
+		if strings.EqualFold(path, wt) && b == "012-a/x" {
+			found = true
+		}
+	}
+	if len(list) != 2 || !found {
+		t.Fatalf("工作树列表不对：%v", list)
 	}
 
 	head, err := c.Head(ctx, wt)
@@ -133,8 +139,8 @@ func TestCloneWorktreesAndStatus(t *testing.T) {
 	if err := c.DeleteBranch(ctx, repo, "012-a/x"); err != nil {
 		t.Fatal(err)
 	}
-	if list, _ := c.ListWorktrees(ctx, repo); len(list) != 1 {
-		t.Fatalf("删除后只应剩主检出：%+v", list)
+	if list, _ := c.WorktreeBranches(ctx, repo); len(list) != 1 {
+		t.Fatalf("删除后只应剩主检出：%v", list)
 	}
 }
 
