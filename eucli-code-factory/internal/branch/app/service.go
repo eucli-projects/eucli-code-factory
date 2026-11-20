@@ -83,9 +83,14 @@ type Service struct {
 // New 创建分支服务。
 func New(d Deps) *Service { return &Service{d: d} }
 
+// RegistryInitializer 在创建开发空间时写入空登记表。
+type RegistryInitializer struct {
+	Registries Registries
+}
+
 // InitSpace 为新建的开发空间写入空登记表。
-func (s *Service) InitSpace(root string) error {
-	return s.d.Registries.SaveRegistry(root, branch.NewRegistry())
+func (r RegistryInitializer) InitSpace(root string) error {
+	return r.Registries.SaveRegistry(root, branch.NewRegistry())
 }
 
 // Opened 是开分支的结果。

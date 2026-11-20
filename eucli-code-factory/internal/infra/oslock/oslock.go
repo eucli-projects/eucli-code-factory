@@ -37,3 +37,6 @@ func (l *Lock) Unlock() error {
 	cerr := l.f.Close()
 	return errors.Join(uerr, cerr)
 }
+
+// Close 释放锁，使 Lock 可以作为 io.Closer 使用。
+func (l *Lock) Close() error { return l.Unlock() }

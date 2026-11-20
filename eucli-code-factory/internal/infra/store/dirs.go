@@ -5,7 +5,21 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 )
+
+// Canonical 把已存在的路径规范为绝对、真实的形式：解析符号链接，Windows 上展开短文件名。
+func Canonical(path string) (string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", fmt.Errorf("无法取得 %s 的绝对路径：%w", path, err)
+	}
+	real, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return "", fmt.Errorf("无法解析 %s：%w", abs, err)
+	}
+	return real, nil
+}
 
 // Dirs 操作运行区等目录。
 type Dirs struct{}

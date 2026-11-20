@@ -1,0 +1,290 @@
+openapi: 3.0.3
+info:
+  title: eucli-code-factory
+  description: |
+    eucli-cfd（服务器）与客户端之间的接口约定，是两者之间接口的唯一定义。
+    每个请求都必须携带：
+    - Authorization: Bearer <Key>
+    - X-Eucli-Api-Version: 接口版本（见 internal/api 中的 APIVersion）
+    出错时返回 Error，error 字段说明原因。
+  version: "1"
+security:
+  - bearerAuth: []
+paths:
+  /v1/ping:
+    get:
+      operationId: ping
+      summary: 检查连接、Key 与接口版本
+      responses:
+        "200":
+          description: 服务器信息
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ping" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/spaces:
+    get:
+      operationId: listSpaces
+      summary: 列出已登记的开发空间
+      responses:
+        "200":
+          description: 已登记的开发空间
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Registration" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/spaces/init:
+    post:
+      operationId: initSpace
+      summary: 创建开发空间并登记（作业）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InitRequest" }
+      responses:
+        "202": { $ref: "#/components/responses/Job" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/spaces/register:
+    post:
+      operationId: registerSpace
+      summary: 登记已有的开发空间
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PathRequest" }
+      responses:
+        "200":
+          description: 登记结果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Registration" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/spaces/{id}:
+    delete:
+      operationId: unregisterSpace
+      summary: 取消登记，不删除开发空间
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+      responses:
+        "204":
+          description: 已取消登记
+        default: { $ref: "#/components/responses/Error" }
+  /v1/spaces/{id}/status:
+    get:
+      operationId: spaceStatus
+      summary: 开发空间的状态
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+      responses:
+        "200":
+          description: 状态
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Status" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/resolve:
+    post:
+      operationId: resolve
+      summary: 确定目录所在的开发空间与位置
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PathRequest" }
+      responses:
+        "200":
+          description: 位置
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Location" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/spaces/{id}/branches/open:
+    post:
+      operationId: openBranch
+      summary: 开分支（作业）
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+      requestBody: { $ref: "#/components/requestBodies/Branch" }
+      responses:
+        "202": { $ref: "#/components/responses/Job" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/spaces/{id}/branches/verify:
+    post:
+      operationId: verifyBranch
+      summary: 自测（作业）
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+      requestBody: { $ref: "#/components/requestBodies/Branch" }
+      responses:
+        "202": { $ref: "#/components/responses/Job" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/spaces/{id}/branches/retire:
+    post:
+      operationId: retireBranch
+      summary: 退役分支（作业）
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+      requestBody: { $ref: "#/components/requestBodies/Branch" }
+      responses:
+        "202": { $ref: "#/components/responses/Job" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/spaces/{id}/branches/env:
+    post:
+      operationId: branchEnv
+      summary: 在分支上执行本地命令所用的环境变量
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+      requestBody: { $ref: "#/components/requestBodies/Branch" }
+      responses:
+        "200":
+          description: 环境变量
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Env" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/jobs/{id}:
+    get:
+      operationId: getJob
+      summary: 查询作业；wait 大于 0 时最多等待这么多秒，直到作业结束
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: wait
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0, maximum: 300 }
+      responses:
+        "200": { $ref: "#/components/responses/Job" }
+        default: { $ref: "#/components/responses/Error" }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    SpaceID:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+  requestBodies:
+    Branch:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/BranchRequest" }
+  responses:
+    Error:
+      description: 错误
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Job:
+      description: 作业
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Job" }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+    Ping:
+      type: object
+      required: [version, apiVersion, git]
+      properties:
+        version: { type: string, description: 服务器版本 }
+        apiVersion: { type: string }
+        git: { type: string, description: 服务器所用 git 的路径与版本 }
+    Registration:
+      type: object
+      required: [id, root]
+      properties:
+        id: { type: string }
+        root: { type: string }
+    InitRequest:
+      type: object
+      required: [source, parent]
+      properties:
+        source: { type: string, description: 仓库地址或本地路径 }
+        parent: { type: string, description: 开发空间所在的目录（绝对路径） }
+    PathRequest:
+      type: object
+      required: [path]
+      properties:
+        path: { type: string }
+    BranchRequest:
+      type: object
+      required: [branch]
+      properties:
+        branch: { type: string, description: 分支名，如 012-sync-engine/storage }
+    Location:
+      type: object
+      required: [space, area]
+      properties:
+        space: { $ref: "#/components/schemas/Registration" }
+        area:
+          type: string
+          enum: [source-repo, integration, branch, other]
+        branch: { type: string, description: area 为 branch 时的分支名 }
+    VerifyInfo:
+      type: object
+      required: [commit, result, time]
+      properties:
+        commit: { type: string }
+        result: { type: string, enum: [passed, failed] }
+        reason: { type: string }
+        time: { type: string, format: date-time }
+    BranchStatus:
+      type: object
+      required: [name, slot, suffix, portBase, worktree]
+      properties:
+        name: { type: string }
+        slot: { type: integer }
+        suffix: { type: string }
+        portBase: { type: integer }
+        worktree: { type: string }
+        lastVerify: { $ref: "#/components/schemas/VerifyInfo" }
+    Status:
+      type: object
+      required: [id, root, mainBranch, branches, problems]
+      properties:
+        id: { type: string }
+        root: { type: string }
+        mainBranch: { type: string }
+        branches:
+          type: array
+          items: { $ref: "#/components/schemas/BranchStatus" }
+        problems:
+          type: array
+          items: { type: string }
+    Env:
+      type: object
+      required: [env]
+      properties:
+        env:
+          type: array
+          items: { type: string }
+    Job:
+      type: object
+      required: [id, kind, state, created]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [init, open, verify, retire] }
+        space: { type: string }
+        target: { type: string }
+        state: { type: string, enum: [queued, running, succeeded, failed] }
+        reason: { type: string }
+        result:
+          type: object
+          additionalProperties: true
+        created: { type: string, format: date-time }
+        started: { type: string, format: date-time }
+        finished: { type: string, format: date-time }
