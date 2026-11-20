@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -160,5 +161,168 @@ func TestParseStatusSkipsRenameSource(t *testing.T) {
 	want := []statusEntry{{"R ", "new.txt"}, {"??", "b.txt"}, {"!!", "cache/"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("parseStatus = %+v", got)
+	}
+}
+
+// commitFile 在 dir 当前分支上写入文件并提交，返回新提交号。
+func commitFile(t *testing.T, dir, name, content string) string {
+	t.Helper()
+	write(t, filepath.Join(dir, name), content)
+	raw(t, dir, "add", "--", name)
+	raw(t, dir, "commit", "-q", "-m", "edit "+name)
+	return strings.TrimSpace(raw(t, dir, "rev-parse", "HEAD"))
+}
+
+func head(t *testing.T, c *Client, dir string) string {
+	t.Helper()
+	h, err := c.Head(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func TestResolveCommit(t *testing.T) {
+	ctx := context.Background()
+	c := newClient(t)
+	src := newSource(t)
+	want := head(t, c, src)
+
+	for _, ref := range []string{"trunk", want, want[:7]} {
+		got, err := c.ResolveCommit(ctx, src, ref)
+		if err != nil || got != want {
+			t.Fatalf("解析 %q 应得 %s，实际：%q，%v", ref, want, got, err)
+		}
+	}
+	if _, err := c.ResolveCommit(ctx, src, "no-such"); err == nil || !strings.Contains(err.Error(), `"no-such"`) {
+		t.Fatalf("不存在的引用应报错并说明引用，实际：%v", err)
+	}
+}
+
+func TestResetHardAndClean(t *testing.T) {
+	ctx := context.Background()
+	c := newClient(t)
+	src := newSource(t)
+	first := head(t, c, src)
+	commitFile(t, src, "second.txt", "x")
+
+	write(t, filepath.Join(src, "README.md"), "changed\n")
+	write(t, filepath.Join(src, "new.txt"), "x")
+	write(t, filepath.Join(src, "sub", "x.txt"), "x")
+	write(t, filepath.Join(src, "cache", "a.bin"), "x")
+	write(t, filepath.Join(src, "run.log"), "x")
+
+	if err := c.ResetHard(ctx, src, first); err != nil {
+		t.Fatal(err)
+	}
+	if h := head(t, c, src); h != first {
+		t.Fatalf("重置后应回到 %s，实际：%s", first, h)
+	}
+	if err := c.Clean(ctx, src); err != nil {
+		t.Fatal(err)
+	}
+	if changes, err := c.Changes(ctx, src); err != nil || len(changes) != 0 {
+		t.Fatalf("重置并清理后应当干净：%v，%v", changes, err)
+	}
+	for _, gone := range []string{"second.txt", "new.txt", "sub"} {
+		if _, err := os.Stat(filepath.Join(src, gone)); !os.IsNotExist(err) {
+			t.Fatalf("%s 应已删除：%v", gone, err)
+		}
+	}
+	for _, kept := range []string{filepath.Join("cache", "a.bin"), "run.log"} {
+		if _, err := os.Stat(filepath.Join(src, kept)); err != nil {
+			t.Fatalf("被忽略的 %s 应保留：%v", kept, err)
+		}
+	}
+}
+
+func TestMergeNoFF(t *testing.T) {
+	ctx := context.Background()
+	c := newClient(t)
+	src := newSource(t)
+	before := head(t, c, src)
+	raw(t, src, "checkout", "-q", "-b", "feature")
+	feature := commitFile(t, src, "a.txt", "a")
+	raw(t, src, "checkout", "-q", "trunk")
+
+	merged, err := c.Merge(ctx, src, feature, "eucli-cfd 第 1 轮：合并 feature")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h := head(t, c, src); merged != h {
+		t.Fatalf("应返回合并后的 HEAD %s，实际：%s", h, merged)
+	}
+	got := strings.TrimSpace(raw(t, src, "log", "-1", "--format=%P%n%an <%ae>%n%cn <%ce>%n%s", merged))
+	want := before + " " + feature + "\neucli-cfd <eucli-cfd@localhost>\neucli-cfd <eucli-cfd@localhost>\neucli-cfd 第 1 轮：合并 feature"
+	if got != want {
+		t.Fatalf("合并提交不对：\n%s\n应为：\n%s", got, want)
+	}
+}
+
+func TestMergeConflict(t *testing.T) {
+	ctx := context.Background()
+	c := newClient(t)
+	src := newSource(t)
+	raw(t, src, "checkout", "-q", "-b", "feature")
+	feature := commitFile(t, src, "README.md", "feature\n")
+	raw(t, src, "checkout", "-q", "trunk")
+	before := commitFile(t, src, "README.md", "trunk\n")
+
+	_, err := c.Merge(ctx, src, feature, "合并 feature")
+	var conflict *MergeConflictError
+	if !errors.As(err, &conflict) {
+		t.Fatalf("应返回冲突错误，实际：%v", err)
+	}
+	if conflict.Commit != feature || !reflect.DeepEqual(conflict.Files, []string{"README.md"}) {
+		t.Fatalf("冲突错误内容不对：%+v", conflict)
+	}
+	if changes, err := c.Changes(ctx, src); err != nil || len(changes) != 0 {
+		t.Fatalf("中止合并后应当干净：%v，%v", changes, err)
+	}
+	if h := head(t, c, src); h != before {
+		t.Fatalf("中止合并后 HEAD 应回到 %s，实际：%s", before, h)
+	}
+	if _, err := os.Stat(filepath.Join(src, ".git", "MERGE_HEAD")); !os.IsNotExist(err) {
+		t.Fatalf("不应留下进行中的合并：%v", err)
+	}
+}
+
+func TestMergeOtherFailure(t *testing.T) {
+	c := newClient(t)
+	src := newSource(t)
+	_, err := c.Merge(context.Background(), src, strings.Repeat("0", 40), "合并")
+	var conflict *MergeConflictError
+	if err == nil || errors.As(err, &conflict) {
+		t.Fatalf("非冲突的失败应照常返回错误，实际：%v", err)
+	}
+}
+
+func TestFastForward(t *testing.T) {
+	ctx := context.Background()
+	c := newClient(t)
+	src := newSource(t)
+	raw(t, src, "checkout", "-q", "-b", "ahead")
+	ahead := commitFile(t, src, "a.txt", "a")
+	raw(t, src, "checkout", "-q", "trunk")
+
+	if err := c.FastForward(ctx, src, ahead); err != nil {
+		t.Fatal(err)
+	}
+	if h := head(t, c, src); h != ahead {
+		t.Fatalf("应快进到 %s，实际：%s", ahead, h)
+	}
+	if _, err := os.Stat(filepath.Join(src, "a.txt")); err != nil {
+		t.Fatalf("快进后工作文件应一起前进：%v", err)
+	}
+
+	raw(t, src, "checkout", "-q", "-b", "fork", ahead)
+	fork := commitFile(t, src, "b.txt", "b")
+	raw(t, src, "checkout", "-q", "trunk")
+	before := commitFile(t, src, "c.txt", "c")
+	if err := c.FastForward(ctx, src, fork); err == nil || !strings.Contains(err.Error(), "不能快进") {
+		t.Fatalf("分叉时应报错，实际：%v", err)
+	}
+	if h := head(t, c, src); h != before {
+		t.Fatalf("快进失败后 HEAD 不应改变：%s，实际：%s", before, h)
 	}
 }
