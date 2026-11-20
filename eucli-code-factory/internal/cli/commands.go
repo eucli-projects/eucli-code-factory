@@ -34,6 +34,10 @@ const usage = `用法：eucli-cf [--config 客户端配置文件] <命令>
   branch retire [<分支>]            退役分支（作业）
   verify [<分支>]                   自测（作业）
   exec [--branch 分支] -- <命令> [参数...]   以分支的环境变量在本地执行命令
+合并队列：
+  queue add [<分支>]                排队（不指定时为当前目录所在的分支），服务器随后自动执行一轮
+  queue status [--space ID]         合并队列的状态：排队项、最近的轮次、各分支最近一次退回结果
+  queue run [--space ID]            立即执行一轮（作业）；已有进行中的一轮时返回它
 作业：
   wait <作业号> [--timeout 秒]       等待作业结束，单次最多 300 秒
 
@@ -97,6 +101,8 @@ func (r *runner) run(args []string) (int, error) {
 		return exitOK, r.branch(rest)
 	case "verify":
 		return exitOK, r.verify(rest)
+	case "queue":
+		return exitOK, r.queue(rest)
 	case "exec":
 		return r.exec(rest)
 	case "wait":

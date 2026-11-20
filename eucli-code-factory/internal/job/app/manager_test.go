@@ -113,6 +113,28 @@ func TestWaitReturnsCurrentStateOnTimeout(t *testing.T) {
 	}
 }
 
+func TestAwaitReturnsFinishedJob(t *testing.T) {
+	m := newManager(t, &memStore{}, 1)
+	release := make(chan struct{})
+	j, _ := m.Submit(job.KindRound, "s", "", func(ctx context.Context) (any, error) {
+		<-release
+		return nil, errors.New("main 被移动")
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if _, err := m.Await(ctx, j.ID); err == nil {
+		t.Fatal("作业未结束而 ctx 先结束时应返回 ctx 的错误")
+	}
+	close(release)
+	got, err := m.Await(context.Background(), j.ID)
+	if err != nil || got.State != job.StateFailed || got.Reason != "main 被移动" {
+		t.Fatalf("应返回结束时的作业：%+v，%v", got, err)
+	}
+	if _, err := m.Await(context.Background(), "j-missing"); err == nil {
+		t.Error("不存在的作业应当报错")
+	}
+}
+
 func TestRestartFailsUnfinishedJobs(t *testing.T) {
 	store := &memStore{jobs: []job.Job{job.New("j-000000000009", job.KindVerify, "s", "012-a/x", time.Now())}}
 	m := newManager(t, store, 1)

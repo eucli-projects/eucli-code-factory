@@ -146,6 +146,41 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Env" }
         default: { $ref: "#/components/responses/Error" }
+  /v1/spaces/{id}/queue:
+    get:
+      operationId: queueStatus
+      summary: 合并队列的状态
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+      responses:
+        "200":
+          description: 合并队列的状态
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/QueueStatus" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: enqueueBranch
+      summary: 把分支的当前提交加入合并队列；成功后服务器自动安排一轮
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+      requestBody: { $ref: "#/components/requestBodies/Branch" }
+      responses:
+        "200":
+          description: 排队结果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Queued" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/spaces/{id}/queue/run:
+    post:
+      operationId: runRound
+      summary: 立即执行一轮（作业）；已有进行中的一轮时返回它的作业；队列为空时报错
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+      responses:
+        "202": { $ref: "#/components/responses/Job" }
+        default: { $ref: "#/components/responses/Error" }
   /v1/jobs/{id}:
     get:
       operationId: getJob
@@ -272,12 +307,79 @@ components:
         env:
           type: array
           items: { type: string }
+    Queued:
+      type: object
+      required: [branch, commit, position]
+      properties:
+        branch: { type: string }
+        commit: { type: string, description: 排队时的提交号 }
+        position: { type: integer, description: 在队列中的位置，从 1 起 }
+    QueueItem:
+      type: object
+      required: [branch, commit, time]
+      properties:
+        branch: { type: string }
+        commit: { type: string, description: 排队时的提交号 }
+        time: { type: string, format: date-time }
+    BranchReason:
+      type: object
+      required: [branch, reason]
+      properties:
+        branch: { type: string }
+        reason: { type: string }
+    RoundSummary:
+      type: object
+      required: [number, start, end, durationMs, mainBefore, mainAfter, merged, rejected, retireFailures]
+      properties:
+        number: { type: integer, description: 轮次号 }
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time }
+        durationMs: { type: integer, format: int64 }
+        mainBefore: { type: string, description: 本轮开始时 main 的提交号 }
+        mainAfter: { type: string, description: 本轮结束时 main 的提交号 }
+        merged:
+          type: array
+          description: 进入 main 的分支
+          items: { type: string }
+        rejected:
+          type: array
+          description: 退回的分支及原因
+          items: { $ref: "#/components/schemas/BranchReason" }
+        retireFailures:
+          type: array
+          description: 进入 main 后退役失败的分支及原因
+          items: { $ref: "#/components/schemas/BranchReason" }
+    Rejection:
+      type: object
+      required: [branch, round, time, reason]
+      properties:
+        branch: { type: string }
+        round: { type: integer, description: 退回它的轮次号 }
+        time: { type: string, format: date-time }
+        reason: { type: string }
+    QueueStatus:
+      type: object
+      required: [main, items, rounds, rejections]
+      properties:
+        main: { type: string, description: 合并队列记录的 main 提交号 }
+        items:
+          type: array
+          description: 排队项，按排队先后排列
+          items: { $ref: "#/components/schemas/QueueItem" }
+        rounds:
+          type: array
+          description: 最近的轮次，按轮次号递增排列
+          items: { $ref: "#/components/schemas/RoundSummary" }
+        rejections:
+          type: array
+          description: 各分支最近一次退回结果，按分支名排列
+          items: { $ref: "#/components/schemas/Rejection" }
     Job:
       type: object
       required: [id, kind, state, created]
       properties:
         id: { type: string }
-        kind: { type: string, enum: [init, open, verify, retire] }
+        kind: { type: string, enum: [init, open, verify, retire, round] }
         space: { type: string }
         target: { type: string }
         state: { type: string, enum: [queued, running, succeeded, failed] }

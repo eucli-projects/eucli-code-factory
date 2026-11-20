@@ -61,3 +61,11 @@ type Manifests interface {
 type Tester interface {
 	Run(ctx context.Context, m adapter.Manifest, c adapter.Context) error
 }
+
+// RoundJobs 把一轮作为作业在后台执行。
+type RoundJobs interface {
+	// SubmitRound 把 run 提交为开发空间 id 的 round 作业并在后台执行，返回作业号。
+	SubmitRound(id space.ID, run func(ctx context.Context) (any, error)) (string, error)
+	// AwaitJob 等待作业结束，返回它是否成功；ctx 先结束时返回 ctx 的错误。
+	AwaitJob(ctx context.Context, jobID string) (bool, error)
+}

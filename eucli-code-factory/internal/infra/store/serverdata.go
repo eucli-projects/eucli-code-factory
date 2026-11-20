@@ -30,9 +30,10 @@ func (d ServerData) jobsPath() string   { return filepath.Join(d.dir, "jobs.json
 
 // ServerConfig 是服务器配置。
 type ServerConfig struct {
-	Listen    string `toml:"listen"`
-	KeySHA256 string `toml:"key-sha256"`
-	MaxBuilds int    `toml:"max-builds"`
+	Listen     string `toml:"listen"`
+	KeySHA256  string `toml:"key-sha256"`
+	MaxBuilds  int    `toml:"max-builds"`
+	RoundDelay int    `toml:"round-delay"` // 合并队列的凑批时间，单位秒
 }
 
 // ErrNoServerConfig 表示服务器尚未初始化。

@@ -75,6 +75,19 @@ type QueueStatus struct {
 	Rejections []Rejection    `json:"rejections"` // 各分支最近一次退回结果，按分支名排列
 }
 
+// Pending 判断合并队列中是否有排队的分支。
+func (s *Service) Pending(id space.ID) (bool, error) {
+	sp, err := s.d.Spaces.Open(id)
+	if err != nil {
+		return false, err
+	}
+	q, err := s.d.Queues.LoadQueue(sp.Layout.Root())
+	if err != nil {
+		return false, err
+	}
+	return len(q.Items()) > 0, nil
+}
+
 // Status 返回合并队列的状态。
 func (s *Service) Status(id space.ID) (QueueStatus, error) {
 	sp, err := s.d.Spaces.Open(id)

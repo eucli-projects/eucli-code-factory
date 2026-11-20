@@ -25,6 +25,7 @@ const (
 	Init   JobKind = "init"
 	Open   JobKind = "open"
 	Retire JobKind = "retire"
+	Round  JobKind = "round"
 	Verify JobKind = "verify"
 )
 
@@ -36,6 +37,8 @@ func (e JobKind) Valid() bool {
 	case Open:
 		return true
 	case Retire:
+		return true
+	case Round:
 		return true
 	case Verify:
 		return true
@@ -108,6 +111,12 @@ func (e VerifyInfoResult) Valid() bool {
 	default:
 		return false
 	}
+}
+
+// BranchReason defines model for BranchReason.
+type BranchReason struct {
+	Branch string `json:"branch"`
+	Reason string `json:"reason"`
 }
 
 // BranchRequest defines model for BranchRequest.
@@ -193,10 +202,80 @@ type Ping struct {
 	Version string `json:"version"`
 }
 
+// QueueItem defines model for QueueItem.
+type QueueItem struct {
+	Branch string `json:"branch"`
+
+	// Commit 排队时的提交号
+	Commit string    `json:"commit"`
+	Time   time.Time `json:"time"`
+}
+
+// QueueStatus defines model for QueueStatus.
+type QueueStatus struct {
+	// Items 排队项，按排队先后排列
+	Items []QueueItem `json:"items"`
+
+	// Main 合并队列记录的 main 提交号
+	Main string `json:"main"`
+
+	// Rejections 各分支最近一次退回结果，按分支名排列
+	Rejections []Rejection `json:"rejections"`
+
+	// Rounds 最近的轮次，按轮次号递增排列
+	Rounds []RoundSummary `json:"rounds"`
+}
+
+// Queued defines model for Queued.
+type Queued struct {
+	Branch string `json:"branch"`
+
+	// Commit 排队时的提交号
+	Commit string `json:"commit"`
+
+	// Position 在队列中的位置，从 1 起
+	Position int `json:"position"`
+}
+
 // Registration defines model for Registration.
 type Registration struct {
 	Id   string `json:"id"`
 	Root string `json:"root"`
+}
+
+// Rejection defines model for Rejection.
+type Rejection struct {
+	Branch string `json:"branch"`
+	Reason string `json:"reason"`
+
+	// Round 退回它的轮次号
+	Round int       `json:"round"`
+	Time  time.Time `json:"time"`
+}
+
+// RoundSummary defines model for RoundSummary.
+type RoundSummary struct {
+	DurationMs int64     `json:"durationMs"`
+	End        time.Time `json:"end"`
+
+	// MainAfter 本轮结束时 main 的提交号
+	MainAfter string `json:"mainAfter"`
+
+	// MainBefore 本轮开始时 main 的提交号
+	MainBefore string `json:"mainBefore"`
+
+	// Merged 进入 main 的分支
+	Merged []string `json:"merged"`
+
+	// Number 轮次号
+	Number int `json:"number"`
+
+	// Rejected 退回的分支及原因
+	Rejected []BranchReason `json:"rejected"`
+
+	// RetireFailures 进入 main 后退役失败的分支及原因
+	RetireFailures []BranchReason `json:"retireFailures"`
+	Start          time.Time      `json:"start"`
 }
 
 // Status defines model for Status.
@@ -250,6 +329,9 @@ type RetireBranchJSONRequestBody = BranchRequest
 
 // VerifyBranchJSONRequestBody defines body for VerifyBranch for application/json ContentType.
 type VerifyBranchJSONRequestBody = BranchRequest
+
+// EnqueueBranchJSONRequestBody defines body for EnqueueBranch for application/json ContentType.
+type EnqueueBranchJSONRequestBody = BranchRequest
 
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -442,6 +524,30 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/spaces/{id}/branches/verify (the `VerifyBranch` operationId).
 	VerifyBranch(ctx context.Context, id SpaceID, body VerifyBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// QueueStatus 合并队列的状态
+	//
+	// Corresponds with GET /v1/spaces/{id}/queue (the `QueueStatus` operationId).
+	QueueStatus(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EnqueueBranchWithBody 把分支的当前提交加入合并队列；成功后服务器自动安排一轮
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/spaces/{id}/queue (the `EnqueueBranch` operationId).
+	EnqueueBranchWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EnqueueBranch 把分支的当前提交加入合并队列；成功后服务器自动安排一轮
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/spaces/{id}/queue (the `EnqueueBranch` operationId).
+	EnqueueBranch(ctx context.Context, id SpaceID, body EnqueueBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RunRound 立即执行一轮（作业）；已有进行中的一轮时返回它的作业；队列为空时报错
+	//
+	// Corresponds with POST /v1/spaces/{id}/queue/run (the `RunRound` operationId).
+	RunRound(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SpaceStatus 开发空间的状态
 	//
@@ -737,6 +843,70 @@ func (c *Client) VerifyBranchWithBody(ctx context.Context, id SpaceID, contentTy
 // Corresponds with POST /v1/spaces/{id}/branches/verify (the `VerifyBranch` operationId).
 func (c *Client) VerifyBranch(ctx context.Context, id SpaceID, body VerifyBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewVerifyBranchRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// QueueStatus 合并队列的状态
+//
+// Corresponds with GET /v1/spaces/{id}/queue (the `QueueStatus` operationId).
+func (c *Client) QueueStatus(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewQueueStatusRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// EnqueueBranchWithBody 把分支的当前提交加入合并队列；成功后服务器自动安排一轮
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/spaces/{id}/queue (the `EnqueueBranch` operationId).
+func (c *Client) EnqueueBranchWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEnqueueBranchRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// EnqueueBranch 把分支的当前提交加入合并队列；成功后服务器自动安排一轮
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/spaces/{id}/queue (the `EnqueueBranch` operationId).
+func (c *Client) EnqueueBranch(ctx context.Context, id SpaceID, body EnqueueBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEnqueueBranchRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RunRound 立即执行一轮（作业）；已有进行中的一轮时返回它的作业；队列为空时报错
+//
+// Corresponds with POST /v1/spaces/{id}/queue/run (the `RunRound` operationId).
+func (c *Client) RunRound(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRunRoundRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -1219,6 +1389,121 @@ func NewVerifyBranchRequestWithBody(server string, id SpaceID, contentType strin
 	return req, nil
 }
 
+// NewQueueStatusRequest constructs an http.Request for the QueueStatus method
+func NewQueueStatusRequest(server string, id SpaceID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/spaces/%s/queue", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewEnqueueBranchRequest calls the generic EnqueueBranch builder with application/json body
+func NewEnqueueBranchRequest(server string, id SpaceID, body EnqueueBranchJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewEnqueueBranchRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewEnqueueBranchRequestWithBody constructs an http.Request for the EnqueueBranch method, with any body, and a specified content type
+func NewEnqueueBranchRequestWithBody(server string, id SpaceID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/spaces/%s/queue", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRunRoundRequest constructs an http.Request for the RunRound method
+func NewRunRoundRequest(server string, id SpaceID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/spaces/%s/queue/run", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewSpaceStatusRequest constructs an http.Request for the SpaceStatus method
 func NewSpaceStatusRequest(server string, id SpaceID) (*http.Request, error) {
 	var err error
@@ -1422,6 +1707,34 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/spaces/{id}/branches/verify (the `VerifyBranch` operationId).
 	VerifyBranchWithResponse(ctx context.Context, id SpaceID, body VerifyBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*VerifyBranchResponse, error)
+
+	// QueueStatusWithResponse 合并队列的状态
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/spaces/{id}/queue (the `QueueStatus` operationId).
+	QueueStatusWithResponse(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*QueueStatusResponse, error)
+
+	// EnqueueBranchWithBodyWithResponse 把分支的当前提交加入合并队列；成功后服务器自动安排一轮
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/spaces/{id}/queue (the `EnqueueBranch` operationId).
+	EnqueueBranchWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*EnqueueBranchResponse, error)
+
+	// EnqueueBranchWithResponse 把分支的当前提交加入合并队列；成功后服务器自动安排一轮
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/spaces/{id}/queue (the `EnqueueBranch` operationId).
+	EnqueueBranchWithResponse(ctx context.Context, id SpaceID, body EnqueueBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*EnqueueBranchResponse, error)
+
+	// RunRoundWithResponse 立即执行一轮（作业）；已有进行中的一轮时返回它的作业；队列为空时报错
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/spaces/{id}/queue/run (the `RunRound` operationId).
+	RunRoundWithResponse(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*RunRoundResponse, error)
 
 	// SpaceStatusWithResponse 开发空间的状态
 	//
@@ -1952,6 +2265,150 @@ func (r VerifyBranchResponse) ContentType() string {
 	return ""
 }
 
+type QueueStatusResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *QueueStatus
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r QueueStatusResponse) GetJSON200() *QueueStatus {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r QueueStatusResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r QueueStatusResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r QueueStatusResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r QueueStatusResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r QueueStatusResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type EnqueueBranchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Queued
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r EnqueueBranchResponse) GetJSON200() *Queued {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r EnqueueBranchResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r EnqueueBranchResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r EnqueueBranchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r EnqueueBranchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r EnqueueBranchResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RunRoundResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *Job
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r RunRoundResponse) GetJSON202() *Job {
+	return r.JSON202
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r RunRoundResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RunRoundResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RunRoundResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RunRoundResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RunRoundResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type SpaceStatusResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -2232,6 +2689,58 @@ func (c *ClientWithResponses) VerifyBranchWithResponse(ctx context.Context, id S
 		return nil, err
 	}
 	return ParseVerifyBranchResponse(rsp)
+}
+
+// QueueStatusWithResponse 合并队列的状态
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/spaces/{id}/queue (the `QueueStatus` operationId).
+func (c *ClientWithResponses) QueueStatusWithResponse(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*QueueStatusResponse, error) {
+	rsp, err := c.QueueStatus(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseQueueStatusResponse(rsp)
+}
+
+// EnqueueBranchWithBodyWithResponse 把分支的当前提交加入合并队列；成功后服务器自动安排一轮
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/spaces/{id}/queue (the `EnqueueBranch` operationId).
+func (c *ClientWithResponses) EnqueueBranchWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*EnqueueBranchResponse, error) {
+	rsp, err := c.EnqueueBranchWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEnqueueBranchResponse(rsp)
+}
+
+// EnqueueBranchWithResponse 把分支的当前提交加入合并队列；成功后服务器自动安排一轮
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/spaces/{id}/queue (the `EnqueueBranch` operationId).
+func (c *ClientWithResponses) EnqueueBranchWithResponse(ctx context.Context, id SpaceID, body EnqueueBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*EnqueueBranchResponse, error) {
+	rsp, err := c.EnqueueBranch(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEnqueueBranchResponse(rsp)
+}
+
+// RunRoundWithResponse 立即执行一轮（作业）；已有进行中的一轮时返回它的作业；队列为空时报错
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/spaces/{id}/queue/run (the `RunRound` operationId).
+func (c *ClientWithResponses) RunRoundWithResponse(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*RunRoundResponse, error) {
+	rsp, err := c.RunRound(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRunRoundResponse(rsp)
 }
 
 // SpaceStatusWithResponse 开发空间的状态
@@ -2606,6 +3115,105 @@ func ParseVerifyBranchResponse(rsp *http.Response) (*VerifyBranchResponse, error
 	return response, nil
 }
 
+// ParseQueueStatusResponse parses an HTTP response from a QueueStatusWithResponse call
+func ParseQueueStatusResponse(rsp *http.Response) (*QueueStatusResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &QueueStatusResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest QueueStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseEnqueueBranchResponse parses an HTTP response from a EnqueueBranchWithResponse call
+func ParseEnqueueBranchResponse(rsp *http.Response) (*EnqueueBranchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &EnqueueBranchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Queued
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRunRoundResponse parses an HTTP response from a RunRoundWithResponse call
+func ParseRunRoundResponse(rsp *http.Response) (*RunRoundResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RunRoundResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest Job
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseSpaceStatusResponse parses an HTTP response from a SpaceStatusWithResponse call
 func ParseSpaceStatusResponse(rsp *http.Response) (*SpaceStatusResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -2674,6 +3282,15 @@ type ServerInterface interface {
 	// VerifyBranch 自测（作业）
 	// (POST /v1/spaces/{id}/branches/verify)
 	VerifyBranch(w http.ResponseWriter, r *http.Request, id SpaceID)
+	// QueueStatus 合并队列的状态
+	// (GET /v1/spaces/{id}/queue)
+	QueueStatus(w http.ResponseWriter, r *http.Request, id SpaceID)
+	// EnqueueBranch 把分支的当前提交加入合并队列；成功后服务器自动安排一轮
+	// (POST /v1/spaces/{id}/queue)
+	EnqueueBranch(w http.ResponseWriter, r *http.Request, id SpaceID)
+	// RunRound 立即执行一轮（作业）；已有进行中的一轮时返回它的作业；队列为空时报错
+	// (POST /v1/spaces/{id}/queue/run)
+	RunRound(w http.ResponseWriter, r *http.Request, id SpaceID)
 	// SpaceStatus 开发空间的状态
 	// (GET /v1/spaces/{id}/status)
 	SpaceStatus(w http.ResponseWriter, r *http.Request, id SpaceID)
@@ -2930,6 +3547,84 @@ func (siw *ServerInterfaceWrapper) VerifyBranch(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// QueueStatus operation middleware
+func (siw *ServerInterfaceWrapper) QueueStatus(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SpaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.QueueStatus(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EnqueueBranch operation middleware
+func (siw *ServerInterfaceWrapper) EnqueueBranch(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SpaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EnqueueBranch(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RunRound operation middleware
+func (siw *ServerInterfaceWrapper) RunRound(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SpaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RunRound(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SpaceStatus operation middleware
 func (siw *ServerInterfaceWrapper) SpaceStatus(w http.ResponseWriter, r *http.Request) {
 
@@ -3087,6 +3782,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/branches/verify", wrapper.VerifyBranch)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/branches/retire", wrapper.RetireBranch)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/branches/env", wrapper.BranchEnv)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/queue", wrapper.QueueStatus)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/queue", wrapper.EnqueueBranch)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/queue/run", wrapper.RunRound)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/jobs/{id}", wrapper.GetJob)
 
 	return m
@@ -3522,6 +4220,124 @@ func (response VerifyBranchdefaultJSONResponse) VisitVerifyBranchResponse(w http
 	return err
 }
 
+type QueueStatusRequestObject struct {
+	Id SpaceID `json:"id"`
+}
+
+type QueueStatusResponseObject interface {
+	VisitQueueStatusResponse(w http.ResponseWriter) error
+}
+
+type QueueStatus200JSONResponse QueueStatus
+
+func (response QueueStatus200JSONResponse) VisitQueueStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QueueStatusdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response QueueStatusdefaultJSONResponse) VisitQueueStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnqueueBranchRequestObject struct {
+	Id   SpaceID `json:"id"`
+	Body *EnqueueBranchJSONRequestBody
+}
+
+type EnqueueBranchResponseObject interface {
+	VisitEnqueueBranchResponse(w http.ResponseWriter) error
+}
+
+type EnqueueBranch200JSONResponse Queued
+
+func (response EnqueueBranch200JSONResponse) VisitEnqueueBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnqueueBranchdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response EnqueueBranchdefaultJSONResponse) VisitEnqueueBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RunRoundRequestObject struct {
+	Id SpaceID `json:"id"`
+}
+
+type RunRoundResponseObject interface {
+	VisitRunRoundResponse(w http.ResponseWriter) error
+}
+
+type RunRound202JSONResponse struct{ JobJSONResponse }
+
+func (response RunRound202JSONResponse) VisitRunRoundResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RunRounddefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response RunRounddefaultJSONResponse) VisitRunRoundResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SpaceStatusRequestObject struct {
 	Id SpaceID `json:"id"`
 }
@@ -3596,6 +4412,15 @@ type StrictServerInterface interface {
 	// VerifyBranch 自测（作业）
 	// (POST /v1/spaces/{id}/branches/verify)
 	VerifyBranch(ctx context.Context, request VerifyBranchRequestObject) (VerifyBranchResponseObject, error)
+	// QueueStatus 合并队列的状态
+	// (GET /v1/spaces/{id}/queue)
+	QueueStatus(ctx context.Context, request QueueStatusRequestObject) (QueueStatusResponseObject, error)
+	// EnqueueBranch 把分支的当前提交加入合并队列；成功后服务器自动安排一轮
+	// (POST /v1/spaces/{id}/queue)
+	EnqueueBranch(ctx context.Context, request EnqueueBranchRequestObject) (EnqueueBranchResponseObject, error)
+	// RunRound 立即执行一轮（作业）；已有进行中的一轮时返回它的作业；队列为空时报错
+	// (POST /v1/spaces/{id}/queue/run)
+	RunRound(ctx context.Context, request RunRoundRequestObject) (RunRoundResponseObject, error)
 	// SpaceStatus 开发空间的状态
 	// (GET /v1/spaces/{id}/status)
 	SpaceStatus(ctx context.Context, request SpaceStatusRequestObject) (SpaceStatusResponseObject, error)
@@ -3959,6 +4784,91 @@ func (sh *strictHandler) VerifyBranch(w http.ResponseWriter, r *http.Request, id
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(VerifyBranchResponseObject); ok {
 		if err := validResponse.VisitVerifyBranchResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// QueueStatus operation middleware
+func (sh *strictHandler) QueueStatus(w http.ResponseWriter, r *http.Request, id SpaceID) {
+	var request QueueStatusRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.QueueStatus(ctx, request.(QueueStatusRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "QueueStatus")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(QueueStatusResponseObject); ok {
+		if err := validResponse.VisitQueueStatusResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EnqueueBranch operation middleware
+func (sh *strictHandler) EnqueueBranch(w http.ResponseWriter, r *http.Request, id SpaceID) {
+	var request EnqueueBranchRequestObject
+
+	request.Id = id
+
+	var body EnqueueBranchJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.EnqueueBranch(ctx, request.(EnqueueBranchRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EnqueueBranch")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EnqueueBranchResponseObject); ok {
+		if err := validResponse.VisitEnqueueBranchResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RunRound operation middleware
+func (sh *strictHandler) RunRound(w http.ResponseWriter, r *http.Request, id SpaceID) {
+	var request RunRoundRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RunRound(ctx, request.(RunRoundRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RunRound")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RunRoundResponseObject); ok {
+		if err := validResponse.VisitRunRoundResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

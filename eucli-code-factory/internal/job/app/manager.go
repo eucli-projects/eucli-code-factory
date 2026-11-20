@@ -199,11 +199,9 @@ func (m *Manager) Get(id job.ID) (job.Job, error) {
 
 // Wait 等待作业结束，最多等待 timeout；到时仍未结束时返回作业当前状态。
 func (m *Manager) Wait(ctx context.Context, id job.ID, timeout time.Duration) (job.Job, error) {
-	m.mu.Lock()
-	e, ok := m.jobs[id]
-	m.mu.Unlock()
-	if !ok {
-		return job.Job{}, fmt.Errorf("作业 %s 不存在", id)
+	e, err := m.entry(id)
+	if err != nil {
+		return job.Job{}, err
 	}
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
@@ -215,6 +213,32 @@ func (m *Manager) Wait(ctx context.Context, id job.ID, timeout time.Duration) (j
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return e.job, nil
+}
+
+// Await 等待作业结束并返回结束时的作业；ctx 先结束时返回 ctx 的错误。
+func (m *Manager) Await(ctx context.Context, id job.ID) (job.Job, error) {
+	e, err := m.entry(id)
+	if err != nil {
+		return job.Job{}, err
+	}
+	select {
+	case <-e.done:
+	case <-ctx.Done():
+		return job.Job{}, ctx.Err()
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return e.job, nil
+}
+
+func (m *Manager) entry(id job.ID) (*entry, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e, ok := m.jobs[id]
+	if !ok {
+		return nil, fmt.Errorf("作业 %s 不存在", id)
+	}
+	return e, nil
 }
 
 // AcquireBuild 占用一个构建名额，直到调用返回的 release。

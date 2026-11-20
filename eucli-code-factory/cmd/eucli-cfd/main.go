@@ -27,6 +27,7 @@ import (
 	jobapp "eucli-code-factory/internal/job/app"
 	job "eucli-code-factory/internal/job/domain"
 	mergequeueapp "eucli-code-factory/internal/mergequeue/app"
+	mergequeue "eucli-code-factory/internal/mergequeue/domain"
 	spaceapp "eucli-code-factory/internal/space/app"
 	space "eucli-code-factory/internal/space/domain"
 )
@@ -35,9 +36,10 @@ import (
 var version = "0.1.0-dev"
 
 const usage = `用法：
-  eucli-cfd setup     [--data 目录] [--listen 127.0.0.1:47100] [--max-builds 2]   初始化服务器，生成 Key
-  eucli-cfd serve     [--data 目录]                                              运行服务器
-  eucli-cfd reset-key [--data 目录]                                              重新生成 Key
+  eucli-cfd setup     [--data 目录] [--listen 127.0.0.1:47100] [--max-builds 2] [--round-delay 0]
+                      初始化服务器，生成 Key；round-delay 是合并队列的凑批时间（秒）
+  eucli-cfd serve     [--data 目录]   运行服务器
+  eucli-cfd reset-key [--data 目录]   重新生成 Key
   eucli-cfd version`
 
 func main() {
@@ -102,6 +104,7 @@ func setup(args []string) error {
 	dir := dataFlag(fs)
 	listen := fs.String("listen", "127.0.0.1:47100", "监听地址，只能是本机地址")
 	maxBuilds := fs.Int("max-builds", 2, "同时运行的构建数量上限")
+	roundDelay := fs.Int("round-delay", 0, "合并队列的凑批时间（秒）")
 	if err := parse(fs, args); err != nil {
 		return err
 	}
@@ -109,6 +112,9 @@ func setup(args []string) error {
 		return err
 	}
 	if err := (job.Limits{MaxBuilds: *maxBuilds}).Validate(); err != nil {
+		return err
+	}
+	if err := mergequeue.RoundDelay(*roundDelay).Validate(); err != nil {
 		return err
 	}
 	data := store.NewServerData(*dir)
@@ -122,7 +128,7 @@ func setup(args []string) error {
 	if err != nil {
 		return err
 	}
-	cfg := store.ServerConfig{Listen: *listen, KeySHA256: httpapi.HashKey(key), MaxBuilds: *maxBuilds}
+	cfg := store.ServerConfig{Listen: *listen, KeySHA256: httpapi.HashKey(key), MaxBuilds: *maxBuilds, RoundDelay: *roundDelay}
 	if err := data.SaveServerConfig(cfg); err != nil {
 		return err
 	}
@@ -176,6 +182,10 @@ func serve(args []string) error {
 	if err := httpapi.ValidateListen(cfg.Listen); err != nil {
 		return err
 	}
+	roundDelay := mergequeue.RoundDelay(cfg.RoundDelay)
+	if err := roundDelay.Validate(); err != nil {
+		return fmt.Errorf("%w；请修改数据目录 %s 中服务器配置的 round-delay", err, data.Dir())
+	}
 
 	ctx := context.Background()
 	gitClient, err := git.New(ctx)
@@ -200,23 +210,40 @@ func serve(args []string) error {
 		},
 	})
 	timeouts := instanceapp.DefaultTimeouts()
+	tester := instanceapp.NewTester(runner, dirs, jobs.AcquireBuild, timeouts)
 	branches := branchapp.New(branchapp.Deps{
 		Spaces: spaces, Registries: files, Git: gitClient, Adapter: runner,
-		Tester:      instanceapp.NewTester(runner, dirs, jobs.AcquireBuild, timeouts),
+		Tester:      tester,
 		Dirs:        dirs,
 		RetireGuard: mergequeueapp.RetireGuard{Spaces: spaces, Queues: files},
 		Now:         time.Now, DepsTimeout: timeouts.Deps,
 	})
-	handler, err := httpapi.New(spaces, branches, jobs, version,
-		fmt.Sprintf("%s（%s）", gitClient.Path(), gitClient.Version())).Handler(cfg.KeySHA256)
+	queue := mergequeueapp.New(mergequeueapp.Deps{
+		Spaces: spaces, Queues: files, Git: queueGit{gitClient}, Branches: branches,
+		Manifests: runner, Tester: tester, Now: time.Now,
+	})
+	scheduler := mergequeueapp.NewScheduler(queue, roundJobs{jobs}, roundDelay.Duration(), logger.Printf)
+	defer scheduler.Close()
+	handler, err := httpapi.New(httpapi.Deps{Spaces: spaces, Branches: branches, Queue: queue, Scheduler: scheduler, Jobs: jobs},
+		version, fmt.Sprintf("%s（%s）", gitClient.Path(), gitClient.Version())).Handler(cfg.KeySHA256)
 	if err != nil {
 		return err
+	}
+	registered, err := spaces.List()
+	if err != nil {
+		return err
+	}
+	ids := make([]space.ID, 0, len(registered))
+	for _, reg := range registered {
+		ids = append(ids, reg.ID)
 	}
 
 	server := &http.Server{Addr: cfg.Listen, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	errc := make(chan error, 1)
 	go func() { errc <- server.ListenAndServe() }()
-	logger.Printf("版本 %s，监听 %s，数据目录 %s，git %s %s", version, cfg.Listen, *dir, gitClient.Path(), gitClient.Version())
+	logger.Printf("版本 %s，监听 %s，数据目录 %s，git %s %s，凑批时间 %d 秒", version, cfg.Listen, *dir,
+		gitClient.Path(), gitClient.Version(), cfg.RoundDelay)
+	scheduler.Resume(ids)
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)

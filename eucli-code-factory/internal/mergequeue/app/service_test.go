@@ -132,3 +132,18 @@ func TestStatusUnknownSpace(t *testing.T) {
 		t.Fatal("未登记的开发空间应报错")
 	}
 }
+
+func TestPending(t *testing.T) {
+	f := newFixture(t)
+	if pending, err := f.svc.Pending(spaceID); err != nil || pending {
+		t.Fatalf("空队列应无排队分支：%v，%v", pending, err)
+	}
+	f.addBranch("012-a/x")
+	f.enqueue(t, "012-a/x")
+	if pending, err := f.svc.Pending(spaceID); err != nil || !pending {
+		t.Fatalf("排队后应有排队分支：%v，%v", pending, err)
+	}
+	if _, err := f.svc.Pending(space.ID("ffffffffffffffff")); err == nil {
+		t.Fatal("未登记的开发空间应报错")
+	}
+}

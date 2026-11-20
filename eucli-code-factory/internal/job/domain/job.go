@@ -27,6 +27,7 @@ const (
 	KindOpen   Kind = "open"   // 开分支；对象为分支名
 	KindVerify Kind = "verify" // 自测；对象为分支名
 	KindRetire Kind = "retire" // 退役分支；对象为分支名
+	KindRound  Kind = "round"  // 合并队列执行一轮；对象为空，同一开发空间同时只有一个
 )
 
 // branchKinds 是作用于分支的作业类型，同一分支上这些作业互相冲突。
@@ -107,10 +108,18 @@ func Admit(candidate Job, active []Job) error {
 			continue
 		}
 		if conflicts(a.Kind, candidate.Kind) && a.Space == candidate.Space && a.Target == candidate.Target {
-			return fmt.Errorf("%s 作业 %s 正在处理 %s，不能同时进行 %s 作业", a.Kind, a.ID, a.Target, candidate.Kind)
+			return fmt.Errorf("%s 作业 %s 正在%s，不能同时进行 %s 作业", a.Kind, a.ID, a.scope(), candidate.Kind)
 		}
 	}
 	return nil
+}
+
+// scope 描述作业的作用范围：有对象时为对象，否则为开发空间。
+func (j Job) scope() string {
+	if j.Target != "" {
+		return "处理 " + j.Target
+	}
+	return "开发空间 " + j.Space + " 中进行"
 }
 
 // Limits 是服务器的作业限额。
