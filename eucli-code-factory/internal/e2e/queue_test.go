@@ -66,7 +66,8 @@ func rounds(st map[string]any) []map[string]any {
 	return out
 }
 
-// waitRound 轮询 queue status，等到轮次数多于 before 且队列已空，返回新增的最后一条轮次记录；超时后失败。
+// waitRound 轮询 queue status，等到轮次数多于 before 且队列已空，再等这一轮的作业结束，返回新增的最后一条轮次记录；超时后失败。
+// 写入轮次记录后，一轮作业还会紧接着更新种子（D23）；此时队列已空，queue run 只会返回进行中的一轮或报告队列为空。
 func (h *harness) waitRound(root string, before int, timeout time.Duration) map[string]any {
 	h.t.Helper()
 	deadline := time.Now().Add(timeout)
@@ -74,12 +75,26 @@ func (h *harness) waitRound(root string, before int, timeout time.Duration) map[
 		st := h.queueStatus(root)
 		list := rounds(st)
 		if len(list) > before && len(queueItems(st)) == 0 {
+			h.waitRoundJob(root)
 			return list[len(list)-1]
 		}
 		if time.Now().After(deadline) {
 			h.t.Fatalf("%s 内没有等到一轮结束：%v", timeout, st)
 		}
 		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+// waitRoundJob 在队列为空时等待进行中的一轮作业结束；没有进行中的一轮时直接返回。
+func (h *harness) waitRoundJob(root string) {
+	h.t.Helper()
+	code, v := h.cli(root, "queue", "run")
+	if code == 0 {
+		h.waitJob(root, v)
+		return
+	}
+	if reason, _ := v["reason"].(string); !strings.Contains(reason, "合并队列为空") {
+		h.t.Fatalf("等待一轮作业结束时 queue run 应返回进行中的一轮或报告队列为空，实际：%v", v)
 	}
 }
 

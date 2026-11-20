@@ -20,6 +20,7 @@ import (
 	jobapp "eucli-code-factory/internal/job/app"
 	job "eucli-code-factory/internal/job/domain"
 	mergequeueapp "eucli-code-factory/internal/mergequeue/app"
+	seedapp "eucli-code-factory/internal/seed/app"
 	spaceapp "eucli-code-factory/internal/space/app"
 	space "eucli-code-factory/internal/space/domain"
 )
@@ -33,6 +34,7 @@ type Deps struct {
 	Branches  *branchapp.Service
 	Queue     *mergequeueapp.Service   // 查看合并队列状态
 	Scheduler *mergequeueapp.Scheduler // 排队与执行一轮
+	Seeds     *seedapp.Service
 	Jobs      *jobapp.Manager
 }
 
@@ -42,6 +44,7 @@ type Server struct {
 	branches  *branchapp.Service
 	queue     *mergequeueapp.Service
 	scheduler *mergequeueapp.Scheduler
+	seeds     *seedapp.Service
 	jobs      *jobapp.Manager
 	info      api.Ping
 }
@@ -50,8 +53,8 @@ var _ api.StrictServerInterface = (*Server)(nil)
 
 // New 创建 HTTP 接口。gitInfo 描述服务器所用的 git。
 func New(d Deps, version, gitInfo string) *Server {
-	return &Server{spaces: d.Spaces, branches: d.Branches, queue: d.Queue, scheduler: d.Scheduler, jobs: d.Jobs,
-		info: api.Ping{Version: version, ApiVersion: api.APIVersion, Git: gitInfo}}
+	return &Server{spaces: d.Spaces, branches: d.Branches, queue: d.Queue, scheduler: d.Scheduler, seeds: d.Seeds,
+		jobs: d.Jobs, info: api.Ping{Version: version, ApiVersion: api.APIVersion, Git: gitInfo}}
 }
 
 // Handler 返回带 Key 与接口版本检查的 HTTP 处理器。keySHA256 是 Key 的 SHA-256 十六进制值。

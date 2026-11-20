@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 
 	jobapp "eucli-code-factory/internal/job/app"
 	job "eucli-code-factory/internal/job/domain"
@@ -16,9 +17,13 @@ type roundJobs struct {
 
 var _ mergequeueapp.RoundJobs = roundJobs{}
 
-// SubmitRound 把 run 提交为 round 作业。
+// SubmitRound 把 run 提交为 round 作业。与进行中的作业冲突（如同一开发空间的 seed 作业）时返回 *mergequeueapp.BusyError。
 func (r roundJobs) SubmitRound(id space.ID, run func(ctx context.Context) (any, error)) (string, error) {
 	j, err := r.jobs.Submit(job.KindRound, id.String(), "", run)
+	var conflict *job.ConflictError
+	if errors.As(err, &conflict) {
+		return "", &mergequeueapp.BusyError{JobID: string(conflict.Active.ID), Kind: string(conflict.Active.Kind)}
+	}
 	if err != nil {
 		return "", err
 	}

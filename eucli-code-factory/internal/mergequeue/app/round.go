@@ -11,6 +11,7 @@ import (
 	instanceapp "eucli-code-factory/internal/instance/app"
 	instance "eucli-code-factory/internal/instance/domain"
 	mergequeue "eucli-code-factory/internal/mergequeue/domain"
+	seedapp "eucli-code-factory/internal/seed/app"
 	spaceapp "eucli-code-factory/internal/space/app"
 	space "eucli-code-factory/internal/space/domain"
 )
@@ -19,11 +20,18 @@ import (
 type RoundResult struct {
 	Idle  bool          `json:"idle"`            // 队列为空，没有可处理的分支，未执行也未记录
 	Round *RoundSummary `json:"round,omitempty"` // 本轮摘要；Idle 时为空
+	Seed  *SeedUpdate   `json:"seed,omitempty"`  // main 前进后的种子更新；main 没有前进时为空
+}
+
+// SeedUpdate 是一轮中 main 前进后的种子更新：成功时为更新结果，失败时为原因。失败不影响本轮结果（D23）。
+type SeedUpdate struct {
+	Result  *seedapp.UpdateResult `json:"result,omitempty"`
+	Failure string                `json:"failure,omitempty"`
 }
 
 // RunRound 对开发空间执行一轮合并：核对 main（D7），检查排队分支（D3），在 integration 上叠加（D1、D2），
-// 集成测试并定位问题分支（D4、D5），main 快进到测过的提交（D6、D17），进入 main 的分支退役（D8），写入轮次记录（D9、D10）。
-// 只在读写合并队列时持有开发空间的串行化。写入记录前出错时整轮失败，main 与队列都不变。
+// 集成测试并定位问题分支（D4、D5），main 快进到测过的提交（D6、D17），进入 main 的分支退役（D8），写入轮次记录（D9、D10），
+// main 前进时紧接着更新种子（D23）。只在读写合并队列时持有开发空间的串行化。写入记录前出错时整轮失败，main 与队列都不变。
 func (s *Service) RunRound(ctx context.Context, id space.ID) (RoundResult, error) {
 	sp, err := s.d.Spaces.Open(id)
 	if err != nil {
@@ -73,7 +81,20 @@ func (s *Service) RunRound(ctx context.Context, id space.ID) (RoundResult, error
 		return RoundResult{}, err
 	}
 	summary := summarizeRound(rec)
-	return RoundResult{Round: &summary}, nil
+	res := RoundResult{Round: &summary}
+	if mainAfter != r.main {
+		res.Seed = s.updateSeeds(ctx, id)
+	}
+	return res, nil
+}
+
+// updateSeeds 在 main 前进后更新种子。它在本轮作业内进行，与下一轮及手动的种子更新互斥；失败只记入结果。
+func (s *Service) updateSeeds(ctx context.Context, id space.ID) *SeedUpdate {
+	res, err := s.d.Seeds.Update(ctx, id)
+	if err != nil {
+		return &SeedUpdate{Failure: err.Error()}
+	}
+	return &SeedUpdate{Result: &res}
 }
 
 // record 在串行化内重新读取合并队列，写入本轮记录并保存。

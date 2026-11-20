@@ -166,6 +166,31 @@ func TestSeedsSkipStagingAndRejectBroken(t *testing.T) {
 	}
 }
 
+func TestSeedsClearStaging(t *testing.T) {
+	seeds := Seeds{}
+	dir := t.TempDir()
+	if err := seeds.SaveSeed(dir, testSeed(1, 2), t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	writeTree(t, dir, map[string]string{
+		seedStagingPrefix + "123/data/x":    "半成品",
+		seedStagingPrefix + "456/seed.toml": "",
+	})
+	if err := seeds.ClearStaging(dir); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "1" {
+		t.Fatalf("应只删除残留的临时目录，保留种子：%v", entries)
+	}
+	if err := seeds.ClearStaging(filepath.Join(dir, "missing")); err == nil {
+		t.Fatal("种子目录不存在时应当报错")
+	}
+}
+
 func mustRemove(t *testing.T, path string) {
 	t.Helper()
 	if err := os.RemoveAll(path); err != nil {

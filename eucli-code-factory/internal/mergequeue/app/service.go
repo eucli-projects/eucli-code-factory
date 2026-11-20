@@ -18,6 +18,7 @@ type Deps struct {
 	Branches  Branches
 	Manifests Manifests
 	Tester    Tester
+	Seeds     Seeds
 	Now       func() time.Time
 }
 

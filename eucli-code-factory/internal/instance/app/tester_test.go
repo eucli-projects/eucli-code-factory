@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"strings"
@@ -13,24 +14,34 @@ import (
 	space "eucli-code-factory/internal/space/domain"
 )
 
-// scriptedAdapter 按预设脚本返回每条命令的结果，并记录调用顺序。
+// scriptedAdapter 按预设脚本返回每条命令的结果，并记录调用顺序与日志路径。
+// 没有预设时返回 ok；schema-version 的默认结果为 schema 版本 1。
 type scriptedAdapter struct {
-	mu      sync.Mutex
-	calls   []adapter.Command
-	results map[adapter.Command][]adapter.Outcome
-	errs    map[adapter.Command]error
+	mu       sync.Mutex
+	calls    []adapter.Command
+	logPaths []string
+	results  map[adapter.Command][]adapter.Outcome
+	errs     map[adapter.Command]error
+	during   func(adapter.Command)
 }
 
 func (a *scriptedAdapter) Run(_ context.Context, _ adapter.Manifest, cmd adapter.Command, _ adapter.Context,
-	_ time.Duration, _ string) (adapter.Outcome, error) {
+	_ time.Duration, logPath string) (adapter.Outcome, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.calls = append(a.calls, cmd)
+	a.logPaths = append(a.logPaths, logPath)
+	if a.during != nil {
+		a.during(cmd)
+	}
 	if err := a.errs[cmd]; err != nil {
 		return adapter.Outcome{}, err
 	}
 	queue := a.results[cmd]
 	if len(queue) == 0 {
+		if cmd == adapter.CmdSchemaVersion {
+			return schemaVersion(1), nil
+		}
 		return adapter.Outcome{Status: adapter.StatusOK}, nil
 	}
 	out := queue[0]
@@ -40,6 +51,11 @@ func (a *scriptedAdapter) Run(_ context.Context, _ adapter.Manifest, cmd adapter
 	return out, nil
 }
 
+func schemaVersion(v int) adapter.Outcome {
+	data, _ := json.Marshal(map[string]int{"version": v})
+	return adapter.Outcome{Status: adapter.StatusOK, Data: data}
+}
+
 type noDirs struct{}
 
 func (noDirs) Ensure(...string) error { return nil }
@@ -47,18 +63,12 @@ func (noDirs) Reset(string) error     { return nil }
 
 func freeGate(context.Context) (func(), error) { return func() {}, nil }
 
-// schemaPreparer 像种子准备那样调用 schema-version，使它出现在适配器的调用顺序中；schema-version 失败时报错。
-type schemaPreparer struct{ a *scriptedAdapter }
+// schemaPreparer 像种子准备那样取得 schema 版本，使 schema-version 出现在适配器的调用顺序中；失败时报错。
+type schemaPreparer struct{}
 
-func (p schemaPreparer) Prepare(ctx context.Context, m adapter.Manifest, c adapter.Context) error {
-	out, err := p.a.Run(ctx, m, adapter.CmdSchemaVersion, c, time.Second, "schema-version.log")
-	if err != nil {
-		return err
-	}
-	if out.Status == adapter.StatusFailed {
-		return &StepError{Step: adapter.CmdSchemaVersion, Reason: out.Reason}
-	}
-	return nil
+func (schemaPreparer) Prepare(ctx context.Context, inst Instance) error {
+	_, _, err := inst.SchemaVersion(ctx)
+	return err
 }
 
 func fastTimeouts() Timeouts {
@@ -77,7 +87,8 @@ func failed(reason string) adapter.Outcome {
 }
 
 func run(a *scriptedAdapter) error {
-	return NewTester(a, noDirs{}, schemaPreparer{a}, freeGate, fastTimeouts()).Run(context.Background(), adapter.Manifest{}, testContext())
+	steps := NewSteps(a, noDirs{}, freeGate, fastTimeouts())
+	return NewTester(steps, schemaPreparer{}).Run(context.Background(), adapter.Manifest{}, testContext())
 }
 
 func TestPassingCycle(t *testing.T) {

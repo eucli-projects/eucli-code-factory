@@ -181,6 +181,30 @@ paths:
       responses:
         "202": { $ref: "#/components/responses/Job" }
         default: { $ref: "#/components/responses/Error" }
+  /v1/spaces/{id}/seeds:
+    get:
+      operationId: listSeeds
+      summary: 种子列表，按序号递增排列
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+      responses:
+        "200":
+          description: 种子列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Seed" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/spaces/{id}/seeds/update:
+    post:
+      operationId: updateSeeds
+      summary: 用 main 更新种子（作业）；与同一开发空间的一轮互斥
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+      responses:
+        "202": { $ref: "#/components/responses/Job" }
+        default: { $ref: "#/components/responses/Error" }
   /v1/jobs/{id}:
     get:
       operationId: getJob
@@ -374,12 +398,20 @@ components:
           type: array
           description: 各分支最近一次退回结果，按分支名排列
           items: { $ref: "#/components/schemas/Rejection" }
+    Seed:
+      type: object
+      required: [number, schemaVersion, mainCommit, created]
+      properties:
+        number: { type: integer, description: 序号，从 1 递增 }
+        schemaVersion: { type: integer, description: 应用报告的 schema 版本 }
+        mainCommit: { type: string, description: 生成时的 main 提交号 }
+        created: { type: string, format: date-time, description: 生成时间 }
     Job:
       type: object
       required: [id, kind, state, created]
       properties:
         id: { type: string }
-        kind: { type: string, enum: [init, open, verify, retire, round] }
+        kind: { type: string, enum: [init, open, verify, retire, round, seed] }
         space: { type: string }
         target: { type: string }
         state: { type: string, enum: [queued, running, succeeded, failed] }

@@ -24,6 +24,7 @@ var _ Rounds = (*Service)(nil)
 //     等待期间再有需要不重复安排。
 //   - 一轮作业失败后不自动重试，避免同一错误反复空转；之后的排队或手动执行会重新开始调度。
 //     一轮进行中又有分支排队时，结束后无论成败都再安排一次。
+//   - 提交时开发空间中有与一轮互斥的作业（如种子更新）正在进行，等它结束后再安排一次，期间不重复尝试。
 //   - 每个开发空间同时只有一轮；手动执行时已有进行中的一轮，返回它的作业号。
 type Scheduler struct {
 	rounds Rounds
@@ -43,6 +44,7 @@ type slot struct {
 	waiting bool   // 正在等待凑批时间
 	job     string // 进行中的一轮的作业号；没有时为空
 	again   bool   // 一轮进行中又有分支排队
+	blocker string // 正在等待结束的互斥作业的作业号；没有时为空
 }
 
 // NewScheduler 创建调度器。delay 是凑批时间。
@@ -62,7 +64,8 @@ func (s *Scheduler) Enqueue(ctx context.Context, id space.ID, branch string) (Qu
 	return queued, nil
 }
 
-// RunNow 立即提交一轮，返回作业号。已有进行中的一轮时返回它的作业号；队列为空时报错。
+// RunNow 立即提交一轮，返回作业号。已有进行中的一轮时返回它的作业号；队列为空时报错；
+// 有互斥作业正在进行时报错，并在它结束后自动安排一轮。
 func (s *Scheduler) RunNow(id space.ID) (string, error) {
 	if jobID := s.running(id); jobID != "" {
 		return jobID, nil
@@ -108,13 +111,16 @@ func (s *Scheduler) running(id space.ID) string {
 	return s.slotLocked(id).job
 }
 
-// request 安排一次调度；一轮进行中时记下，等它结束后再安排。
+// request 安排一次调度；一轮进行中时记下，等它结束后再安排；正在等待互斥作业时，它结束后自会安排。
 func (s *Scheduler) request(id space.ID) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sl := s.slotLocked(id)
 	if sl.job != "" {
 		sl.again = true
+		return
+	}
+	if sl.blocker != "" {
 		return
 	}
 	s.armLocked(id, sl)
@@ -139,12 +145,12 @@ func (s *Scheduler) armLocked(id space.ID, sl *slot) {
 	}()
 }
 
-// fire 在凑批时间结束时执行：没有进行中的一轮且队列非空时提交一轮。
+// fire 在凑批时间结束时执行：没有进行中的一轮、没有在等待互斥作业且队列非空时提交一轮。
 func (s *Scheduler) fire(id space.ID) {
 	s.mu.Lock()
 	sl := s.slotLocked(id)
 	sl.waiting = false
-	busy := sl.job != ""
+	busy := sl.job != "" || sl.blocker != ""
 	s.mu.Unlock()
 	if busy {
 		return
@@ -157,12 +163,14 @@ func (s *Scheduler) fire(id space.ID) {
 	if !pending {
 		return
 	}
-	if _, err := s.start(id); err != nil {
+	var blocked *BusyError
+	if _, err := s.start(id); err != nil && !errors.As(err, &blocked) {
 		s.logf("开发空间 %s：提交一轮失败：%v", id, err)
 	}
 }
 
 // start 提交一轮并在后台等待它结束；已有进行中的一轮时返回它的作业号。
+// 有互斥作业正在进行时，在后台等它结束后再安排一次，返回包含 *BusyError 的错误。
 func (s *Scheduler) start(id space.ID) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -176,6 +184,11 @@ func (s *Scheduler) start(id space.ID) (string, error) {
 	jobID, err := s.jobs.SubmitRound(id, func(ctx context.Context) (any, error) {
 		return s.rounds.RunRound(ctx, id)
 	})
+	var blocked *BusyError
+	if errors.As(err, &blocked) {
+		s.awaitBlockerLocked(id, sl, blocked)
+		return "", fmt.Errorf("%w；它结束后服务器自动提交一轮", blocked)
+	}
 	if err != nil {
 		return "", fmt.Errorf("提交一轮作业失败：%w", err)
 	}
@@ -183,6 +196,31 @@ func (s *Scheduler) start(id space.ID) (string, error) {
 	s.wg.Add(1)
 	go s.await(id, jobID)
 	return jobID, nil
+}
+
+// awaitBlockerLocked 在后台等待互斥作业结束，然后安排一次调度；已在等待时不做任何事。
+func (s *Scheduler) awaitBlockerLocked(id space.ID, sl *slot, blocked *BusyError) {
+	if sl.blocker != "" {
+		return
+	}
+	sl.blocker = blocked.JobID
+	s.logf("开发空间 %s：%v，等它结束后再提交一轮", id, blocked)
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		_, err := s.jobs.AwaitJob(s.ctx, blocked.JobID)
+		if s.ctx.Err() != nil {
+			return
+		}
+		if err != nil {
+			s.logf("开发空间 %s：无法等待 %s 作业 %s 结束，直接重新安排调度：%v", id, blocked.Kind, blocked.JobID, err)
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		sl := s.slotLocked(id)
+		sl.blocker = ""
+		s.armLocked(id, sl)
+	}()
 }
 
 // await 等待一轮作业结束：成功、或进行中又有分支排队时再安排一次；失败时不自动重试。

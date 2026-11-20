@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
@@ -99,6 +100,35 @@ func TestAdmitRound(t *testing.T) {
 	finished.State = StateFailed
 	if err := Admit(New("j-5", KindRound, space, "", t0), []Job{finished}); err != nil {
 		t.Errorf("已结束的 round 作业不应阻挡新的一轮：%v", err)
+	}
+}
+
+func TestAdmitSeed(t *testing.T) {
+	space, other := "0123456789abcdef", "fedcba9876543210"
+	running := func(id ID, kind Kind) Job {
+		j := New(id, kind, space, "", t0)
+		j.State = StateRunning
+		return j
+	}
+	cases := []struct{ active, candidate Kind }{
+		{KindRound, KindSeed}, {KindSeed, KindRound}, {KindSeed, KindSeed},
+	}
+	for _, c := range cases {
+		active := running("j-1", c.active)
+		err := Admit(New("j-2", c.candidate, space, "", t0), []Job{active})
+		var conflict *ConflictError
+		if !errors.As(err, &conflict) || conflict.Active.ID != "j-1" || conflict.Candidate != c.candidate {
+			t.Errorf("同一开发空间中 %s 作业进行时应拒绝 %s 作业并指出冲突的作业，实际：%v", c.active, c.candidate, err)
+		}
+		if err := Admit(New("j-3", c.candidate, other, "", t0), []Job{active}); err != nil {
+			t.Errorf("不同开发空间的 %s 与 %s 作业可以并行：%v", c.active, c.candidate, err)
+		}
+	}
+	seed := running("j-1", KindSeed)
+	for _, kind := range []Kind{KindOpen, KindVerify, KindRetire} {
+		if err := Admit(New("j-4", kind, space, "012-a/x", t0), []Job{seed}); err != nil {
+			t.Errorf("seed 作业不阻挡 %s 作业：%v", kind, err)
+		}
 	}
 }
 

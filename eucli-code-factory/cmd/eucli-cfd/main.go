@@ -211,8 +211,11 @@ func serve(args []string) error {
 		},
 	})
 	timeouts := instanceapp.DefaultTimeouts()
-	seeds := seedapp.NewPreparer(runner, store.Seeds{}, seedapp.DefaultSchemaVersionTimeout)
-	tester := instanceapp.NewTester(runner, dirs, seeds, jobs.AcquireBuild, timeouts)
+	steps := instanceapp.NewSteps(runner, dirs, jobs.AcquireBuild, timeouts)
+	tester := instanceapp.NewTester(steps, seedapp.NewPreparer(store.Seeds{}))
+	seeds := seedapp.New(seedapp.Deps{
+		Spaces: spaces, Manifests: runner, Git: gitClient, Store: store.Seeds{}, Steps: steps, Now: time.Now,
+	})
 	branches := branchapp.New(branchapp.Deps{
 		Spaces: spaces, Registries: files, Git: gitClient, Adapter: runner,
 		Tester:      tester,
@@ -222,12 +225,12 @@ func serve(args []string) error {
 	})
 	queue := mergequeueapp.New(mergequeueapp.Deps{
 		Spaces: spaces, Queues: files, Git: queueGit{gitClient}, Branches: branches,
-		Manifests: runner, Tester: tester, Now: time.Now,
+		Manifests: runner, Tester: tester, Seeds: seeds, Now: time.Now,
 	})
 	scheduler := mergequeueapp.NewScheduler(queue, roundJobs{jobs}, roundDelay.Duration(), logger.Printf)
 	defer scheduler.Close()
-	handler, err := httpapi.New(httpapi.Deps{Spaces: spaces, Branches: branches, Queue: queue, Scheduler: scheduler, Jobs: jobs},
-		version, fmt.Sprintf("%s（%s）", gitClient.Path(), gitClient.Version())).Handler(cfg.KeySHA256)
+	handler, err := httpapi.New(httpapi.Deps{Spaces: spaces, Branches: branches, Queue: queue, Scheduler: scheduler,
+		Seeds: seeds, Jobs: jobs}, version, fmt.Sprintf("%s（%s）", gitClient.Path(), gitClient.Version())).Handler(cfg.KeySHA256)
 	if err != nil {
 		return err
 	}

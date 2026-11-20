@@ -2,9 +2,11 @@ package app
 
 import (
 	"context"
+	"fmt"
 
 	adapter "eucli-code-factory/internal/adapter/domain"
 	mergequeue "eucli-code-factory/internal/mergequeue/domain"
+	seedapp "eucli-code-factory/internal/seed/app"
 	spaceapp "eucli-code-factory/internal/space/app"
 	space "eucli-code-factory/internal/space/domain"
 )
@@ -62,10 +64,26 @@ type Tester interface {
 	Run(ctx context.Context, m adapter.Manifest, c adapter.Context) error
 }
 
+// Seeds 在 main 前进后用 main 更新种子（D16、D23）。
+type Seeds interface {
+	Update(ctx context.Context, id space.ID) (seedapp.UpdateResult, error)
+}
+
 // RoundJobs 把一轮作为作业在后台执行。
 type RoundJobs interface {
 	// SubmitRound 把 run 提交为开发空间 id 的 round 作业并在后台执行，返回作业号。
+	// 该开发空间有与一轮互斥的作业（如种子更新）正在进行时返回 *BusyError。
 	SubmitRound(id space.ID, run func(ctx context.Context) (any, error)) (string, error)
 	// AwaitJob 等待作业结束，返回它是否成功；ctx 先结束时返回 ctx 的错误。
 	AwaitJob(ctx context.Context, jobID string) (bool, error)
+}
+
+// BusyError 表示开发空间中有与一轮互斥的作业正在进行，一轮要等它结束后才能提交。
+type BusyError struct {
+	JobID string
+	Kind  string // 该作业的类型
+}
+
+func (e *BusyError) Error() string {
+	return fmt.Sprintf("开发空间中有与一轮互斥的 %s 作业 %s 正在进行", e.Kind, e.JobID)
 }

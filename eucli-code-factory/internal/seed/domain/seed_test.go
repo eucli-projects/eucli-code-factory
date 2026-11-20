@@ -54,6 +54,16 @@ func TestNextNumberAndOrder(t *testing.T) {
 	}
 }
 
+func TestLatest(t *testing.T) {
+	if _, ok := catalog(t).Latest(); ok {
+		t.Error("没有种子时应当没有最新种子")
+	}
+	c := catalog(t, Seed{5, label(2)}, Seed{7, label(1)}, Seed{2, label(3)})
+	if s, ok := c.Latest(); !ok || s.Number != 7 {
+		t.Errorf("最新种子应为序号最大的种子 7，实际 %d、%v", s.Number, ok)
+	}
+}
+
 func TestNewCatalogRejectsBroken(t *testing.T) {
 	cases := map[string][]Seed{
 		"序号为 0":     {{0, label(1)}},

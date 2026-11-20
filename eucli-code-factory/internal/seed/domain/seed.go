@@ -80,6 +80,14 @@ func (c Catalog) Select(schema int) (s Seed, ok bool) {
 	return Seed{}, false
 }
 
+// Latest 返回序号最大的种子，即最新的种子；没有种子时 ok 为 false。
+func (c Catalog) Latest() (s Seed, ok bool) {
+	if len(c.seeds) == 0 {
+		return Seed{}, false
+	}
+	return c.seeds[len(c.seeds)-1], true
+}
+
 // NextNumber 返回下一份种子的序号：现有最大序号加一，没有种子时为 1。
 func (c Catalog) NextNumber() int {
 	if len(c.seeds) == 0 {

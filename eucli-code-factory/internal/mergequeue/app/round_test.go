@@ -305,3 +305,51 @@ func TestRoundInterrupted(t *testing.T) {
 		t.Fatal("被中断时不写记录、队列不变")
 	}
 }
+
+func TestRoundUpdatesSeedsAfterMainAdvances(t *testing.T) {
+	f := newFixture(t)
+	f.addBranch("012-a/x")
+	f.enqueue(t, "012-a/x")
+
+	res, err := f.svc.RunRound(context.Background(), spaceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.seeds.mains) != 1 || f.seeds.mains[0] != f.mainCommit() || f.seeds.records[0] != 1 {
+		t.Fatalf("main 前进、写入轮次记录后应更新一次种子：main %v，记录数 %v", f.seeds.mains, f.seeds.records)
+	}
+	if res.Seed == nil || res.Seed.Failure != "" || res.Seed.Result == nil || res.Seed.Result.Seed.Number != 1 {
+		t.Fatalf("种子更新结果应写入本轮结果：%+v", res.Seed)
+	}
+}
+
+func TestRoundSeedFailureDoesNotFailRound(t *testing.T) {
+	f := newFixture(t)
+	a := f.addBranch("012-a/x")
+	f.seeds.err = errors.New("种子更新失败：migrate 失败：迁移 7 出错")
+	f.enqueue(t, "012-a/x")
+
+	res, err := f.svc.RunRound(context.Background(), spaceID)
+	if err != nil {
+		t.Fatalf("种子更新失败不影响本轮：%v", err)
+	}
+	if res.Seed == nil || res.Seed.Result != nil || !strings.Contains(res.Seed.Failure, "迁移 7 出错") {
+		t.Fatalf("失败原因应写入本轮结果：%+v", res.Seed)
+	}
+	checkAdvanced(t, f, *res.Round, a)
+}
+
+func TestRoundSkipsSeedsWhenMainStays(t *testing.T) {
+	f := newFixture(t)
+	f.addBranch("012-a/x")
+	f.manifests.err = errors.New("适配器清单不合法")
+	f.enqueue(t, "012-a/x")
+
+	res, err := f.svc.RunRound(context.Background(), spaceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Seed != nil || len(f.seeds.mains) != 0 {
+		t.Fatalf("main 没有前进时不更新种子：%+v", res.Seed)
+	}
+}

@@ -81,30 +81,33 @@ func (f *fakeRounds) count(id space.ID) (items, runs int) {
 	return f.items[id], f.runs[id]
 }
 
-// fakeJobs 模拟作业管理：在后台执行作业；同一开发空间已有进行中的 round 作业时拒绝，与作业管理的冲突规则一致。
+// fakeJobs 模拟作业管理：在后台执行作业；同一开发空间已有进行中的 round 或 seed 作业时以 *BusyError 拒绝，
+// 与作业管理的冲突规则及服务器入口的转换一致。
 type fakeJobs struct {
 	mu        sync.Mutex
 	submitted map[space.ID]int
-	active    map[space.ID]string
+	attempts  map[space.ID]int
+	active    map[space.ID]*BusyError
 	done      map[string]chan struct{}
 	succeeded map[string]bool
 }
 
 func newFakeJobs() *fakeJobs {
-	return &fakeJobs{submitted: map[space.ID]int{}, active: map[space.ID]string{},
+	return &fakeJobs{submitted: map[space.ID]int{}, attempts: map[space.ID]int{}, active: map[space.ID]*BusyError{},
 		done: map[string]chan struct{}{}, succeeded: map[string]bool{}}
 }
 
 func (f *fakeJobs) SubmitRound(id space.ID, run func(ctx context.Context) (any, error)) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if a := f.active[id]; a != "" {
-		return "", fmt.Errorf("round 作业 %s 正在进行", a)
+	f.attempts[id]++
+	if a := f.active[id]; a != nil {
+		return "", a
 	}
 	f.submitted[id]++
 	jobID := fmt.Sprintf("j-%s-%d", id, f.submitted[id])
 	done := make(chan struct{})
-	f.active[id], f.done[jobID] = jobID, done
+	f.active[id], f.done[jobID] = &BusyError{JobID: jobID, Kind: "round"}, done
 	go func() {
 		_, err := run(context.Background())
 		f.mu.Lock()
@@ -114,6 +117,22 @@ func (f *fakeJobs) SubmitRound(id space.ID, run func(ctx context.Context) (any, 
 		close(done)
 	}()
 	return jobID, nil
+}
+
+// startSeed 模拟开发空间中开始一个 seed 作业，返回结束它的函数。
+func (f *fakeJobs) startSeed(id space.ID) (finish func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	jobID := fmt.Sprintf("j-seed-%s", id)
+	done := make(chan struct{})
+	f.active[id], f.done[jobID] = &BusyError{JobID: jobID, Kind: "seed"}, done
+	return func() {
+		f.mu.Lock()
+		f.succeeded[jobID] = true
+		delete(f.active, id)
+		f.mu.Unlock()
+		close(done)
+	}
 }
 
 func (f *fakeJobs) AwaitJob(ctx context.Context, jobID string) (bool, error) {
@@ -137,6 +156,12 @@ func (f *fakeJobs) count(id space.ID) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.submitted[id]
+}
+
+func (f *fakeJobs) attemptCount(id space.ID) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.attempts[id]
 }
 
 // logs 收集调度器的日志。
@@ -350,5 +375,49 @@ func TestSchedulerCloseCancelsWaiting(t *testing.T) {
 	}
 	if n := f.jobs.count(spaceID); n != 0 {
 		t.Fatalf("停止后不应提交，实际提交 %d 次", n)
+	}
+}
+
+func TestSchedulerWaitsForSeedJob(t *testing.T) {
+	f := newSchedFixture(t, batchDelay)
+	finish := f.jobs.startSeed(spaceID)
+	f.enqueue(t, spaceID, 1)
+	eventually(t, "尝试提交一轮", func() bool { return f.jobs.attemptCount(spaceID) == 1 })
+
+	f.enqueue(t, spaceID, 1)
+	_, err := f.sched.RunNow(spaceID)
+	var busy *BusyError
+	if !errors.As(err, &busy) || busy.Kind != "seed" || !strings.Contains(err.Error(), "结束后服务器自动提交一轮") {
+		t.Fatalf("seed 作业进行中时手动执行应说明需等它结束，实际：%v", err)
+	}
+	time.Sleep(settle)
+	if n := f.jobs.count(spaceID); n != 0 {
+		t.Fatalf("seed 作业进行中时不应提交一轮，实际提交 %d 次", n)
+	}
+	if n := f.jobs.attemptCount(spaceID); n != 2 {
+		t.Fatalf("等待 seed 作业期间不应反复尝试（只有排队后与手动执行各一次），实际 %d 次", n)
+	}
+	if !f.logs.contains("等它结束后再提交一轮") {
+		t.Errorf("应记录等待原因，日志：%v", f.logs.all())
+	}
+
+	finish()
+	f.idle(t, spaceID)
+	if n := f.jobs.count(spaceID); n != 1 {
+		t.Fatalf("seed 作业结束后应提交一轮，实际提交 %d 次", n)
+	}
+	if f.logs.contains("提交一轮失败") {
+		t.Errorf("等待互斥作业不是提交失败，日志：%v", f.logs.all())
+	}
+}
+
+func TestSchedulerSeedJobDoesNotBlockOtherSpaces(t *testing.T) {
+	f := newSchedFixture(t, batchDelay)
+	finish := f.jobs.startSeed(otherSpace)
+	defer finish()
+	f.enqueue(t, spaceID, 1)
+	f.idle(t, spaceID)
+	if n := f.jobs.count(spaceID); n != 1 {
+		t.Fatalf("其他开发空间的 seed 作业不影响本开发空间，实际提交 %d 次", n)
 	}
 }

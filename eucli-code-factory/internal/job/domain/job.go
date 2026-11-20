@@ -27,14 +27,19 @@ const (
 	KindOpen   Kind = "open"   // 开分支；对象为分支名
 	KindVerify Kind = "verify" // 自测；对象为分支名
 	KindRetire Kind = "retire" // 退役分支；对象为分支名
-	KindRound  Kind = "round"  // 合并队列执行一轮；对象为空，同一开发空间同时只有一个
+	KindRound  Kind = "round"  // 合并队列执行一轮；对象为空，独占开发空间
+	KindSeed   Kind = "seed"   // 更新种子；对象为空，独占开发空间
 )
 
 // branchKinds 是作用于分支的作业类型，同一分支上这些作业互相冲突。
 var branchKinds = map[Kind]bool{KindOpen: true, KindVerify: true, KindRetire: true}
 
+// spaceKinds 是独占开发空间的作业类型，同一开发空间上这些作业互相冲突：
+// 一轮会让 main 前进，种子更新要在 main 的工作文件上构建，两者不能同时进行（D23）。
+var spaceKinds = map[Kind]bool{KindRound: true, KindSeed: true}
+
 func conflicts(a, b Kind) bool {
-	return a == b || (branchKinds[a] && branchKinds[b])
+	return a == b || (branchKinds[a] && branchKinds[b]) || (spaceKinds[a] && spaceKinds[b])
 }
 
 // State 是作业状态。
@@ -101,14 +106,24 @@ func (j Job) Done() bool {
 	return j.State == StateSucceeded || j.State == StateFailed
 }
 
-// Admit 判断新作业能否接纳：同一开发空间、同一对象上互相冲突的作业，同时只能有一个。
+// ConflictError 表示新作业与进行中的作业冲突。
+type ConflictError struct {
+	Active    Job  // 进行中、与新作业冲突的作业
+	Candidate Kind // 新作业的类型
+}
+
+func (e *ConflictError) Error() string {
+	return fmt.Sprintf("%s 作业 %s 正在%s，不能同时进行 %s 作业", e.Active.Kind, e.Active.ID, e.Active.scope(), e.Candidate)
+}
+
+// Admit 判断新作业能否接纳：同一开发空间、同一对象上互相冲突的作业，同时只能有一个。冲突时返回 *ConflictError。
 func Admit(candidate Job, active []Job) error {
 	for _, a := range active {
 		if a.Done() {
 			continue
 		}
 		if conflicts(a.Kind, candidate.Kind) && a.Space == candidate.Space && a.Target == candidate.Target {
-			return fmt.Errorf("%s 作业 %s 正在%s，不能同时进行 %s 作业", a.Kind, a.ID, a.scope(), candidate.Kind)
+			return &ConflictError{Active: a, Candidate: candidate.Kind}
 		}
 	}
 	return nil

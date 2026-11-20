@@ -137,6 +137,22 @@ func stageSeed(staging string, s seed.Seed, src string) error {
 	})
 }
 
+// ClearStaging 删除种子目录 dir 中保存种子时残留的临时目录。只能在没有种子正在保存时调用。
+func (Seeds) ClearStaging(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return fmt.Errorf("读取种子目录 %s 失败：%w", dir, err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), seedStagingPrefix) {
+			if err := removeStaging(filepath.Join(dir, e.Name())); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func removeStaging(staging string) error {
 	if err := os.RemoveAll(staging); err != nil {
 		return fmt.Errorf("清理临时目录 %s 失败，请手动删除：%w", staging, err)
