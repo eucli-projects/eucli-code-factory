@@ -97,7 +97,7 @@ func TestRoundAllPass(t *testing.T) {
 	c := f.tester.contexts[0]
 	integration := space.IntegrationCell()
 	if c.Worktree != f.sp.Layout.Worktree(integration) || c.Runtime != f.sp.Layout.Runtime(integration) ||
-		c.Suffix != "integration" || c.PortBase != 20010 || c.PortCount != 2 || c.DepsStore != f.sp.Layout.Shared().Deps {
+		c.Suffix != "integration" || c.PortBase != 20010 || c.PortCount != 2 || c.Shared != f.sp.Layout.Shared() {
 		t.Fatalf("集成测试的注入信息不对：%+v", c)
 	}
 

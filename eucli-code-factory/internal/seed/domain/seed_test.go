@@ -1,0 +1,71 @@
+package domain
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+)
+
+var at = time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+
+func label(schema int) Label {
+	return Label{Schema: schema, Commit: strings.Repeat("a", 40), Time: at}
+}
+
+func catalog(t *testing.T, seeds ...Seed) Catalog {
+	t.Helper()
+	c, err := NewCatalog(seeds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestSelect(t *testing.T) {
+	c := catalog(t, Seed{4, label(5)}, Seed{1, label(1)}, Seed{3, label(3)}, Seed{2, label(3)})
+
+	cases := map[int]int{1: 1, 2: 1, 3: 3, 4: 3, 5: 4, 9: 4}
+	for schema, want := range cases {
+		s, ok := c.Select(schema)
+		if !ok || s.Number != want {
+			t.Errorf("Select(%d) = %d、%v，应为种子 %d", schema, s.Number, ok, want)
+		}
+	}
+
+	if _, ok := c.Select(0); ok {
+		t.Error("全部种子的 schema 版本都更高时应当没有符合的种子")
+	}
+	if _, ok := catalog(t).Select(5); ok {
+		t.Error("没有种子时应当没有符合的种子")
+	}
+}
+
+func TestNextNumberAndOrder(t *testing.T) {
+	if n := catalog(t).NextNumber(); n != 1 {
+		t.Fatalf("没有种子时下一个序号应为 1，实际 %d", n)
+	}
+	c := catalog(t, Seed{5, label(2)}, Seed{2, label(1)})
+	if n := c.NextNumber(); n != 6 {
+		t.Fatalf("下一个序号应为 6，实际 %d", n)
+	}
+	if got := c.Seeds(); !reflect.DeepEqual(got, []Seed{{2, label(1)}, {5, label(2)}}) {
+		t.Fatalf("种子应按序号排列：%+v", got)
+	}
+}
+
+func TestNewCatalogRejectsBroken(t *testing.T) {
+	cases := map[string][]Seed{
+		"序号为 0":     {{0, label(1)}},
+		"序号为负":      {{-1, label(1)}},
+		"序号重复":      {{1, label(1)}, {2, label(1)}, {1, label(2)}},
+		"schema 为负": {{1, label(-1)}},
+		"提交号不合法":    {{1, Label{Schema: 1, Commit: "abc", Time: at}}},
+		"缺少生成时间":    {{1, Label{Schema: 1, Commit: strings.Repeat("a", 40)}}},
+	}
+	for name, seeds := range cases {
+		if _, err := NewCatalog(seeds); err == nil || !strings.Contains(err.Error(), "种子损坏") {
+			t.Errorf("%s：应报告种子损坏，实际：%v", name, err)
+		}
+	}
+}

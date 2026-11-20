@@ -314,19 +314,8 @@ func (r *round) integrationTest(ctx context.Context) string {
 
 // integrationContext 组装 integration 的注入信息：integration 工作树与运行区、固定槽位与身份后缀、共享依赖仓库。
 func integrationContext(sp spaceapp.Space, m adapter.Manifest) (adapter.Context, error) {
-	ports, err := instance.PortsFor(sp.Config.Ports, branch.IntegrationSlot, m.Ports)
-	if err != nil {
-		return adapter.Context{}, err
-	}
-	cell := space.IntegrationCell()
-	return adapter.Context{
-		Worktree:  sp.Layout.Worktree(cell),
-		Runtime:   sp.Layout.Runtime(cell),
-		DepsStore: sp.Layout.Shared().Deps,
-		Suffix:    instance.IntegrationSuffix.String(),
-		PortBase:  ports.Base,
-		PortCount: ports.Count,
-	}, nil
+	return instance.AdapterContext(sp.Layout, space.IntegrationCell(), branch.IntegrationSlot, instance.IntegrationSuffix,
+		sp.Config.Ports, m.Ports)
 }
 
 // locatedReason 返回定位出的问题分支的退回原因，附上判定它时所测集合的失败原因。

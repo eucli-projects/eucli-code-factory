@@ -33,11 +33,11 @@ var contextVars = map[string]bool{
 
 func isContextVar(name string) bool { return contextVars[name] }
 
-// Context 是调用适配器命令时注入的全部信息。
+// Context 是调用适配器命令时注入的全部信息，以及推导它们所用的运行区与共享区。
 type Context struct {
 	Worktree  string
 	Runtime   space.RuntimeDirs
-	DepsStore string
+	Shared    space.SharedDirs
 	Suffix    string
 	PortBase  int
 	PortCount int
@@ -54,7 +54,7 @@ func (c Context) Vars() map[string]string {
 		EnvToolsDir:       c.Runtime.Tools,
 		EnvQuickBuildDir:  c.Runtime.QuickBuild,
 		EnvDepsDir:        c.Runtime.Deps,
-		EnvDepsStore:      c.DepsStore,
+		EnvDepsStore:      c.Shared.Deps,
 		EnvInstanceSuffix: c.Suffix,
 		EnvPortBase:       strconv.Itoa(c.PortBase),
 		EnvPortCount:      strconv.Itoa(c.PortCount),

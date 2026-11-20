@@ -189,18 +189,7 @@ func (s *Service) prepareDeps(ctx context.Context, sp spaceapp.Space, entry bran
 
 // context 组装注入给适配器命令的信息。
 func (s *Service) context(sp spaceapp.Space, entry branch.Entry, m adapter.Manifest) (adapter.Context, error) {
-	ports, err := instance.PortsFor(sp.Config.Ports, entry.Slot, m.Ports)
-	if err != nil {
-		return adapter.Context{}, err
-	}
-	return adapter.Context{
-		Worktree:  sp.Layout.Worktree(entry.Name.Cell()),
-		Runtime:   sp.Layout.Runtime(entry.Name.Cell()),
-		DepsStore: sp.Layout.Shared().Deps,
-		Suffix:    entry.Name.InstanceSuffix().String(),
-		PortBase:  ports.Base,
-		PortCount: ports.Count,
-	}, nil
+	return instance.AdapterContext(sp.Layout, entry.Name.Cell(), entry.Slot, entry.Name.InstanceSuffix(), sp.Config.Ports, m.Ports)
 }
 
 // Verified 是一次通过的自测。

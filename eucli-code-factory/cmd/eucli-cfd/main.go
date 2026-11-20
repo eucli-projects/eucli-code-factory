@@ -28,6 +28,7 @@ import (
 	job "eucli-code-factory/internal/job/domain"
 	mergequeueapp "eucli-code-factory/internal/mergequeue/app"
 	mergequeue "eucli-code-factory/internal/mergequeue/domain"
+	seedapp "eucli-code-factory/internal/seed/app"
 	spaceapp "eucli-code-factory/internal/space/app"
 	space "eucli-code-factory/internal/space/domain"
 )
@@ -210,7 +211,8 @@ func serve(args []string) error {
 		},
 	})
 	timeouts := instanceapp.DefaultTimeouts()
-	tester := instanceapp.NewTester(runner, dirs, jobs.AcquireBuild, timeouts)
+	seeds := seedapp.NewPreparer(runner, store.Seeds{}, seedapp.DefaultSchemaVersionTimeout)
+	tester := instanceapp.NewTester(runner, dirs, seeds, jobs.AcquireBuild, timeouts)
 	branches := branchapp.New(branchapp.Deps{
 		Spaces: spaces, Registries: files, Git: gitClient, Adapter: runner,
 		Tester:      tester,

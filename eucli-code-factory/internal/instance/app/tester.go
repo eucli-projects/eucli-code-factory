@@ -1,4 +1,4 @@
-// Package app 实现实例测试：准备依赖、正式构建、启动、等待就绪、测试、停止。
+// Package app 实现实例测试：准备依赖、正式构建、准备种子数据、启动、等待就绪、测试、停止。
 package app
 
 import (
@@ -21,6 +21,11 @@ type Adapter interface {
 type Dirs interface {
 	Ensure(paths ...string) error
 	Reset(path string) error
+}
+
+// SeedPreparer 在构建之后、启动之前为实例准备数据根中的种子数据。调用时数据根已被清空。
+type SeedPreparer interface {
+	Prepare(ctx context.Context, m adapter.Manifest, c adapter.Context) error
 }
 
 // Timeouts 是各命令的时限，以及等待实例就绪的上限与轮询间隔。
@@ -50,13 +55,14 @@ func (e *StepError) Error() string { return fmt.Sprintf("%s 失败：%s", e.Step
 type Tester struct {
 	adapter      Adapter
 	dirs         Dirs
+	seeds        SeedPreparer
 	acquireBuild func(ctx context.Context) (release func(), err error)
 	t            Timeouts
 }
 
-// NewTester 创建实例测试执行者。acquireBuild 用于限制同时运行的构建数量。
-func NewTester(a Adapter, dirs Dirs, acquireBuild func(ctx context.Context) (func(), error), t Timeouts) *Tester {
-	return &Tester{adapter: a, dirs: dirs, acquireBuild: acquireBuild, t: t}
+// NewTester 创建实例测试执行者。seeds 准备实例启动时的种子数据；acquireBuild 用于限制同时运行的构建数量。
+func NewTester(a Adapter, dirs Dirs, seeds SeedPreparer, acquireBuild func(ctx context.Context) (func(), error), t Timeouts) *Tester {
+	return &Tester{adapter: a, dirs: dirs, seeds: seeds, acquireBuild: acquireBuild, t: t}
 }
 
 // LogDir 返回实例测试日志所在的目录。
@@ -95,6 +101,9 @@ func (t *Tester) Run(ctx context.Context, m adapter.Manifest, c adapter.Context)
 	_, err = step(adapter.CmdBuild, t.t.Build)
 	release()
 	if err != nil {
+		return err
+	}
+	if err := t.seeds.Prepare(ctx, m, c); err != nil {
 		return err
 	}
 

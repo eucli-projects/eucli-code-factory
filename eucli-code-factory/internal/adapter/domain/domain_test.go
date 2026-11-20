@@ -76,7 +76,7 @@ func TestNewManifestReportsAllProblems(t *testing.T) {
 func TestContextEnvAndExecEnv(t *testing.T) {
 	l := space.NewLayout("root", "my-app")
 	cell, _ := space.TaskCell("012-a", "x")
-	c := Context{Worktree: "wt", Runtime: l.Runtime(cell), DepsStore: "store", Suffix: "012-x", PortBase: 20020, PortCount: 2}
+	c := Context{Worktree: "wt", Runtime: l.Runtime(cell), Shared: l.Shared(), Suffix: "012-x", PortBase: 20020, PortCount: 2}
 
 	env := c.Env()
 	if len(env) != len(contextVars) {

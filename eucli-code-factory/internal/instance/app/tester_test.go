@@ -47,6 +47,20 @@ func (noDirs) Reset(string) error     { return nil }
 
 func freeGate(context.Context) (func(), error) { return func() {}, nil }
 
+// schemaPreparer 像种子准备那样调用 schema-version，使它出现在适配器的调用顺序中；schema-version 失败时报错。
+type schemaPreparer struct{ a *scriptedAdapter }
+
+func (p schemaPreparer) Prepare(ctx context.Context, m adapter.Manifest, c adapter.Context) error {
+	out, err := p.a.Run(ctx, m, adapter.CmdSchemaVersion, c, time.Second, "schema-version.log")
+	if err != nil {
+		return err
+	}
+	if out.Status == adapter.StatusFailed {
+		return &StepError{Step: adapter.CmdSchemaVersion, Reason: out.Reason}
+	}
+	return nil
+}
+
 func fastTimeouts() Timeouts {
 	t := DefaultTimeouts()
 	t.Ready, t.HealthInterval = 100*time.Millisecond, 5*time.Millisecond
@@ -63,7 +77,7 @@ func failed(reason string) adapter.Outcome {
 }
 
 func run(a *scriptedAdapter) error {
-	return NewTester(a, noDirs{}, freeGate, fastTimeouts()).Run(context.Background(), adapter.Manifest{}, testContext())
+	return NewTester(a, noDirs{}, schemaPreparer{a}, freeGate, fastTimeouts()).Run(context.Background(), adapter.Manifest{}, testContext())
 }
 
 func TestPassingCycle(t *testing.T) {
@@ -73,7 +87,7 @@ func TestPassingCycle(t *testing.T) {
 	if err := run(a); err != nil {
 		t.Fatal(err)
 	}
-	want := []adapter.Command{adapter.CmdDeps, adapter.CmdBuild, adapter.CmdStart,
+	want := []adapter.Command{adapter.CmdDeps, adapter.CmdBuild, adapter.CmdSchemaVersion, adapter.CmdStart,
 		adapter.CmdHealth, adapter.CmdHealth, adapter.CmdHealth, adapter.CmdTest, adapter.CmdStop}
 	if !reflect.DeepEqual(a.calls, want) {
 		t.Fatalf("调用顺序 = %v，应为 %v", a.calls, want)
@@ -126,6 +140,21 @@ func TestBuildFailureSkipsStart(t *testing.T) {
 	}
 }
 
+func TestSeedFailureSkipsStart(t *testing.T) {
+	a := &scriptedAdapter{results: map[adapter.Command][]adapter.Outcome{
+		adapter.CmdSchemaVersion: {failed("产物损坏")},
+	}}
+	err := run(a)
+	var se *StepError
+	if !errors.As(err, &se) || se.Step != adapter.CmdSchemaVersion || se.Reason != "产物损坏" {
+		t.Fatalf("应报告种子准备失败，实际：%v", err)
+	}
+	want := []adapter.Command{adapter.CmdDeps, adapter.CmdBuild, adapter.CmdSchemaVersion}
+	if !reflect.DeepEqual(a.calls, want) {
+		t.Fatalf("种子准备失败后不应启动实例：%v", a.calls)
+	}
+}
+
 func TestNotApplicableStartSkipsHealthAndStop(t *testing.T) {
 	a := &scriptedAdapter{results: map[adapter.Command][]adapter.Outcome{
 		adapter.CmdStart: {{Status: adapter.StatusNotApplicable}},
@@ -133,7 +162,7 @@ func TestNotApplicableStartSkipsHealthAndStop(t *testing.T) {
 	if err := run(a); err != nil {
 		t.Fatal(err)
 	}
-	want := []adapter.Command{adapter.CmdDeps, adapter.CmdBuild, adapter.CmdStart, adapter.CmdTest}
+	want := []adapter.Command{adapter.CmdDeps, adapter.CmdBuild, adapter.CmdSchemaVersion, adapter.CmdStart, adapter.CmdTest}
 	if !reflect.DeepEqual(a.calls, want) {
 		t.Fatalf("没有实例时不应检查就绪或停止：%v", a.calls)
 	}

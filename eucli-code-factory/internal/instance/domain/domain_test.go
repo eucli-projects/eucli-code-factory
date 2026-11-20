@@ -41,3 +41,25 @@ func TestPortsFor(t *testing.T) {
 		t.Errorf("端口数超过步长应当失败并指出 ports.step，实际：%v", err)
 	}
 }
+
+func TestAdapterContext(t *testing.T) {
+	l := space.NewLayout("root", "my-app")
+	cfg := space.PortConfig{Base: 20000, Step: 10, Slots: 100}
+	cell, _ := space.TaskCell("012-a", "x")
+
+	c, err := AdapterContext(l, cell, 3, Suffix("012-x"), cfg, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Worktree != l.Worktree(cell) || c.Runtime != l.Runtime(cell) || c.Shared != l.Shared() ||
+		c.Suffix != "012-x" || c.PortBase != 20030 || c.PortCount != 2 {
+		t.Fatalf("注入信息不对：%+v", c)
+	}
+	if c.Vars()["EUCLI_CF_DEPS_STORE"] != l.Shared().Deps {
+		t.Fatalf("依赖仓库应为共享区 deps：%v", c.Vars())
+	}
+
+	if _, err := AdapterContext(l, cell, 3, Suffix("012-x"), cfg, 11); err == nil {
+		t.Error("端口数超过步长应当失败")
+	}
+}
