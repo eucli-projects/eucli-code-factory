@@ -1,4 +1,4 @@
-// Package app 实现分支的用例：开分支、自测、退役、取得执行环境、查看状态。
+// Package app 实现分支的用例：开分支、自测、排队检查、退役、取得执行环境、查看状态。
 package app
 
 import (
@@ -63,6 +63,12 @@ type Tester interface {
 	Run(ctx context.Context, m adapter.Manifest, c adapter.Context) error
 }
 
+// RetireGuard 检查分支能否手动退役，例如参加集成轮的分支不能手动退役。
+// 在开发空间的串行化内调用，实现不得再次进入串行化。
+type RetireGuard interface {
+	CheckRetire(ctx context.Context, id space.ID, name branch.Name) error
+}
+
 // Deps 汇集分支用例依赖的外部能力。
 type Deps struct {
 	Spaces      Spaces
@@ -71,6 +77,7 @@ type Deps struct {
 	Adapter     Adapter
 	Tester      Tester
 	Dirs        Dirs
+	RetireGuard RetireGuard
 	Now         func() time.Time
 	DepsTimeout time.Duration
 }
@@ -224,7 +231,7 @@ func (s *Service) Verify(ctx context.Context, id space.ID, raw string) (Verified
 	wt := sp.Layout.Worktree(name.Cell())
 	head, err := s.snapshot(ctx, wt, name)
 	if err != nil {
-		return Verified{}, err
+		return Verified{}, fmt.Errorf("拒绝自测：%w", err)
 	}
 
 	verr := s.runVerify(ctx, sp, entry, wt)
@@ -275,7 +282,8 @@ func (s *Service) snapshot(ctx context.Context, wt string, name branch.Name) (st
 		return "", err
 	}
 	if len(changes) > 0 {
-		return "", fmt.Errorf("工作树有未提交的改动，拒绝自测：%s", summarize(changes))
+		return "", fmt.Errorf("工作树有未提交的改动：%s；测试与排队的内容必须与某个提交完全一致，请先提交或丢弃这些改动",
+			summarize(changes))
 	}
 	return s.d.Git.Head(ctx, wt)
 }
@@ -319,8 +327,56 @@ func summarize(items []string) string {
 	return strings.Join(items[:limit], "、") + fmt.Sprintf(" 等 %d 项", len(items))
 }
 
-// Retire 退役分支：删除工作树、分支与运行区，释放槽位。工作树已不存在时照常完成退役。
+// CheckQueueable 检查分支能否排队，返回可排队的提交号。依次检查：分支已登记；工作树在该分支上且没有未提交的改动；
+// 工作树中没有未登记的例外；当前提交有自测通过记录。只读取，不修改登记表。
+func (s *Service) CheckQueueable(ctx context.Context, id space.ID, raw string) (string, error) {
+	name, err := branch.ParseName(raw)
+	if err != nil {
+		return "", err
+	}
+	sp, err := s.d.Spaces.Open(id)
+	if err != nil {
+		return "", err
+	}
+	reg, err := s.d.Registries.LoadRegistry(sp.Layout.Root())
+	if err != nil {
+		return "", err
+	}
+	if _, ok := reg.Entry(name); !ok {
+		return "", fmt.Errorf("分支 %s 未登记", name)
+	}
+	wt := sp.Layout.Worktree(name.Cell())
+	head, err := s.snapshot(ctx, wt, name)
+	if err != nil {
+		return "", err
+	}
+	m, err := s.d.Adapter.LoadManifest(wt)
+	if err != nil {
+		return "", err
+	}
+	if err := s.checkExceptions(ctx, wt, m); err != nil {
+		return "", err
+	}
+	if err := reg.CheckQueueable(name, head); err != nil {
+		return "", fmt.Errorf("%w；请先自测通过后再排队", err)
+	}
+	return head, nil
+}
+
+// Retire 手动退役分支：先经 RetireGuard 检查，再删除工作树、分支与运行区，释放槽位。工作树已不存在时照常完成退役。
 func (s *Service) Retire(ctx context.Context, id space.ID, raw string) error {
+	return s.retire(ctx, id, raw, func(name branch.Name) error {
+		return s.d.RetireGuard.CheckRetire(ctx, id, name)
+	})
+}
+
+// RetireMerged 退役已进入 main 的分支，供合并队列在一轮中调用：流程与 Retire 相同，不做手动退役检查。
+func (s *Service) RetireMerged(ctx context.Context, id space.ID, raw string) error {
+	return s.retire(ctx, id, raw, func(branch.Name) error { return nil })
+}
+
+// retire 在开发空间串行化内退役分支；check 在确认分支已登记后、动手前调用，返回错误时不做任何改动。
+func (s *Service) retire(ctx context.Context, id space.ID, raw string, check func(branch.Name) error) error {
 	name, err := branch.ParseName(raw)
 	if err != nil {
 		return err
@@ -339,6 +395,9 @@ func (s *Service) Retire(ctx context.Context, id space.ID, raw string) error {
 		}
 		if _, ok := reg.Entry(name); !ok {
 			return fmt.Errorf("分支 %s 未登记", name)
+		}
+		if err := check(name); err != nil {
+			return err
 		}
 		if exists, err := s.d.Dirs.Exists(wt); err != nil {
 			return err

@@ -202,8 +202,10 @@ func serve(args []string) error {
 	timeouts := instanceapp.DefaultTimeouts()
 	branches := branchapp.New(branchapp.Deps{
 		Spaces: spaces, Registries: files, Git: gitClient, Adapter: runner,
-		Tester: instanceapp.NewTester(runner, dirs, jobs.AcquireBuild, timeouts),
-		Dirs:   dirs, Now: time.Now, DepsTimeout: timeouts.Deps,
+		Tester:      instanceapp.NewTester(runner, dirs, jobs.AcquireBuild, timeouts),
+		Dirs:        dirs,
+		RetireGuard: mergequeueapp.RetireGuard{Spaces: spaces, Queues: files},
+		Now:         time.Now, DepsTimeout: timeouts.Deps,
 	})
 	handler, err := httpapi.New(spaces, branches, jobs, version,
 		fmt.Sprintf("%s（%s）", gitClient.Path(), gitClient.Version())).Handler(cfg.KeySHA256)

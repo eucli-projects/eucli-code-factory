@@ -1,4 +1,4 @@
-// Package app 实现合并队列的用例。
+// Package app 实现合并队列的用例：排队、执行一轮、查看状态，以及创建开发空间时写入初始状态。
 package app
 
 import (
@@ -9,21 +9,10 @@ import (
 	spaceapp "eucli-code-factory/internal/space/app"
 )
 
-// Queues 读写合并队列状态。
-type Queues interface {
-	LoadQueue(root string) (*mergequeue.Queue, error)
-	SaveQueue(root string, q *mergequeue.Queue) error
-}
-
-// Git 是合并队列用例所需的 git 能力。
-type Git interface {
-	Head(ctx context.Context, dir string) (string, error)
-}
-
 // QueueInitializer 在创建开发空间时写入初始合并队列状态：队列为空，main 位于源码仓库的当前提交。
 type QueueInitializer struct {
 	Queues Queues
-	Git    Git
+	Git    HeadReader
 }
 
 // InitSpace 为新建的开发空间写入初始合并队列状态。

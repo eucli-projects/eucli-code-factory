@@ -6,31 +6,15 @@ import (
 	"strings"
 	"testing"
 
-	mergequeue "eucli-code-factory/internal/mergequeue/domain"
 	spaceapp "eucli-code-factory/internal/space/app"
 	space "eucli-code-factory/internal/space/domain"
 )
 
-type memQueues struct{ saved map[string]*mergequeue.Queue }
-
-func (m *memQueues) LoadQueue(root string) (*mergequeue.Queue, error) {
-	q, ok := m.saved[root]
-	if !ok {
-		return nil, errors.New("没有合并队列状态")
-	}
-	return q, nil
-}
-
-func (m *memQueues) SaveQueue(root string, q *mergequeue.Queue) error {
-	m.saved[root] = q
-	return nil
-}
-
-type fakeGit struct {
+type fakeHeads struct {
 	heads map[string]string
 }
 
-func (g fakeGit) Head(_ context.Context, dir string) (string, error) {
+func (g fakeHeads) Head(_ context.Context, dir string) (string, error) {
 	h, ok := g.heads[dir]
 	if !ok {
 		return "", errors.New("不是 git 仓库")
@@ -50,8 +34,8 @@ func testSpace(t *testing.T) spaceapp.Space {
 func TestQueueInitializerRecordsMain(t *testing.T) {
 	sp := testSpace(t)
 	head := strings.Repeat("c", 40)
-	queues := &memQueues{saved: map[string]*mergequeue.Queue{}}
-	in := QueueInitializer{Queues: queues, Git: fakeGit{heads: map[string]string{sp.Layout.SourceRepo(): head}}}
+	queues := newMemQueues()
+	in := QueueInitializer{Queues: queues, Git: fakeHeads{heads: map[string]string{sp.Layout.SourceRepo(): head}}}
 	if err := in.InitSpace(context.Background(), sp); err != nil {
 		t.Fatal(err)
 	}
@@ -66,12 +50,12 @@ func TestQueueInitializerRecordsMain(t *testing.T) {
 
 func TestQueueInitializerFailsWithoutHead(t *testing.T) {
 	sp := testSpace(t)
-	queues := &memQueues{saved: map[string]*mergequeue.Queue{}}
-	in := QueueInitializer{Queues: queues, Git: fakeGit{}}
+	queues := newMemQueues()
+	in := QueueInitializer{Queues: queues, Git: fakeHeads{}}
 	if err := in.InitSpace(context.Background(), sp); err == nil || !strings.Contains(err.Error(), "当前提交") {
 		t.Fatalf("取不到当前提交时应报错，实际：%v", err)
 	}
-	if len(queues.saved) != 0 {
+	if len(queues.states) != 0 {
 		t.Fatal("失败时不应写入队列状态")
 	}
 }

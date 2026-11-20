@@ -174,12 +174,23 @@ func (osDirs) Exists(p string) (bool, error) {
 	return err == nil, nil
 }
 
+// fakeGuard 拒绝 blocked 中的分支手动退役。
+type fakeGuard struct{ blocked map[string]bool }
+
+func (g *fakeGuard) CheckRetire(_ context.Context, _ space.ID, name branch.Name) error {
+	if g.blocked[name.String()] {
+		return fmt.Errorf("分支 %s 在合并队列中", name)
+	}
+	return nil
+}
+
 type fixture struct {
 	svc     *Service
 	git     *fakeGit
 	regs    *memRegistries
 	adapter *fakeAdapter
 	tester  *fakeTester
+	guard   *fakeGuard
 	sp      spaceapp.Space
 }
 
@@ -191,10 +202,11 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	sp := spaceapp.Space{Config: cfg, Layout: space.NewLayout(root, "my-app")}
-	f := &fixture{git: newFakeGit(sp), regs: &memRegistries{}, adapter: &fakeAdapter{}, tester: &fakeTester{}, sp: sp}
+	f := &fixture{git: newFakeGit(sp), regs: &memRegistries{}, adapter: &fakeAdapter{}, tester: &fakeTester{},
+		guard: &fakeGuard{blocked: map[string]bool{}}, sp: sp}
 	f.svc = New(Deps{
 		Spaces: &fakeSpaces{sp: sp}, Registries: f.regs, Git: f.git, Adapter: f.adapter, Tester: f.tester,
-		Dirs: osDirs{}, Now: func() time.Time { return time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC) },
+		Dirs: osDirs{}, RetireGuard: f.guard, Now: func() time.Time { return time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC) },
 		DepsTimeout: time.Minute,
 	})
 	if err := (RegistryInitializer{Registries: f.regs}).InitSpace(context.Background(), sp); err != nil {
@@ -345,6 +357,58 @@ func TestRetireFreesSlotAndCleansUp(t *testing.T) {
 	}
 	if err := f.svc.Retire(ctx, spaceID, "012-a/x"); err == nil {
 		t.Fatal("退役未登记的分支应当报错")
+	}
+}
+
+func TestRetireGuardBlocksManualRetireOnly(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	opened, _ := f.svc.Open(ctx, spaceID, "012-a/x")
+	f.guard.blocked["012-a/x"] = true
+	if err := f.svc.Retire(ctx, spaceID, "012-a/x"); err == nil || !strings.Contains(err.Error(), "合并队列") {
+		t.Fatalf("被检查拒绝时应不能手动退役，实际：%v", err)
+	}
+	if ok, _ := (osDirs{}).Exists(opened.Worktree); !ok {
+		t.Fatal("被拒绝的退役不应删除工作树")
+	}
+	if err := f.svc.RetireMerged(ctx, spaceID, "012-a/x"); err != nil {
+		t.Fatalf("合并队列的退役不受手动退役检查限制：%v", err)
+	}
+	if st, _ := f.svc.Status(ctx, spaceID); len(st.Branches) != 0 {
+		t.Fatal("退役后应注销分支")
+	}
+}
+
+func TestCheckQueueable(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	if _, err := f.svc.CheckQueueable(ctx, spaceID, "012-a/x"); err == nil || !strings.Contains(err.Error(), "未登记") {
+		t.Fatalf("未登记的分支不能排队，实际：%v", err)
+	}
+	opened, _ := f.svc.Open(ctx, spaceID, "012-a/x")
+	if _, err := f.svc.CheckQueueable(ctx, spaceID, "012-a/x"); err == nil || !strings.Contains(err.Error(), "没有自测通过记录") {
+		t.Fatalf("没有自测通过记录时不能排队，实际：%v", err)
+	}
+	if _, err := f.svc.Verify(ctx, spaceID, "012-a/x"); err != nil {
+		t.Fatal(err)
+	}
+	if commit, err := f.svc.CheckQueueable(ctx, spaceID, "012-a/x"); err != nil || commit != headA {
+		t.Fatalf("自测通过后应能排队：%s，%v", commit, err)
+	}
+
+	f.git.ignored[opened.Worktree] = []string{".cache/"}
+	if _, err := f.svc.CheckQueueable(ctx, spaceID, "012-a/x"); err == nil || !strings.Contains(err.Error(), "未登记的例外") {
+		t.Fatalf("有未登记的例外时不能排队，实际：%v", err)
+	}
+	f.git.ignored[opened.Worktree] = nil
+	f.git.changes[opened.Worktree] = []string{" M a.go"}
+	if _, err := f.svc.CheckQueueable(ctx, spaceID, "012-a/x"); err == nil || !strings.Contains(err.Error(), "未提交的改动") {
+		t.Fatalf("有未提交的改动时不能排队，实际：%v", err)
+	}
+	f.git.changes[opened.Worktree] = nil
+	f.git.worktrees[opened.Worktree] = "other"
+	if _, err := f.svc.CheckQueueable(ctx, spaceID, "012-a/x"); err == nil || !strings.Contains(err.Error(), "应在分支") {
+		t.Fatalf("工作树不在该分支上时不能排队，实际：%v", err)
 	}
 }
 
