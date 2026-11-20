@@ -46,6 +46,9 @@ func main() {
 		if want := os.Getenv("EUCLI_CF_INSTANCE_SUFFIX"); body != want {
 			failed(fmt.Sprintf("实例返回 %q，应为 %q", body, want))
 		}
+		if err := checkCombination(); err != nil {
+			failed(err.Error())
+		}
 		ok(nil)
 	case "stop":
 		stop()
@@ -80,6 +83,19 @@ func must(err error) {
 }
 
 func pidFile() string { return filepath.Join(os.Getenv("EUCLI_CF_DATA_ROOT"), "pid") }
+
+// checkCombination 模拟“组合问题”：两个特定文件同时存在时测试失败。
+// 单独添加任一文件时测试通过，两个一起才失败，用于覆盖合并队列的组合失败定位。
+func checkCombination() error {
+	x := filepath.Join(os.Getenv("EUCLI_CF_WORKTREE"), "x.txt")
+	y := filepath.Join(os.Getenv("EUCLI_CF_WORKTREE"), "y.txt")
+	_, xerr := os.Stat(x)
+	_, yerr := os.Stat(y)
+	if xerr == nil && yerr == nil {
+		return fmt.Errorf("x.txt 与 y.txt 不能同时存在：组合问题")
+	}
+	return nil
+}
 
 func start() {
 	self, err := os.Executable()

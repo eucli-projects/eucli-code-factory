@@ -1,4 +1,4 @@
-// Package e2e 端到端测试：编译 eucli-cfd 与 eucli-cf，用迷你仓库走完第一阶段主线。
+// Package e2e 端到端测试：编译 eucli-cfd 与 eucli-cf，用迷你仓库走完第一阶段主线与合并队列。
 package e2e
 
 import (
@@ -9,24 +9,50 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
 
-func exe(name string) string {
-	if runtime.GOOS == "windows" {
-		return name + ".exe"
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if binaryDir != "" {
+		_ = os.RemoveAll(binaryDir)
 	}
-	return name
+	os.Exit(code)
 }
 
-// build 编译三个程序到 bin 目录。
-func build(t *testing.T, bin string) {
+var (
+	buildOnce sync.Once
+	binaryDir string
+	buildErr  error
+)
+
+// binaries 编译三个程序并缓存结果，整个测试包只编译一次，返回程序所在目录；目录在测试结束时删除。
+func binaries(t *testing.T) string {
 	t.Helper()
+	buildOnce.Do(func() {
+		dir, err := os.MkdirTemp("", "eucli-cf-e2e-")
+		if err != nil {
+			buildErr = fmt.Errorf("创建编译输出目录失败：%w", err)
+			return
+		}
+		binaryDir = dir
+		buildErr = compile(dir)
+	})
+	if buildErr != nil {
+		t.Fatalf("编译端到端测试用的程序失败：%v", buildErr)
+	}
+	return binaryDir
+}
+
+// compile 编译三个程序到 bin 目录。
+func compile(bin string) error {
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
-		t.Fatal(err)
+		return err
 	}
 	targets := map[string]string{
 		"eucli-cfd":   "./cmd/eucli-cfd",
@@ -38,9 +64,17 @@ func build(t *testing.T, bin string) {
 		cmd.Dir = root
 		cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local")
 		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("编译 %s 失败：%v\n%s", name, err, out)
+			return fmt.Errorf("编译 %s 失败：%w\n%s", name, err, out)
 		}
 	}
+	return nil
+}
+
+func exe(name string) string {
+	if runtime.GOOS == "windows" {
+		return name + ".exe"
+	}
+	return name
 }
 
 func gitRun(t *testing.T, dir string, args ...string) {
@@ -49,6 +83,28 @@ func gitRun(t *testing.T, dir string, args ...string) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git %s 失败：%v\n%s", strings.Join(args, " "), err, out)
 	}
+}
+
+// gitOut 在 dir 下执行 git 并返回去掉首尾空白后的标准输出。
+func gitOut(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@t"}, args...)...)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("git %s 失败：%v", strings.Join(args, " "), err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// lines 把多行输出拆成非空行。
+func lines(s string) []string {
+	var out []string
+	for _, l := range strings.Split(strings.TrimSpace(s), "\n") {
+		if strings.TrimSpace(l) != "" {
+			out = append(out, strings.TrimSpace(l))
+		}
+	}
+	return out
 }
 
 func writeFile(t *testing.T, path, content string) {
@@ -61,8 +117,8 @@ func writeFile(t *testing.T, path, content string) {
 	}
 }
 
-// sourceRepo 建立迷你应用的源仓库，主分支名为 trunk。
-func sourceRepo(t *testing.T, dir string) string {
+// sourceRepo 建立迷你应用的源仓库，主分支名为 trunk；extra 中的文件一并写入初始提交。
+func sourceRepo(t *testing.T, dir string, extra map[string]string) string {
 	t.Helper()
 	repo := filepath.Join(dir, "miniapp")
 	writeFile(t, filepath.Join(repo, "README.md"), "mini app\n")
@@ -73,6 +129,9 @@ func sourceRepo(t *testing.T, dir string) string {
 	}
 	writeFile(t, filepath.Join(repo, ".dev-tools", "adapter.toml"),
 		"contract = 1\n\n[app]\nname = \"miniapp\"\nports = 1\n\n[commands]\n"+commands.String())
+	for path, content := range extra {
+		writeFile(t, filepath.Join(repo, path), content)
+	}
 	gitRun(t, repo, "init", "-q", "-b", "trunk")
 	gitRun(t, repo, "add", ".")
 	gitRun(t, repo, "commit", "-q", "-m", "init")
@@ -92,69 +151,27 @@ func freePort(t *testing.T) int {
 type harness struct {
 	t          *testing.T
 	bin        string
+	base       string
 	clientConf string
 	env        []string
 }
 
-// cli 在 dir 下执行 eucli-cf，返回退出码与解析后的 JSON 输出。
-func (h *harness) cli(dir string, args ...string) (int, map[string]any) {
-	h.t.Helper()
-	code, out := h.cliRaw(dir, args...)
-	var v map[string]any
-	if err := json.Unmarshal([]byte(out), &v); err != nil {
-		h.t.Fatalf("eucli-cf %s 的输出不是 JSON 对象：%s", strings.Join(args, " "), out)
-	}
-	return code, v
-}
-
-func (h *harness) cliRaw(dir string, args ...string) (int, string) {
-	h.t.Helper()
-	cmd := exec.Command(filepath.Join(h.bin, exe("eucli-cf")), append([]string{"--config", h.clientConf}, args...)...)
-	cmd.Dir = dir
-	cmd.Env = h.env
-	out, err := cmd.Output()
-	code := 0
-	if exitErr, ok := err.(*exec.ExitError); ok {
-		code = exitErr.ExitCode()
-	} else if err != nil {
-		h.t.Fatalf("运行 eucli-cf 失败：%v", err)
-	}
-	return code, string(out)
-}
-
-// job 提交作业类命令并等待结束，返回最终的作业。
-func (h *harness) job(dir string, args ...string) map[string]any {
-	h.t.Helper()
-	code, j := h.cli(dir, args...)
-	if code != 0 {
-		h.t.Fatalf("eucli-cf %s 失败：%v", strings.Join(args, " "), j)
-	}
-	id, _ := j["id"].(string)
-	for i := 0; i < 10; i++ {
-		_, j = h.cli(dir, "wait", id, "--timeout", "60")
-		if state := j["state"]; state == "succeeded" || state == "failed" {
-			return j
-		}
-	}
-	h.t.Fatalf("作业 %s 没有结束：%v", id, j)
-	return nil
-}
-
-func TestMainline(t *testing.T) {
+// newHarness 编译程序、初始化并启动服务器，返回配置好的 harness。roundDelay 是合并队列的凑批时间（秒）。
+// 服务器在测试结束时被结束；测试失败时打印服务器日志。
+func newHarness(t *testing.T, roundDelay int) *harness {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("端到端测试需要编译程序并运行真实的服务器")
 	}
 	base := t.TempDir()
-	bin := filepath.Join(base, "bin")
-	build(t, bin)
-
-	h := &harness{t: t, bin: bin, clientConf: filepath.Join(base, "client.toml"),
+	bin := binaries(t)
+	h := &harness{t: t, bin: bin, base: base, clientConf: filepath.Join(base, "client.toml"),
 		env: append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))}
 
-	// 初始化并启动服务器。
 	data := filepath.Join(base, "server")
 	listen := fmt.Sprintf("127.0.0.1:%d", freePort(t))
-	setup := exec.Command(filepath.Join(bin, exe("eucli-cfd")), "setup", "--data", data, "--listen", listen)
+	setup := exec.Command(filepath.Join(bin, exe("eucli-cfd")), "setup", "--data", data, "--listen", listen,
+		"--round-delay", strconv.Itoa(roundDelay))
 	out, err := setup.Output()
 	if err != nil {
 		t.Fatalf("setup 失败：%v\n%s", err, out)
@@ -198,29 +215,158 @@ func TestMainline(t *testing.T) {
 		_, p := h.cli(base, "ping")
 		t.Fatalf("服务器没有就绪：%v", p)
 	}
+	return h
+}
+
+// newSpace 建立迷你应用的源仓库（extra 中的文件写入初始提交）并创建开发空间，返回开发空间根目录与源码仓库路径。
+func (h *harness) newSpace(name string, extra map[string]string) (root, repo string) {
+	h.t.Helper()
+	src := sourceRepo(h.t, filepath.Join(h.base, name), extra)
+	parent := filepath.Join(h.base, name, "spaces")
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		h.t.Fatal(err)
+	}
+	j := h.job(parent, "init", src)
+	if j["state"] != "succeeded" {
+		h.t.Fatalf("创建开发空间失败：%v", j)
+	}
+	root = j["result"].(map[string]any)["root"].(string)
+	return root, filepath.Join(root, filepath.Base(src))
+}
+
+// cli 在 dir 下执行 eucli-cf，返回退出码与解析后的 JSON 输出。
+func (h *harness) cli(dir string, args ...string) (int, map[string]any) {
+	h.t.Helper()
+	code, out := h.cliRaw(dir, args...)
+	var v map[string]any
+	if err := json.Unmarshal([]byte(out), &v); err != nil {
+		h.t.Fatalf("eucli-cf %s 的输出不是 JSON 对象：%s", strings.Join(args, " "), out)
+	}
+	return code, v
+}
+
+func (h *harness) cliRaw(dir string, args ...string) (int, string) {
+	h.t.Helper()
+	cmd := exec.Command(filepath.Join(h.bin, exe("eucli-cf")), append([]string{"--config", h.clientConf}, args...)...)
+	cmd.Dir = dir
+	cmd.Env = h.env
+	out, err := cmd.Output()
+	code := 0
+	if exitErr, ok := err.(*exec.ExitError); ok {
+		code = exitErr.ExitCode()
+	} else if err != nil {
+		h.t.Fatalf("运行 eucli-cf 失败：%v", err)
+	}
+	return code, string(out)
+}
+
+// job 提交作业类命令并等待结束，返回最终的作业。
+func (h *harness) job(dir string, args ...string) map[string]any {
+	h.t.Helper()
+	code, j := h.cli(dir, args...)
+	if code != 0 {
+		h.t.Fatalf("eucli-cf %s 失败：%v", strings.Join(args, " "), j)
+	}
+	return h.waitJob(dir, j)
+}
+
+// succeeded 提交作业并要求成功，返回作业结果。
+func (h *harness) succeeded(dir string, args ...string) map[string]any {
+	h.t.Helper()
+	j := h.job(dir, args...)
+	if j["state"] != "succeeded" {
+		h.t.Fatalf("eucli-cf %s 应当成功：%v", strings.Join(args, " "), j)
+	}
+	result, _ := j["result"].(map[string]any)
+	return result
+}
+
+// failedJob 提交作业并要求失败，返回失败原因。
+func (h *harness) failedJob(dir string, args ...string) string {
+	h.t.Helper()
+	j := h.job(dir, args...)
+	if j["state"] != "failed" {
+		h.t.Fatalf("eucli-cf %s 应当失败：%v", strings.Join(args, " "), j)
+	}
+	reason, _ := j["reason"].(string)
+	if strings.TrimSpace(reason) == "" {
+		h.t.Fatalf("作业失败时应给出原因：%v", j)
+	}
+	return reason
+}
+
+// failed 执行非作业类命令并要求失败，返回失败原因。
+func (h *harness) failed(dir string, args ...string) string {
+	h.t.Helper()
+	code, v := h.cli(dir, args...)
+	if code == 0 {
+		h.t.Fatalf("eucli-cf %s 应当失败：%v", strings.Join(args, " "), v)
+	}
+	reason, _ := v["reason"].(string)
+	if strings.TrimSpace(reason) == "" {
+		h.t.Fatalf("命令失败时应给出原因：%v", v)
+	}
+	return reason
+}
+
+func (h *harness) waitJob(dir string, j map[string]any) map[string]any {
+	h.t.Helper()
+	id, _ := j["id"].(string)
+	for i := 0; i < 10; i++ {
+		_, j = h.cli(dir, "wait", id, "--timeout", "60")
+		if state := j["state"]; state == "succeeded" || state == "failed" {
+			return j
+		}
+	}
+	h.t.Fatalf("作业 %s 没有结束：%v", id, j)
+	return nil
+}
+
+// openBranch 开分支并返回它的工作树路径。
+func (h *harness) openBranch(root, name string) string {
+	h.t.Helper()
+	opened := h.succeeded(root, "branch", "new", name)
+	worktree, _ := opened["worktree"].(string)
+	if worktree == "" {
+		h.t.Fatalf("开分支 %s 的结果里没有工作树：%v", name, opened)
+	}
+	return worktree
+}
+
+// commitFile 在分支工作树中写入并提交一个文件。
+func (h *harness) commitFile(worktree, path, content string) {
+	h.t.Helper()
+	writeFile(h.t, filepath.Join(worktree, path), content)
+	gitRun(h.t, worktree, "add", "--", path)
+	gitRun(h.t, worktree, "commit", "-q", "-m", "添加 "+path)
+}
+
+// verify 自测并要求通过，返回被自测的提交号。
+func (h *harness) verify(worktree string) string {
+	h.t.Helper()
+	verified := h.succeeded(worktree, "verify")
+	commit, _ := verified["commit"].(string)
+	if commit == "" {
+		h.t.Fatalf("自测结果里没有提交号：%v", verified)
+	}
+	return commit
+}
+
+func TestMainline(t *testing.T) {
+	if testing.Short() {
+		t.Skip("端到端测试需要编译程序并运行真实的服务器")
+	}
+	h := newHarness(t, 0)
 
 	// 创建开发空间。
-	src := sourceRepo(t, filepath.Join(base, "src"))
-	spaces := filepath.Join(base, "spaces")
-	if err := os.MkdirAll(spaces, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	j := h.job(spaces, "init", src)
-	if j["state"] != "succeeded" {
-		t.Fatalf("创建开发空间失败：%v", j)
-	}
-	root := j["result"].(map[string]any)["root"].(string)
+	root, _ := h.newSpace("mainline", nil)
 
 	// 开分支。
-	j = h.job(root, "branch", "new", "001-demo/hello")
-	if j["state"] != "succeeded" {
-		t.Fatalf("开分支失败：%v", j)
+	j := h.succeeded(root, "branch", "new", "001-demo/hello")
+	if j["depsStatus"] != "ok" || j["suffix"] != "001-hello" {
+		t.Fatalf("开分支结果不对：%v", j)
 	}
-	opened := j["result"].(map[string]any)
-	if opened["depsStatus"] != "ok" || opened["suffix"] != "001-hello" {
-		t.Fatalf("开分支结果不对：%v", opened)
-	}
-	worktree := opened["worktree"].(string)
+	worktree := j["worktree"].(string)
 
 	// 自测通过。
 	j = h.job(worktree, "verify")
