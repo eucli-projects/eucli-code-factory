@@ -58,11 +58,6 @@ func TestEnqueue(t *testing.T) {
 	if it, ok := q.Item(name(t, "001-demo/a")); !ok || it.Commit != commit('a') {
 		t.Fatalf("查询排队项不对：%+v", it)
 	}
-	q.Forget(name(t, "001-demo/b"))
-	q.Forget(name(t, "001-demo/z"))
-	if got := q.Items(); len(got) != 1 || got[0].Branch.Topic() != "a" {
-		t.Fatalf("移出后应只剩 a：%+v", got)
-	}
 }
 
 func TestCheckMain(t *testing.T) {
@@ -151,9 +146,8 @@ func TestRecordRound(t *testing.T) {
 	if err := q.RecordRound(round(t, 3, commit('2'), commit('2'), nil, "001-demo/c")); err != nil {
 		t.Fatal(err)
 	}
-	q.Forget(name(t, "001-demo/c"))
-	if _, ok := q.LastRejection(name(t, "001-demo/c")); ok {
-		t.Fatal("Forget 应清除退回结果")
+	if rj, ok := q.LastRejection(name(t, "001-demo/c")); !ok || rj.Round != 3 {
+		t.Fatalf("应记录 c 在第 3 轮的退回结果：%+v", rj)
 	}
 }
 

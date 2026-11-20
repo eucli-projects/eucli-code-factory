@@ -1,4 +1,4 @@
-// Package e2e 端到端测试：编译 eucli-cfd 与 eucli-cf，用迷你仓库走完第一阶段主线与合并队列。
+// Package e2e 端到端测试：编译 eucli-cfd 与 eucli-cf，用迷你仓库走完主线、合并队列与种子。
 package e2e
 
 import (

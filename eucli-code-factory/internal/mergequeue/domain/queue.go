@@ -61,12 +61,6 @@ func (q *Queue) Enqueue(it Item) error {
 	return nil
 }
 
-// Forget 把分支移出队列，并清除它的退回结果。分支退役时调用；分支不在队列中时不做任何事。
-func (q *Queue) Forget(name branch.Name) {
-	q.removeItem(name.String())
-	delete(q.rejections, name.String())
-}
-
 func (q *Queue) removeItem(key string) {
 	for i, it := range q.items {
 		if it.Branch.String() == key {
