@@ -85,7 +85,7 @@ func TestServerData(t *testing.T) {
 	if _, err := d.LoadServerConfig(); !errors.Is(err, ErrNoServerConfig) {
 		t.Fatalf("未初始化时应返回 ErrNoServerConfig，实际：%v", err)
 	}
-	cfg := ServerConfig{Listen: "127.0.0.1:47100", KeySHA256: strings.Repeat("0", 64), MaxBuilds: 2, RoundDelay: 30}
+	cfg := ServerConfig{MaxBuilds: 2, RoundDelay: 30}
 	if err := d.SaveServerConfig(cfg); err != nil {
 		t.Fatal(err)
 	}

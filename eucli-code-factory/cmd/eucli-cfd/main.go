@@ -10,10 +10,12 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -22,6 +24,7 @@ import (
 	"eucli-code-factory/internal/infra/httpapi"
 	"eucli-code-factory/internal/infra/oslock"
 	"eucli-code-factory/internal/infra/repoadapter"
+	"eucli-code-factory/internal/infra/serviceprofile"
 	"eucli-code-factory/internal/infra/store"
 	instanceapp "eucli-code-factory/internal/instance/app"
 	jobapp "eucli-code-factory/internal/job/app"
@@ -89,6 +92,19 @@ func dataFlag(fs *flag.FlagSet) *string {
 	return fs.String("data", defaultDataDir(), "服务器数据目录")
 }
 
+// listenPort 从监听地址取出端口：端口与钥匙一起进服务画像，是运行期的唯一权威。
+func listenPort(listen string) int {
+	_, port, err := net.SplitHostPort(listen)
+	if err != nil {
+		return 0
+	}
+	value, err := strconv.Atoi(port)
+	if err != nil {
+		return 0
+	}
+	return value
+}
+
 func parse(fs *flag.FlagSet, args []string) error {
 	fs.SetOutput(io.Discard)
 	if err := fs.Parse(args); err != nil {
@@ -129,7 +145,14 @@ func setup(args []string) error {
 	if err != nil {
 		return err
 	}
-	cfg := store.ServerConfig{Listen: *listen, KeySHA256: httpapi.HashKey(key), MaxBuilds: *maxBuilds, RoundDelay: *roundDelay}
+	port := listenPort(*listen)
+	if err := serviceprofile.ValidatePort(port); err != nil {
+		return fmt.Errorf("监听地址 %q 的端口不合法：%w", *listen, err)
+	}
+	if err := serviceprofile.Save(*dir, serviceprofile.Profile{Port: port, Key: key}); err != nil {
+		return err
+	}
+	cfg := store.ServerConfig{MaxBuilds: *maxBuilds, RoundDelay: *roundDelay}
 	if err := data.SaveServerConfig(cfg); err != nil {
 		return err
 	}
@@ -138,7 +161,7 @@ func setup(args []string) error {
 		"data":   *dir,
 		"server": "http://" + *listen,
 		"key":    key,
-		"note":   "Key 只显示这一次，请用 eucli-cf client set key 配置到客户端",
+		"note":   "Key 只显示这一次，请用 eucli-cf client set key 配置到客户端；服务画像见数据目录下的 service-profile.json",
 	})
 }
 
@@ -148,8 +171,7 @@ func resetKey(args []string) error {
 	if err := parse(fs, args); err != nil {
 		return err
 	}
-	data := store.NewServerData(*dir)
-	cfg, err := data.LoadServerConfig()
+	profile, err := serviceprofile.Load(*dir)
 	if err != nil {
 		return err
 	}
@@ -157,8 +179,8 @@ func resetKey(args []string) error {
 	if err != nil {
 		return err
 	}
-	cfg.KeySHA256 = httpapi.HashKey(key)
-	if err := data.SaveServerConfig(cfg); err != nil {
+	profile.Key = key
+	if err := serviceprofile.Save(*dir, profile); err != nil {
 		return err
 	}
 	return printJSON(map[string]string{"status": "ok", "key": key,
@@ -180,7 +202,16 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := httpapi.ValidateListen(cfg.Listen); err != nil {
+	// 服务画像是端口与钥匙的唯一权威：平台按同一位置读写它，半途改动需要重启才生效。
+	profile, err := serviceprofile.Load(*dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("找不到服务画像 %s：请先执行 eucli-cfd setup", serviceprofile.Path(*dir))
+	}
+	if err != nil {
+		return err
+	}
+	listen := fmt.Sprintf("127.0.0.1:%d", profile.Port)
+	if err := httpapi.ValidateListen(listen); err != nil {
 		return err
 	}
 	roundDelay := mergequeue.RoundDelay(cfg.RoundDelay)
@@ -230,7 +261,7 @@ func serve(args []string) error {
 	scheduler := mergequeueapp.NewScheduler(queue, roundJobs{jobs}, roundDelay.Duration(), logger.Printf)
 	defer scheduler.Close()
 	handler, err := httpapi.New(httpapi.Deps{Spaces: spaces, Branches: branches, Queue: queue, Scheduler: scheduler,
-		Seeds: seeds, Jobs: jobs}, version, fmt.Sprintf("%s（%s）", gitClient.Path(), gitClient.Version())).Handler(cfg.KeySHA256)
+		Seeds: seeds, Jobs: jobs}, version, fmt.Sprintf("%s（%s）", gitClient.Path(), gitClient.Version())).Handler(httpapi.HashKey(profile.Key))
 	if err != nil {
 		return err
 	}
@@ -243,10 +274,10 @@ func serve(args []string) error {
 		ids = append(ids, reg.ID)
 	}
 
-	server := &http.Server{Addr: cfg.Listen, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+	server := &http.Server{Addr: listen, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	errc := make(chan error, 1)
 	go func() { errc <- server.ListenAndServe() }()
-	logger.Printf("版本 %s，监听 %s，数据目录 %s，git %s %s，凑批时间 %d 秒", version, cfg.Listen, *dir,
+	logger.Printf("版本 %s，监听 %s，数据目录 %s，git %s %s，凑批时间 %d 秒", version, listen, *dir,
 		gitClient.Path(), gitClient.Version(), cfg.RoundDelay)
 	scheduler.Resume(ids)
 
