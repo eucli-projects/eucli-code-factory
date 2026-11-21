@@ -40,6 +40,12 @@ type ServerConfig struct {
 // ErrNoServerConfig 表示服务器尚未初始化。
 var ErrNoServerConfig = errors.New("服务器尚未初始化")
 
+// Initialized 报告服务器配置是否已落盘。
+func (d ServerData) Initialized() bool {
+	_, err := os.Stat(d.configPath())
+	return err == nil
+}
+
 // LoadServerConfig 读取服务器配置。
 func (d ServerData) LoadServerConfig() (ServerConfig, error) {
 	var c ServerConfig

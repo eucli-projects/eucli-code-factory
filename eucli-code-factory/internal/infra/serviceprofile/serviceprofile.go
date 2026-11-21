@@ -60,6 +60,12 @@ func Load(dataDir string) (Profile, error) {
 	return parse(path, payload)
 }
 
+// Exists 报告画像是否已落盘。
+func Exists(dataDir string) bool {
+	_, err := os.Stat(Path(dataDir))
+	return err == nil
+}
+
 // Save 校验并落盘画像。先写临时文件再改名：半份画像比没有画像更糟。
 func Save(dataDir string, profile Profile) error {
 	if _, err := normalize(profile); err != nil {
