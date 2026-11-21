@@ -1,0 +1,23 @@
+{
+  "$comment": "eucli-code-factory 应用协议字典：只承载本仓库自己的开发动作与成品产出。动作由 fast-window 中央工具以「应用名 + 动作」调用，命令的工作目录即本协议目录。打包与版本工具位于开发工具区 .dev-tools/release/eucli-cfd/；基础包落在 .dev-workspace/release/，商店包由应用工具商店化后落在本目录 dist/。发布由中央工具以主仓库凭据完成，本仓库不持有发布逻辑与凭据。",
+  "runner": "node",
+  "actions": {
+    "build": "go -C ../eucli-code-factory build ./...",
+    "vet": "go -C ../eucli-code-factory vet ./...",
+    "test": "go -C ../eucli-code-factory test ./...",
+    "tools-test": "go -C ../.dev-tools/release/eucli-cfd test ./...",
+    "package": {
+      "command": "go -C ../.dev-tools/release/eucli-cfd run ./cmd/pack",
+      "artifact": {
+        "path": "zipPath",
+        "name": "zipName",
+        "sha256": "sha256"
+      },
+      "storePackage": true
+    },
+    "version-check": "go -C ../.dev-tools/release/eucli-cfd run ./cmd/version",
+    "version-patch": "go -C ../.dev-tools/release/eucli-cfd run ./cmd/version -bump patch",
+    "version-minor": "go -C ../.dev-tools/release/eucli-cfd run ./cmd/version -bump minor",
+    "version-major": "go -C ../.dev-tools/release/eucli-cfd run ./cmd/version -bump major"
+  }
+}

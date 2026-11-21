@@ -1,0 +1,25 @@
+{
+  "type": "service-app",
+  "id": "eucli-code-factory",
+  "name": "eucli-code-factory",
+  "description": "多分支并行开发体系的服务器：管理开发空间、分支实例测试与合并队列",
+  "versionSource": "release.json",
+  "package": {
+    "windowsExecutable": "eucli-cfd.exe",
+    "icon": ".fast-window-dev-protocol/assets/icon.svg"
+  },
+  "service": {
+    "start": {
+      "args": ["serve", "--data", "data"]
+    },
+    "ready": {
+      "type": "log",
+      "match": "，监听 ",
+      "timeoutSeconds": 30
+    },
+    "stop": {
+      "type": "terminate"
+    }
+  },
+  "commands": []
+}
