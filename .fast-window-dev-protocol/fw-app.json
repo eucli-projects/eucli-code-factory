@@ -10,7 +10,7 @@
   },
   "service": {
     "start": {
-      "args": ["serve", "--data", "data"]
+      "args": ["serve"]
     },
     "ready": {
       "type": "log",

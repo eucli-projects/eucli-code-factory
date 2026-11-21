@@ -18,7 +18,7 @@ import (
 const usage = `用法：eucli-cf [--config 客户端配置文件] <命令>
 
 客户端配置（只在本地）：
-  client set server <地址>          如 http://127.0.0.1:47100
+  client set server <地址>          如 http://127.0.0.1:9371
   client set key <Key>
   client show
 连接：
