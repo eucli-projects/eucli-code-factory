@@ -32,3 +32,7 @@ eucli-cfd.exe setup --data data
 ```
 
 之后在宿主中启动服务。日志出现「版本 …，监听 …」即就绪。Key 遗失时执行 `eucli-cfd.exe reset-key --data data` 重新生成，并重启服务。
+
+## 连接信息
+
+监听端口与 Key 写在数据目录根下的 `data\service-profile.json`，与 fast-window 宿主的约定同一位置与结构，宿主的「连接信息」面板据此查看与编辑。服务器每次启动都以这份画像为准，半途改动需要重启才生效。`data\server.toml` 只放同时构建上限与凑批时间。
