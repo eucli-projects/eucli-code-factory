@@ -11,13 +11,14 @@
 
 | 操作 | 执行者 | 方式 |
 |---|---|---|
-| 开分支（建分支与工作树） | `eucli-cfd` | `eucli-cf` 开分支命令 |
+| 开分支（建分支与工作树） | `eucli-cfd` | `eucli-cf branch new` |
 | 在自己的工作树中修改、暂存、提交 | 人或 AI | `git add`、`git commit` |
 | 修改自己分支上的提交 | 人或 AI | `git commit --amend`、`git rebase -i` |
-| 变基到最新 main、解决冲突 | 人或 AI | `git rebase <主分支>`，主分支的实际名称可通过 `eucli-cf` 查询 |
-| 自测、排队 | `eucli-cfd` | `eucli-cf` 自测与排队命令 |
+| 变基到最新 main、解决冲突 | 人或 AI | `git rebase <主分支>`，主分支的实际名称可通过 `eucli-cf status` 查询 |
+| 开发期注入环境、生成基线数据、启停调试实例 | `eucli-cfd` / `eucli-cf` | `eucli-cf exec`、`data seed`、`instance start/stop` |
+| 门禁自测、排队 | `eucli-cfd` | `eucli-cf verify`、`queue add` |
 | 重置 integration、叠加分支、快进 main | `eucli-cfd` | 自动执行 |
-| 退役（删除分支与工作树） | `eucli-cfd` | 自动执行，或通过 `eucli-cf` 触发 |
+| 退役（删除分支与工作树） | `eucli-cfd` | 自动执行，或通过 `eucli-cf branch retire` 触发 |
 | 修改并提交任务文档 | 人或 AI | 在管理区直接使用 Git，见第五节 |
 | 推送到远程 | 人 | 手动执行，见第六节 |
 
