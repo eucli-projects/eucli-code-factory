@@ -1,1 +1,4 @@
 .dev-management/
+
+# 开发运行产物（基础包等），不进源码
+.dev-workspace/

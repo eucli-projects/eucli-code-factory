@@ -1,0 +1,51 @@
+# release/eucli-cfd
+
+服务器 `eucli-cfd` 的发布工具：正式构建并打成基础压缩包，管理版本号。版本唯一来源是体系仓库根的 `release.json`。
+
+两个命令共用 `internal/release`（定位体系仓库根、读写与校验 `release.json`），零第三方依赖。
+
+## 命令
+
+### pack
+
+```text
+go -C .dev-tools/release/eucli-cfd run ./cmd/pack [-repo <体系仓库根>] [-out <落点>]
+```
+
+1. 读取 `release.json` 的版本（三段正式版本，不带前导零）。
+2. 在 `eucli-code-factory\` 下正式构建服务器：`go build -trimpath -ldflags "-s -w -X main.version=<版本>"`，产物写入系统临时目录。
+3. 运行产物的 `version` 子命令，输出与 `release.json` 不一致时失败（防止版本注入失效）。
+4. 把 `eucli-cfd.exe` 打成基础压缩包 `eucli-code-factory-<版本>-windows.zip`，默认落在 `<体系仓库根>\.dev-workspace\release\`。
+
+- 输入：`release.json`、`eucli-code-factory\` 源码。
+- 输出：标准输出一个 JSON 对象 `{ "zipPath", "zipName", "sha256", "version" }`；构建日志写标准错误。
+- 基础包只含程序本体；清单与图标由 fast-window 应用工具商店化时写入。
+
+### version
+
+```text
+go -C .dev-tools/release/eucli-cfd run ./cmd/version [-repo <体系仓库根>] [-bump patch|minor|major]
+```
+
+- 不带 `-bump`：输出当前版本 `{ "version" }`。
+- 带 `-bump`：递增后写回 `release.json`，输出 `{ "version", "previous" }`。
+
+两个命令不传 `-repo` 时，从当前目录向上查找 `release.json` 定位体系仓库根。
+
+## fast-window 接入
+
+`.fast-window-dev-protocol\fast-window-dev-protocol.json` 把这两个命令注册为协议动作（`package`、`version-*`）。在 fast-window 仓库根调用：
+
+```text
+node .fast-window-dev-protocol/fast-window-dev-tool.mjs eucli-code-factory package            构建并产出商店包
+node .fast-window-dev-protocol/fast-window-dev-tool.mjs eucli-code-factory --verify           校验商店包
+node .fast-window-dev-protocol/fast-window-dev-tool.mjs eucli-code-factory package release    构建并发布
+```
+
+## 测试
+
+```text
+go -C .dev-tools/release/eucli-cfd test ./...
+```
+
+打包测试用一个最小的替身服务器验证构建、版本核对与基础包内容，不依赖 `eucli-code-factory\` 的真实代码。
