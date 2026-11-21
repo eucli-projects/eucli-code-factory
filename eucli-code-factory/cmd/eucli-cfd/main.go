@@ -14,12 +14,12 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"strconv"
 	"syscall"
 	"time"
 
 	branchapp "eucli-code-factory/internal/branch/app"
+	"eucli-code-factory/internal/infra/datadir"
 	"eucli-code-factory/internal/infra/git"
 	"eucli-code-factory/internal/infra/httpapi"
 	"eucli-code-factory/internal/infra/oslock"
@@ -39,10 +39,17 @@ import (
 // version 是服务器版本，发布时通过 -ldflags 注入。
 var version = "0.1.0-dev"
 
+// 首次自动初始化使用的默认口径，与 setup 的默认参数一致。
+const (
+	defaultListen     = "127.0.0.1:9371"
+	defaultMaxBuilds  = 2
+	defaultRoundDelay = 0
+)
+
 const usage = `用法：
-  eucli-cfd setup     [--data 目录] [--listen 127.0.0.1:47100] [--max-builds 2] [--round-delay 0]
-                      初始化服务器，生成 Key；round-delay 是合并队列的凑批时间（秒）
-  eucli-cfd serve     [--data 目录]   运行服务器
+  eucli-cfd setup     [--data 目录] [--listen 127.0.0.1:9371] [--max-builds 2] [--round-delay 0]
+                      初始化服务器，生成 Key；数据目录默认是程序目录下的 data
+  eucli-cfd serve     [--data 目录]   运行服务器；尚未初始化时自动初始化并显示一次 Key
   eucli-cfd reset-key [--data 目录]   重新生成 Key
   eucli-cfd version`
 
@@ -80,16 +87,8 @@ func printJSON(v any) error {
 	return enc.Encode(v)
 }
 
-func defaultDataDir() string {
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(dir, "eucli-code-factory", "server")
-}
-
 func dataFlag(fs *flag.FlagSet) *string {
-	return fs.String("data", defaultDataDir(), "服务器数据目录")
+	return fs.String("data", "", "服务器数据目录；留空时取程序目录下的 data")
 }
 
 // listenPort 从监听地址取出端口：端口与钥匙一起进服务画像，是运行期的唯一权威。
@@ -119,50 +118,73 @@ func parse(fs *flag.FlagSet, args []string) error {
 func setup(args []string) error {
 	fs := flag.NewFlagSet("setup", flag.ContinueOnError)
 	dir := dataFlag(fs)
-	listen := fs.String("listen", "127.0.0.1:47100", "监听地址，只能是本机地址")
+	listen := fs.String("listen", "127.0.0.1:9371", "监听地址，只能是本机地址")
 	maxBuilds := fs.Int("max-builds", 2, "同时运行的构建数量上限")
 	roundDelay := fs.Int("round-delay", 0, "合并队列的凑批时间（秒）")
 	if err := parse(fs, args); err != nil {
 		return err
 	}
-	if err := httpapi.ValidateListen(*listen); err != nil {
-		return err
-	}
-	if err := (job.Limits{MaxBuilds: *maxBuilds}).Validate(); err != nil {
-		return err
-	}
-	if err := mergequeue.RoundDelay(*roundDelay).Validate(); err != nil {
-		return err
-	}
-	data := store.NewServerData(*dir)
-	if _, err := data.LoadServerConfig(); !errors.Is(err, store.ErrNoServerConfig) {
-		if err != nil {
-			return err
-		}
-		return fmt.Errorf("服务器已在 %s 初始化；需要更换 Key 时使用 eucli-cfd reset-key", *dir)
-	}
-	key, err := newKey()
+	resolved, err := datadir.Resolve(*dir)
 	if err != nil {
 		return err
 	}
-	port := listenPort(*listen)
-	if err := serviceprofile.ValidatePort(port); err != nil {
-		return fmt.Errorf("监听地址 %q 的端口不合法：%w", *listen, err)
+	if store.NewServerData(resolved).Initialized() {
+		return fmt.Errorf("服务器已在 %s 初始化；需要更换 Key 时使用 eucli-cfd reset-key", resolved)
 	}
-	if err := serviceprofile.Save(*dir, serviceprofile.Profile{Port: port, Key: key}); err != nil {
-		return err
-	}
-	cfg := store.ServerConfig{MaxBuilds: *maxBuilds, RoundDelay: *roundDelay}
-	if err := data.SaveServerConfig(cfg); err != nil {
+	initialized, err := initialize(resolved, initialization{Listen: *listen, MaxBuilds: *maxBuilds, RoundDelay: *roundDelay})
+	if err != nil {
 		return err
 	}
 	return printJSON(map[string]string{
 		"status": "ok",
-		"data":   *dir,
-		"server": "http://" + *listen,
-		"key":    key,
-		"note":   "Key 只显示这一次，请用 eucli-cf client set key 配置到客户端；服务画像见数据目录下的 service-profile.json",
+		"data":   resolved,
+		"server": "http://" + initialized.Listen,
+		"key":    initialized.Key,
+		"note":   "Key 由服务画像承载，平台可在连接信息中查看；客户端用 eucli-cf client set key 配置",
 	})
+}
+
+// initialization 是一次初始化的输入；Listen 只取端口，监听地址固定本机回环。
+type initialization struct {
+	Listen     string
+	MaxBuilds  int
+	RoundDelay int
+}
+
+// initialized 是一次初始化的结果。
+type initialized struct {
+	Listen string
+	Key    string
+}
+
+// initialize 生成服务画像与服务器配置，是首次启动的唯一初始化入口。
+//
+// 画像与配置都是新建文件，先全部校验再落盘，避免留下半套数据。
+func initialize(dir string, in initialization) (initialized, error) {
+	if err := httpapi.ValidateListen(in.Listen); err != nil {
+		return initialized{}, err
+	}
+	if err := (job.Limits{MaxBuilds: in.MaxBuilds}).Validate(); err != nil {
+		return initialized{}, err
+	}
+	if err := mergequeue.RoundDelay(in.RoundDelay).Validate(); err != nil {
+		return initialized{}, err
+	}
+	port := listenPort(in.Listen)
+	if err := serviceprofile.ValidatePort(port); err != nil {
+		return initialized{}, fmt.Errorf("监听地址 %q 的端口不合法：%w", in.Listen, err)
+	}
+	key, err := newKey()
+	if err != nil {
+		return initialized{}, err
+	}
+	if err := serviceprofile.Save(dir, serviceprofile.Profile{Port: port, Key: key}); err != nil {
+		return initialized{}, err
+	}
+	if err := store.NewServerData(dir).SaveServerConfig(store.ServerConfig{MaxBuilds: in.MaxBuilds, RoundDelay: in.RoundDelay}); err != nil {
+		return initialized{}, err
+	}
+	return initialized{Listen: fmt.Sprintf("127.0.0.1:%d", port), Key: key}, nil
 }
 
 func resetKey(args []string) error {
@@ -171,7 +193,11 @@ func resetKey(args []string) error {
 	if err := parse(fs, args); err != nil {
 		return err
 	}
-	profile, err := serviceprofile.Load(*dir)
+	resolved, err := datadir.Resolve(*dir)
+	if err != nil {
+		return err
+	}
+	profile, err := serviceprofile.Load(resolved)
 	if err != nil {
 		return err
 	}
@@ -180,10 +206,11 @@ func resetKey(args []string) error {
 		return err
 	}
 	profile.Key = key
-	if err := serviceprofile.Save(*dir, profile); err != nil {
+	if err := serviceprofile.Save(resolved, profile); err != nil {
 		return err
 	}
 	return printJSON(map[string]string{"status": "ok", "key": key,
+		"data": resolved,
 		"note": "旧 Key 已失效；正在运行的服务器需要重启后才使用新 Key"})
 }
 
@@ -194,7 +221,20 @@ func serve(args []string) error {
 		return err
 	}
 	logger := log.New(os.Stderr, "eucli-cfd ", log.LstdFlags)
-	data := store.NewServerData(*dir)
+	resolved, err := datadir.Resolve(*dir)
+	if err != nil {
+		return err
+	}
+	// 首次启动：自动初始化并显示一次 Key，让「装了就能启动」。此后 Key 的权威是服务画像，
+	// 平台连接信息面板可查看；换 Key 用 reset-key。
+	if !store.NewServerData(resolved).Initialized() {
+		created, err := initialize(resolved, initialization{Listen: defaultListen, MaxBuilds: defaultMaxBuilds, RoundDelay: defaultRoundDelay})
+		if err != nil {
+			return fmt.Errorf("首次启动自动初始化失败：%w", err)
+		}
+		logger.Printf("首次启动已完成初始化，Key %s（仅显示这一次；可用 eucli-cfd reset-key 更换，平台连接信息可查看）", created.Key)
+	}
+	data := store.NewServerData(resolved)
 	cfg, err := data.LoadServerConfig()
 	if errors.Is(err, store.ErrNoServerConfig) {
 		return fmt.Errorf("%w；请先执行 eucli-cfd setup", err)
@@ -203,9 +243,9 @@ func serve(args []string) error {
 		return err
 	}
 	// 服务画像是端口与钥匙的唯一权威：平台按同一位置读写它，半途改动需要重启才生效。
-	profile, err := serviceprofile.Load(*dir)
+	profile, err := serviceprofile.Load(resolved)
 	if errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("找不到服务画像 %s：请先执行 eucli-cfd setup", serviceprofile.Path(*dir))
+		return fmt.Errorf("找不到服务画像 %s：请先执行 eucli-cfd setup", serviceprofile.Path(resolved))
 	}
 	if err != nil {
 		return err
@@ -277,7 +317,7 @@ func serve(args []string) error {
 	server := &http.Server{Addr: listen, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	errc := make(chan error, 1)
 	go func() { errc <- server.ListenAndServe() }()
-	logger.Printf("版本 %s，监听 %s，数据目录 %s，git %s %s，凑批时间 %d 秒", version, listen, *dir,
+	logger.Printf("版本 %s，监听 %s，数据目录 %s，git %s %s，凑批时间 %d 秒", version, listen, resolved,
 		gitClient.Path(), gitClient.Version(), cfg.RoundDelay)
 	scheduler.Resume(ids)
 
