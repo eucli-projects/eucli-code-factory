@@ -19,6 +19,8 @@ import (
 
 const spaceID space.ID = "0123456789abcdef"
 
+var fakeDigest = strings.Repeat("d", 64)
+
 // events 按发生顺序记录适配器命令与种子存储操作，用来检查步骤的先后。
 type events struct{ list []string }
 
@@ -28,7 +30,7 @@ func (e *events) add(format string, args ...any) {
 
 func (e *events) String() string { return strings.Join(e.list, " → ") }
 
-// fakeAdapter 按命令返回预设的结果，没有预设时返回 ok，并记录调用与注入信息。
+// fakeAdapter 按命令返回预设的结果，没有预设时返回 ok（seed-version 默认返回 not-applicable），并记录调用与注入信息。
 type fakeAdapter struct {
 	ev       *events
 	results  map[adapter.Command]adapter.Outcome
@@ -52,11 +54,19 @@ func (a *fakeAdapter) Run(_ context.Context, _ adapter.Manifest, cmd adapter.Com
 	if out, ok := a.results[cmd]; ok {
 		return out, nil
 	}
+	if cmd == adapter.CmdSeedVersion {
+		return notApplicable(), nil
+	}
 	return adapter.Outcome{Status: adapter.StatusOK}, nil
 }
 
 func version(v int) adapter.Outcome {
 	return adapter.Outcome{Status: adapter.StatusOK, Data: json.RawMessage(`{"version":` + strconv.Itoa(v) + `}`)}
+}
+
+func seedVersion(v string) adapter.Outcome {
+	data, _ := json.Marshal(map[string]string{"version": v})
+	return adapter.Outcome{Status: adapter.StatusOK, Data: data}
 }
 
 func notApplicable() adapter.Outcome { return adapter.Outcome{Status: adapter.StatusNotApplicable} }
@@ -101,6 +111,7 @@ type fakeStore struct {
 	ev       *events
 	seeds    []seed.Seed
 	loadErr  error
+	copyErr  error
 	clearErr error
 	loads    int
 	clears   []string
@@ -119,14 +130,15 @@ func (s *fakeStore) LoadSeeds(string) (seed.Catalog, error) {
 func (s *fakeStore) CopySeedData(dir string, number int, dest string) error {
 	s.ev.add("copy %d", number)
 	s.copies = append(s.copies, copied{dir, number, dest})
-	return nil
+	return s.copyErr
 }
 
-func (s *fakeStore) SaveSeed(dir string, sd seed.Seed, src string) error {
+func (s *fakeStore) SaveSeed(dir string, sd seed.Seed, src string) (seed.Seed, error) {
 	s.ev.add("save %d", sd.Number)
+	sd.Label.Digest = fakeDigest
 	s.saves = append(s.saves, saved{dir, sd, src})
 	s.seeds = append(s.seeds, sd)
-	return nil
+	return sd, nil
 }
 
 func (s *fakeStore) ClearStaging(dir string) error {
@@ -140,10 +152,19 @@ func seeds(schemas ...int) []seed.Seed {
 	var list []seed.Seed
 	for i, s := range schemas {
 		list = append(list, seed.Seed{Number: i + 1, Label: seed.Label{
-			Schema: s, Commit: strings.Repeat("a", 40), Time: time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC),
+			Schema: s, Mode: seed.ModeMigrate, Digest: fakeDigest,
+			Commit: strings.Repeat("a", 40), Time: time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC),
 		}})
 	}
 	return list
+}
+
+// seedsWithVersion 生成带基线脚本版本的种子。
+func seedsWithVersion(number, schema int, seedVer string) seed.Seed {
+	return seed.Seed{Number: number, Label: seed.Label{
+		Schema: schema, SeedVersion: seedVer, Mode: seed.ModeMigrate, Digest: fakeDigest,
+		Commit: strings.Repeat("a", 40), Time: time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC),
+	}}
 }
 
 type fakeSpaces struct{ sp spaceapp.Space }
@@ -214,6 +235,10 @@ func (f *fixture) service() *Service {
 
 func (f *fixture) update() (UpdateResult, error) {
 	return f.service().Update(context.Background(), spaceID)
+}
+
+func (f *fixture) rebuild() (UpdateResult, error) {
+	return f.service().Rebuild(context.Background(), spaceID)
 }
 
 func (f *fixture) seedsDir() string { return f.sp.Layout.Shared().Seeds }

@@ -64,11 +64,11 @@ func (noDirs) Reset(string) error     { return nil }
 func freeGate(context.Context) (func(), error) { return func() {}, nil }
 
 // schemaPreparer 像种子准备那样取得 schema 版本，使 schema-version 出现在适配器的调用顺序中；失败时报错。
-type schemaPreparer struct{}
+type schemaPreparer struct{ needSeed bool }
 
-func (schemaPreparer) Prepare(ctx context.Context, inst Instance) error {
+func (p schemaPreparer) Prepare(ctx context.Context, inst Instance) (bool, error) {
 	_, _, err := inst.SchemaVersion(ctx)
-	return err
+	return p.needSeed, err
 }
 
 func fastTimeouts() Timeouts {
@@ -176,5 +176,33 @@ func TestNotApplicableStartSkipsHealthAndStop(t *testing.T) {
 	want := []adapter.Command{adapter.CmdDeps, adapter.CmdBuild, adapter.CmdSchemaVersion, adapter.CmdStart, adapter.CmdTest}
 	if !reflect.DeepEqual(a.calls, want) {
 		t.Fatalf("没有实例时不应检查就绪或停止：%v", a.calls)
+	}
+}
+
+func TestSeedCalibrationRunsBeforeTestAndStopsOnFailure(t *testing.T) {
+	a := &scriptedAdapter{}
+	steps := NewSteps(a, noDirs{}, freeGate, fastTimeouts())
+	if err := NewTester(steps, schemaPreparer{needSeed: true}).Run(context.Background(), adapter.Manifest{}, testContext()); err != nil {
+		t.Fatal(err)
+	}
+	want := []adapter.Command{adapter.CmdDeps, adapter.CmdBuild, adapter.CmdSchemaVersion, adapter.CmdStart,
+		adapter.CmdHealth, adapter.CmdSeed, adapter.CmdTest, adapter.CmdStop}
+	if !reflect.DeepEqual(a.calls, want) {
+		t.Fatalf("需要校准时应在就绪后、测试前调用 seed：%v，应为 %v", a.calls, want)
+	}
+
+	a = &scriptedAdapter{results: map[adapter.Command][]adapter.Outcome{
+		adapter.CmdSeed: {failed("写入基线数据失败")},
+	}}
+	steps = NewSteps(a, noDirs{}, freeGate, fastTimeouts())
+	err := NewTester(steps, schemaPreparer{needSeed: true}).Run(context.Background(), adapter.Manifest{}, testContext())
+	var se *StepError
+	if !errors.As(err, &se) || se.Step != adapter.CmdSeed || se.Reason != "写入基线数据失败" {
+		t.Fatalf("seed 失败应报错，实际：%v", err)
+	}
+	wantFail := []adapter.Command{adapter.CmdDeps, adapter.CmdBuild, adapter.CmdSchemaVersion, adapter.CmdStart,
+		adapter.CmdHealth, adapter.CmdSeed, adapter.CmdStop}
+	if !reflect.DeepEqual(a.calls, wantFail) {
+		t.Fatalf("seed 失败后不应运行 test，但仍应停止实例：%v", a.calls)
 	}
 }

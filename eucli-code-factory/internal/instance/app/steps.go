@@ -26,6 +26,7 @@ type Dirs interface {
 type Timeouts struct {
 	Deps, Build, Start, Health, Stop, Test time.Duration
 	SchemaVersion, Migrate                 time.Duration
+	SeedVersion, Seed                      time.Duration
 	Ready, HealthInterval                  time.Duration
 }
 
@@ -35,6 +36,7 @@ func DefaultTimeouts() Timeouts {
 		Deps: 10 * time.Minute, Build: 30 * time.Minute, Start: 2 * time.Minute,
 		Health: 30 * time.Second, Stop: 2 * time.Minute, Test: 30 * time.Minute,
 		SchemaVersion: 2 * time.Minute, Migrate: 30 * time.Minute,
+		SeedVersion: 2 * time.Minute, Seed: 30 * time.Minute,
 		Ready: 2 * time.Minute, HealthInterval: time.Second,
 	}
 }
@@ -122,6 +124,30 @@ func (i Instance) SchemaVersion(ctx context.Context) (version int, applicable bo
 // Migrate 以只迁移模式把数据根中的数据升级到构建产物的 schema 版本。
 func (i Instance) Migrate(ctx context.Context) error {
 	_, err := i.step(ctx, adapter.CmdMigrate, i.s.t.Migrate)
+	return err
+}
+
+// SeedVersion 取得基线数据脚本的版本标识；契约 1 或命令返回 not-applicable 时 applicable 为 false。
+func (i Instance) SeedVersion(ctx context.Context) (version string, applicable bool, err error) {
+	if i.m.Contract == adapter.ContractV1 {
+		return "", false, nil
+	}
+	out, err := i.run(ctx, adapter.CmdSeedVersion, i.s.t.SeedVersion)
+	if err == nil {
+		version, applicable, err = adapter.SeedVersion(out)
+	}
+	if err != nil {
+		return "", false, &StepError{Step: adapter.CmdSeedVersion, Reason: err.Error()}
+	}
+	return version, applicable, nil
+}
+
+// Seed 对运行中的实例执行基线数据全量幂等校准；契约 1 时不做任何事。
+func (i Instance) Seed(ctx context.Context) error {
+	if i.m.Contract == adapter.ContractV1 {
+		return nil
+	}
+	_, err := i.step(ctx, adapter.CmdSeed, i.s.t.Seed)
 	return err
 }
 

@@ -30,12 +30,23 @@ func New(d Deps) *Service { return &Service{d: d} }
 type SeedInfo struct {
 	Number        int       `json:"number"`
 	SchemaVersion int       `json:"schemaVersion"`
+	SeedVersion   string    `json:"seedVersion,omitempty"`
+	Mode          string    `json:"mode"`
+	DataDigest    string    `json:"dataDigest"`
 	MainCommit    string    `json:"mainCommit"` // 生成时的 main 提交号
 	Created       time.Time `json:"created"`
 }
 
 func seedInfo(s seed.Seed) SeedInfo {
-	return SeedInfo{Number: s.Number, SchemaVersion: s.Label.Schema, MainCommit: s.Label.Commit, Created: s.Label.Time}
+	return SeedInfo{
+		Number:        s.Number,
+		SchemaVersion: s.Label.Schema,
+		SeedVersion:   s.Label.SeedVersion,
+		Mode:          string(s.Label.Mode),
+		DataDigest:    s.Label.Digest,
+		MainCommit:    s.Label.Commit,
+		Created:       s.Label.Time,
+	}
 }
 
 // List 列出开发空间的全部种子，按序号从小到大排列。

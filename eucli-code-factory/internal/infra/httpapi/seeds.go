@@ -37,10 +37,38 @@ func (s *Server) UpdateSeeds(_ context.Context, req api.UpdateSeedsRequestObject
 	return api.UpdateSeeds202JSONResponse{JobJSONResponse: resp}, err
 }
 
+// RebuildSeeds 把种子从零重铸提交为开发空间上的 seed 作业，与同一开发空间的 round 及 seed 作业互斥。
+func (s *Server) RebuildSeeds(_ context.Context, req api.RebuildSeedsRequestObject) (api.RebuildSeedsResponseObject, error) {
+	id, err := space.ParseID(req.Id)
+	if err != nil {
+		return nil, err
+	}
+	j, err := s.jobs.Submit(job.KindSeed, id.String(), "", func(ctx context.Context) (any, error) {
+		return s.seeds.Rebuild(ctx, id)
+	})
+	if err != nil {
+		return nil, err
+	}
+	resp, err := jobResponse(j)
+	return api.RebuildSeeds202JSONResponse{JobJSONResponse: resp}, err
+}
+
 func seedList(list []seedapp.SeedInfo) []api.Seed {
 	out := make([]api.Seed, 0, len(list))
 	for _, sd := range list {
-		out = append(out, api.Seed{Number: sd.Number, SchemaVersion: sd.SchemaVersion, MainCommit: sd.MainCommit, Created: sd.Created})
+		item := api.Seed{
+			Number:        sd.Number,
+			SchemaVersion: sd.SchemaVersion,
+			Mode:          api.SeedMode(sd.Mode),
+			DataDigest:    sd.DataDigest,
+			MainCommit:    sd.MainCommit,
+			Created:       sd.Created,
+		}
+		if sd.SeedVersion != "" {
+			v := sd.SeedVersion
+			item.SeedVersion = &v
+		}
+		out = append(out, item)
 	}
 	return out
 }

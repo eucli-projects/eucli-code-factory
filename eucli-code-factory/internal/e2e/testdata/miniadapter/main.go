@@ -1,9 +1,13 @@
-// miniadapter 是端到端测试用的迷你应用及其适配器：按适配器契约实现全部命令，
-// 实例是一个监听 EUCLI_CF_PORT_BASE 的 HTTP 服务，/hello 返回实例身份后缀。
+// miniadapter 是端到端测试用的迷你应用及其适配器：按适配器契约（contract = 2）实现全部命令，
+// 实例是一个监听 EUCLI_CF_PORT_BASE 的 HTTP 服务，/hello 返回实例身份后缀，/baseline 读写基线数据。
 //
 // schema 版本由源码决定：工作树根部的 schema.txt 是源码的版本；没有它时应用没有 schema，
-// schema-version 与 migrate 返回 not-applicable，行为与加入种子之前相同。build 把源码版本带进构建产物，
+// schema-version 与 migrate 返回 not-applicable。build 把源码版本带进构建产物，
 // schema-version 报告构建产物的版本。
+//
+// 基线脚本由工作树根部可选的 seed-spec.txt 驱动：第一行为版本标识（如 v1），后续每行为 key=value。
+// 没有 seed-spec.txt 时 seed-version 与 seed 返回 not-applicable。
+// seed 命令通过运行中实例的 HTTP 接口（GET/POST /baseline）全量幂等校准全部键值。
 //
 // 数据根中用几个文件留下可检查的事实：
 //
@@ -13,12 +17,15 @@
 //	origin.txt          这份数据谱系的起点：迁移空数据根时为 empty，来自种子时保留种子中的值
 //	started-from.txt    本次启动时数据来源：seed（启动前数据根已有数据）或 empty
 //	started-version.txt 本次启动前的数据版本；启动前没有数据时为 none
+//	baseline.json       通过产品 HTTP 接口写入的基线数据键值表
+//	seed-runs.txt       每次在本数据根运行 seed 命令时追加一行，用于检验是否执行了校准
 //
-// test 检查数据的版本等于应用的版本，并要求启动信息与工作树根可选的 expect-start.txt 一致，
-// 该文件的内容是“来源 版本”两个词（版本可写 any），因此选错种子（数据比应用新）在启动或测试时都会失败。
+// test 检查数据的版本等于应用的版本，若存在 seed-spec.txt 则经 /baseline 核对全部键值，
+// 并要求启动信息与工作树根可选的 expect-start.txt 一致。
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,12 +37,16 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
 // 数据根、构建产物与工作树中使用的文件名。
 const (
 	schemaFile         = "schema.txt" // 源码的 schema 版本、构建产物的版本、数据的版本
+	seedSpecFile       = "seed-spec.txt"
+	baselineFile       = "baseline.json"
+	seedRunsFile       = "seed-runs.txt"
 	originFile         = "origin.txt"
 	startedFromFile    = "started-from.txt"
 	startedVersionFile = "started-version.txt"
@@ -89,6 +100,21 @@ func main() {
 			emit(map[string]any{"status": "not-applicable"}, 0)
 		}
 		must(migrateTo(version))
+		ok(nil)
+	case "seed-version":
+		ver, _, applicable, err := readSeedSpec()
+		must(err)
+		if !applicable {
+			emit(map[string]any{"status": "not-applicable"}, 0)
+		}
+		ok(map[string]string{"version": ver})
+	case "seed":
+		ver, items, applicable, err := readSeedSpec()
+		must(err)
+		if !applicable {
+			emit(map[string]any{"status": "not-applicable"}, 0)
+		}
+		must(applySeed(ver, items))
 		ok(nil)
 	case "print-suffix":
 		fmt.Print("suffix=" + os.Getenv("EUCLI_CF_INSTANCE_SUFFIX"))
@@ -153,9 +179,45 @@ func start() {
 
 func serve() {
 	suffix := os.Getenv("EUCLI_CF_INSTANCE_SUFFIX")
+	var mu sync.Mutex
+	basePath := filepath.Join(dataRoot(), baselineFile)
+	load := func() map[string]string {
+		m := map[string]string{}
+		if b, err := os.ReadFile(basePath); err == nil {
+			_ = json.Unmarshal(b, &m)
+		}
+		return m
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") })
 	mux.HandleFunc("/hello", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, suffix) })
+	mux.HandleFunc("/baseline", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch r.Method {
+		case http.MethodGet:
+			_ = json.NewEncoder(w).Encode(load())
+		case http.MethodPost:
+			var req struct {
+				Key   string `json:"key"`
+				Value string `json:"value"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Key == "" {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			m := load()
+			m[req.Key] = req.Value
+			b, _ := json.Marshal(m)
+			if err := os.WriteFile(basePath, b, 0o644); err != nil {
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+		default:
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		}
+	})
 	_ = http.ListenAndServe("127.0.0.1:"+os.Getenv("EUCLI_CF_PORT_BASE"), mux)
 }
 
@@ -184,7 +246,81 @@ func get(path string) (string, error) {
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("GET %s 返回 %d：%s", path, resp.StatusCode, strings.TrimSpace(string(body)))
+	}
 	return string(body), err
+}
+
+func postJSON(path string, v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	client := http.Client{Timeout: time.Second}
+	resp, err := client.Post("http://127.0.0.1:"+os.Getenv("EUCLI_CF_PORT_BASE")+path, "application/json", bytes.NewReader(b))
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("POST %s 返回 %d：%s", path, resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+	return nil
+}
+
+// readSeedSpec 读取工作树中的 seed-spec.txt：第一行为版本，后续每行为 key=value。
+func readSeedSpec() (ver string, items map[string]string, applicable bool, err error) {
+	path := filepath.Join(os.Getenv("EUCLI_CF_WORKTREE"), seedSpecFile)
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil, false, nil
+	}
+	if err != nil {
+		return "", nil, false, fmt.Errorf("读取 %s 失败：%w", path, err)
+	}
+	items = map[string]string{}
+	for _, raw := range strings.Split(string(b), "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" {
+			continue
+		}
+		if ver == "" {
+			ver = line
+			continue
+		}
+		k, v, ok := strings.Cut(line, "=")
+		if !ok || strings.TrimSpace(k) == "" {
+			return "", nil, false, fmt.Errorf("%s 格式错误：%q", path, line)
+		}
+		items[strings.TrimSpace(k)] = strings.TrimSpace(v)
+	}
+	if ver == "" {
+		return "", nil, false, fmt.Errorf("%s 缺少版本行", path)
+	}
+	return ver, items, true, nil
+}
+
+// applySeed 通过运行中实例的 /baseline 接口全量幂等校准基线数据：已存在且一致的跳过，缺失或偏离的写入修正。
+func applySeed(ver string, want map[string]string) error {
+	body, err := get("/baseline")
+	if err != nil {
+		return err
+	}
+	cur := map[string]string{}
+	if err := json.Unmarshal([]byte(body), &cur); err != nil {
+		return fmt.Errorf("解析 /baseline 失败：%w", err)
+	}
+	for k, v := range want {
+		if cur[k] == v {
+			continue
+		}
+		if err := postJSON("/baseline", map[string]string{"key": k, "value": v}); err != nil {
+			return err
+		}
+	}
+	return appendLine(filepath.Join(dataRoot(), seedRunsFile), ver)
 }
 
 // test 对运行中的实例执行实例测试。
@@ -202,7 +338,31 @@ func test() error {
 	if err := checkCombination(); err != nil {
 		return err
 	}
-	return checkData()
+	if err := checkData(); err != nil {
+		return err
+	}
+	return checkBaseline()
+}
+
+func checkBaseline() error {
+	_, want, applicable, err := readSeedSpec()
+	if err != nil || !applicable {
+		return err
+	}
+	body, err := get("/baseline")
+	if err != nil {
+		return err
+	}
+	got := map[string]string{}
+	if err := json.Unmarshal([]byte(body), &got); err != nil {
+		return fmt.Errorf("解析 /baseline 失败：%w", err)
+	}
+	for k, v := range want {
+		if got[k] != v {
+			return fmt.Errorf("基线数据 %s 应为 %q，实际 %q", k, v, got[k])
+		}
+	}
+	return nil
 }
 
 // checkCombination 模拟“组合问题”：两个特定文件同时存在时测试失败。

@@ -8,9 +8,10 @@ import (
 	adapter "eucli-code-factory/internal/adapter/domain"
 )
 
-// SeedPreparer 在构建之后、启动之前为实例准备数据根中的种子数据。调用时数据根已被清空。
+// SeedPreparer 在构建之后、启动之前为实例准备数据根中的种子数据，并返回实例就绪后是否需要调用 seed 校准。
+// 调用时数据根已被清空。
 type SeedPreparer interface {
-	Prepare(ctx context.Context, inst Instance) error
+	Prepare(ctx context.Context, inst Instance) (needSeed bool, err error)
 }
 
 // Tester 执行实例测试。
@@ -39,8 +40,16 @@ func (t *Tester) Run(ctx context.Context, m adapter.Manifest, c adapter.Context)
 	if err := inst.Build(ctx); err != nil {
 		return err
 	}
-	if err := t.seeds.Prepare(ctx, inst); err != nil {
+	needSeed, err := t.seeds.Prepare(ctx, inst)
+	if err != nil {
 		return err
 	}
-	return inst.WhileRunning(ctx, inst.Test)
+	return inst.WhileRunning(ctx, func(ctx context.Context) error {
+		if needSeed {
+			if err := inst.Seed(ctx); err != nil {
+				return err
+			}
+		}
+		return inst.Test(ctx)
+	})
 }

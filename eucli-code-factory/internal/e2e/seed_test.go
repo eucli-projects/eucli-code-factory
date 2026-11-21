@@ -43,6 +43,12 @@ func (h *harness) seedUpdate(root string) map[string]any {
 	return h.succeeded(root, "seed", "update")
 }
 
+// seedRebuild 提交 seed rebuild 作业并要求成功，返回重铸结果。
+func (h *harness) seedRebuild(root string) map[string]any {
+	h.t.Helper()
+	return h.succeeded(root, "seed", "rebuild")
+}
+
 // seedsDir 返回开发空间的种子目录（按 D14 推导，不经服务器）。
 func seedsDir(root string) string { return filepath.Join(root, "shared", "seeds") }
 
@@ -386,23 +392,25 @@ func TestSeedSelectionByVersion(t *testing.T) {
 	}
 }
 
-// TestSeedNewerDataDetected 覆盖“数据比应用新”的检测：把 1 号种子的数据改成 schema 2 后，
-// 仍为 schema 1 的分支自测会因数据比应用新而失败，恢复种子数据后又可以通过。
+// TestSeedNewerDataDetected 覆盖“数据比应用新”的检测：用合法指纹的 schema 2 种子（把标签 schema 改为 1 以模拟选错种子），
+// 仍为 schema 1 的分支自测会因数据比应用新而失败。
 func TestSeedNewerDataDetected(t *testing.T) {
 	h := newHarness(t, roundDelaySeconds)
-	root, _ := h.newSpace("seednewer", map[string]string{seedSchemaFile: "1\n"})
+	root, _ := h.newSpace("seednewer", map[string]string{seedSchemaFile: "2\n"})
 
+	// 先生成合法的 schema 2 种子（指纹与 data\ 匹配），再把标签中的 schema-version 改写成 1，让 schema 1 的分支选中它。
 	h.seedUpdate(root)
 	assertSeedCount(t, h.seedList(root), 1)
+	labelPath := filepath.Join(seedDir(root, 1), "seed.toml")
+	raw, err := os.ReadFile(labelPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, labelPath, strings.Replace(string(raw), "schema-version = 2", "schema-version = 1", 1))
 
 	name := "001-seed/newer"
 	wt := h.openBranch(root, name)
-	h.commitFile(wt, "plain.txt", "plain\n")
-	h.verify(wt)
-
-	// 把 1 号种子的数据改成比应用新：模拟选错了种子。
-	data := seedDataDir(root, 1)
-	writeFile(t, filepath.Join(data, seedSchemaFile), "2\n")
+	h.commitFile(wt, seedSchemaFile, "1\n")
 	j := h.job(wt, "verify")
 	if j["state"] != "failed" {
 		t.Fatalf("数据比应用新时自测应当失败：%v", j)
@@ -410,9 +418,113 @@ func TestSeedNewerDataDetected(t *testing.T) {
 	if reason, _ := j["reason"].(string); !strings.Contains(reason, "数据比应用新") {
 		t.Fatalf("失败原因应说明数据比应用新，实际：%s", reason)
 	}
+}
 
-	// 恢复种子数据后自测又能通过。
-	writeFile(t, filepath.Join(data, seedSchemaFile), "1\n")
+// TestSeedBaselineScriptCalibrationAndUpdate 覆盖基线数据脚本（contract = 2）：
+// 1) 首次 seed update 通过产品 HTTP 接口生成基线数据并记录 seedVersion 与 mode=migrate；
+// 2) 未修改基线脚本的分支自测直接复用种子，不重跑 seed；
+// 3) 修改基线脚本（schema 不变）的分支自测时先行校准并通过测试，进入 main 后自动产出新版种子。
+func TestSeedBaselineScriptCalibrationAndUpdate(t *testing.T) {
+	h := newHarness(t, roundDelaySeconds)
+	root, _ := h.newSpace("seedscript", map[string]string{
+		seedSchemaFile:  "1\n",
+		"seed-spec.txt": "v1\nuser=alice\n",
+	})
+
+	first := h.seedUpdate(root)
+	sd1, _ := first["seed"].(map[string]any)
+	if sd1 == nil || sd1["number"] != float64(1) || sd1["seedVersion"] != "v1" || sd1["mode"] != "migrate" || sd1["dataDigest"] == "" {
+		t.Fatalf("1 号种子应记录 seedVersion=v1、mode=migrate 与指纹：%v", first)
+	}
+	assertSeedData(t, seedDataDir(root, 1), "seed-runs.txt", "v1")
+
+	// 再次更新：schema 与 seedVersion 都未变化，应跳过。
+	if again := h.seedUpdate(root); again["upToDate"] != true {
+		t.Fatalf("schema 与 seedVersion 均未变化时应跳过：%v", again)
+	}
+
+	// 未改基线脚本的分支自测：复用 1 号种子，不再额外运行 seed（seed-runs.txt 仍只有 1 号种子里的一行 v1）。
+	wtSame := h.openBranch(root, "001-seed/same")
+	h.commitFile(wtSame, "note.txt", "same\n")
+	h.verify(wtSame)
+	if got := readDataFile(t, branchDataRoot(root, "001-seed/same"), "seed-runs.txt"); got != "v1" {
+		t.Fatalf("基线脚本未变化时自测不应重复运行 seed，实际 seed-runs.txt = %q", got)
+	}
+
+	// 另一分支只升级基线脚本到 v2（schema 仍为 1）：自测应先校准基线数据，使 test 能读到新键值；
+	// 合入 main 后，虽然 schema 未变，服务器仍应自动生成 2 号种子。
+	nameB := "001-seed/enrich"
+	wtB := h.openBranch(root, nameB)
+	h.commitFile(wtB, "seed-spec.txt", "v2\nuser=alice-v2\nitem=book\n")
+	h.verify(wtB)
+	if got := readDataFile(t, branchDataRoot(root, nameB), "seed-runs.txt"); got != "v1\nv2" {
+		t.Fatalf("基线脚本变化时分支自测应执行校准，实际 seed-runs.txt = %q", got)
+	}
+
+	h.queued(wtB)
+	res := h.roundJob(root)
+	updated := assertSeedPart(t, res)
+	sd2, _ := updated["seed"].(map[string]any)
+	if sd2 == nil || sd2["number"] != float64(2) || sd2["schemaVersion"] != float64(1) ||
+		sd2["seedVersion"] != "v2" || sd2["mode"] != "migrate" {
+		t.Fatalf("基线脚本变化合入 main 后应自动生成 2 号种子（schema 1，seedVersion v2）：%v", res)
+	}
+	rawBase := readDataFile(t, seedDataDir(root, 2), "baseline.json")
+	if !strings.Contains(rawBase, `"user":"alice-v2"`) || !strings.Contains(rawBase, `"item":"book"`) {
+		t.Fatalf("2 号种子应包含校准后的全部基线数据，实际：%s", rawBase)
+	}
+}
+
+// TestSeedTamperDetectionAndRebuild 覆盖外部篡改拦截与从零重铸：
+// 手改 1 号种子数据后，分支自测与常规更新均因指纹不匹配而拒绝继续；
+// 执行 eucli-cf seed rebuild 从空数据根重铸出 2 号种子（mode=rebuild）后，自测恢复通过。
+func TestSeedTamperDetectionAndRebuild(t *testing.T) {
+	h := newHarness(t, roundDelaySeconds)
+	root, src := h.newSpace("seedrebuild", map[string]string{
+		seedSchemaFile:  "1\n",
+		"seed-spec.txt": "v1\nuser=alice\n",
+	})
+
+	h.seedUpdate(root)
+	assertSeedCount(t, h.seedList(root), 1)
+
+	// 外部篡改 1 号种子的数据目录。
+	writeFile(t, filepath.Join(seedDataDir(root, 1), "baseline.json"), `{"user":"corrupted"}`)
+
+	// 分支自测必须被指纹校验拦截。
+	wt := h.openBranch(root, "001-seed/check")
+	h.commitFile(wt, "plain.txt", "ok\n")
+	j := h.job(wt, "verify")
+	if j["state"] != "failed" {
+		t.Fatalf("种子被篡改后自测应当失败：%v", j)
+	}
+	if reason, _ := j["reason"].(string); !strings.Contains(reason, "指纹不匹配") || !strings.Contains(reason, "rebuild") {
+		t.Fatalf("失败原因应指出指纹不匹配并提示 rebuild，实际：%s", reason)
+	}
+
+	// main 升级 schema 后，常规 seed update 也必须拒绝沿用损坏的 1 号种子。
+	h.commitFile(src, seedSchemaFile, "2\n")
+	uj := h.job(root, "seed", "update")
+	if uj["state"] != "failed" {
+		t.Fatalf("旧种子被篡改时常规更新不应沿用它：%v", uj)
+	}
+	if reason, _ := uj["reason"].(string); !strings.Contains(reason, "指纹不匹配") {
+		t.Fatalf("常规更新失败原因应指出指纹不匹配，实际：%s", reason)
+	}
+
+	// 改回 schema 1 并执行从零重铸：跳过损坏的 1 号种子，从空数据根重铸出干净的 2 号种子。
+	h.commitFile(src, seedSchemaFile, "1\n")
+	rb := h.seedRebuild(root)
+	sd2, _ := rb["seed"].(map[string]any)
+	if sd2 == nil || sd2["number"] != float64(2) || sd2["mode"] != "rebuild" || sd2["seedVersion"] != "v1" {
+		t.Fatalf("重铸应生成 mode=rebuild 的 2 号种子：%v", rb)
+	}
+	rawBase := readDataFile(t, seedDataDir(root, 2), "baseline.json")
+	if !strings.Contains(rawBase, `"user":"alice"`) {
+		t.Fatalf("重铸后的 2 号种子应重新生成干净基线数据，实际：%s", rawBase)
+	}
+
+	// 分支自测现在自动选用最新的干净 2 号种子并通过。
 	h.verify(wt)
 }
 

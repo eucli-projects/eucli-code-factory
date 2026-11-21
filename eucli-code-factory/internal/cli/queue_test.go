@@ -63,10 +63,13 @@ func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusAccepted)
 		_, _ = io.WriteString(w, `{"id":"j-1","kind":"round","space":"`+testSpace+`","state":"queued","created":"2026-11-19T09:00:00Z"}`)
 	case "GET /v1/spaces/" + testSpace + "/seeds":
-		_, _ = io.WriteString(w, `[{"number":1,"schemaVersion":3,"mainCommit":"abc","created":"2026-11-20T09:00:00Z"}]`)
+		_, _ = io.WriteString(w, `[{"number":1,"schemaVersion":3,"seedVersion":"v1","mode":"migrate","dataDigest":"`+strings.Repeat("d", 64)+`","mainCommit":"abc","created":"2026-11-20T09:00:00Z"}]`)
 	case "POST /v1/spaces/" + testSpace + "/seeds/update":
 		w.WriteHeader(http.StatusAccepted)
 		_, _ = io.WriteString(w, `{"id":"j-2","kind":"seed","space":"`+testSpace+`","state":"queued","created":"2026-11-19T09:00:00Z"}`)
+	case "POST /v1/spaces/" + testSpace + "/seeds/rebuild":
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = io.WriteString(w, `{"id":"j-3","kind":"seed","space":"`+testSpace+`","state":"queued","created":"2026-11-19T09:00:00Z"}`)
 	default:
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = io.WriteString(w, `{"error":"未预设的请求"}`)

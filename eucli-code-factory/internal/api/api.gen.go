@@ -98,6 +98,24 @@ func (e LocationArea) Valid() bool {
 	}
 }
 
+// Defines values for SeedMode.
+const (
+	Migrate SeedMode = "migrate"
+	Rebuild SeedMode = "rebuild"
+)
+
+// Valid indicates whether the value is a known member of the SeedMode enum.
+func (e SeedMode) Valid() bool {
+	switch e {
+	case Migrate:
+		return true
+	case Rebuild:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for VerifyInfoResult.
 const (
 	VerifyInfoResultFailed VerifyInfoResult = "failed"
@@ -286,15 +304,27 @@ type Seed struct {
 	// Created 生成时间
 	Created time.Time `json:"created"`
 
+	// DataDigest 数据目录的 SHA-256 摘要
+	DataDigest string `json:"dataDigest"`
+
 	// MainCommit 生成时的 main 提交号
 	MainCommit string `json:"mainCommit"`
+
+	// Mode 生成方式：migrate 或 rebuild
+	Mode SeedMode `json:"mode"`
 
 	// Number 序号，从 1 递增
 	Number int `json:"number"`
 
 	// SchemaVersion 应用报告的 schema 版本
 	SchemaVersion int `json:"schemaVersion"`
+
+	// SeedVersion 基线脚本版本；未启用基线脚本时省略
+	SeedVersion *string `json:"seedVersion,omitempty"`
 }
+
+// SeedMode 生成方式：migrate 或 rebuild
+type SeedMode string
 
 // Status defines model for Status.
 type Status struct {
@@ -571,6 +601,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/spaces/{id}/seeds (the `ListSeeds` operationId).
 	ListSeeds(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RebuildSeeds 用 main 从空数据根重铸种子（作业）；与同一开发空间的一轮及种子更新互斥
+	//
+	// Corresponds with POST /v1/spaces/{id}/seeds/rebuild (the `RebuildSeeds` operationId).
+	RebuildSeeds(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateSeeds 用 main 更新种子（作业）；与同一开发空间的一轮互斥
 	//
@@ -950,6 +985,21 @@ func (c *Client) RunRound(ctx context.Context, id SpaceID, reqEditors ...Request
 // Corresponds with GET /v1/spaces/{id}/seeds (the `ListSeeds` operationId).
 func (c *Client) ListSeeds(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListSeedsRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RebuildSeeds 用 main 从空数据根重铸种子（作业）；与同一开发空间的一轮及种子更新互斥
+//
+// Corresponds with POST /v1/spaces/{id}/seeds/rebuild (the `RebuildSeeds` operationId).
+func (c *Client) RebuildSeeds(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRebuildSeedsRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -1596,6 +1646,40 @@ func NewListSeedsRequest(server string, id SpaceID) (*http.Request, error) {
 	return req, nil
 }
 
+// NewRebuildSeedsRequest constructs an http.Request for the RebuildSeeds method
+func NewRebuildSeedsRequest(server string, id SpaceID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/spaces/%s/seeds/rebuild", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewUpdateSeedsRequest constructs an http.Request for the UpdateSeeds method
 func NewUpdateSeedsRequest(server string, id SpaceID) (*http.Request, error) {
 	var err error
@@ -1868,6 +1952,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/spaces/{id}/seeds (the `ListSeeds` operationId).
 	ListSeedsWithResponse(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*ListSeedsResponse, error)
+
+	// RebuildSeedsWithResponse 用 main 从空数据根重铸种子（作业）；与同一开发空间的一轮及种子更新互斥
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/spaces/{id}/seeds/rebuild (the `RebuildSeeds` operationId).
+	RebuildSeedsWithResponse(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*RebuildSeedsResponse, error)
 
 	// UpdateSeedsWithResponse 用 main 更新种子（作业）；与同一开发空间的一轮互斥
 	//
@@ -2597,6 +2688,54 @@ func (r ListSeedsResponse) ContentType() string {
 	return ""
 }
 
+type RebuildSeedsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *Job
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r RebuildSeedsResponse) GetJSON202() *Job {
+	return r.JSON202
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r RebuildSeedsResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RebuildSeedsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RebuildSeedsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RebuildSeedsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RebuildSeedsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type UpdateSeedsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -2990,6 +3129,19 @@ func (c *ClientWithResponses) ListSeedsWithResponse(ctx context.Context, id Spac
 		return nil, err
 	}
 	return ParseListSeedsResponse(rsp)
+}
+
+// RebuildSeedsWithResponse 用 main 从空数据根重铸种子（作业）；与同一开发空间的一轮及种子更新互斥
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/spaces/{id}/seeds/rebuild (the `RebuildSeeds` operationId).
+func (c *ClientWithResponses) RebuildSeedsWithResponse(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*RebuildSeedsResponse, error) {
+	rsp, err := c.RebuildSeeds(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRebuildSeedsResponse(rsp)
 }
 
 // UpdateSeedsWithResponse 用 main 更新种子（作业）；与同一开发空间的一轮互斥
@@ -3509,6 +3661,39 @@ func ParseListSeedsResponse(rsp *http.Response) (*ListSeedsResponse, error) {
 	return response, nil
 }
 
+// ParseRebuildSeedsResponse parses an HTTP response from a RebuildSeedsWithResponse call
+func ParseRebuildSeedsResponse(rsp *http.Response) (*RebuildSeedsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RebuildSeedsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest Job
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseUpdateSeedsResponse parses an HTTP response from a UpdateSeedsWithResponse call
 func ParseUpdateSeedsResponse(rsp *http.Response) (*UpdateSeedsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -3622,6 +3807,9 @@ type ServerInterface interface {
 	// ListSeeds 种子列表，按序号递增排列
 	// (GET /v1/spaces/{id}/seeds)
 	ListSeeds(w http.ResponseWriter, r *http.Request, id SpaceID)
+	// RebuildSeeds 用 main 从空数据根重铸种子（作业）；与同一开发空间的一轮及种子更新互斥
+	// (POST /v1/spaces/{id}/seeds/rebuild)
+	RebuildSeeds(w http.ResponseWriter, r *http.Request, id SpaceID)
 	// UpdateSeeds 用 main 更新种子（作业）；与同一开发空间的一轮互斥
 	// (POST /v1/spaces/{id}/seeds/update)
 	UpdateSeeds(w http.ResponseWriter, r *http.Request, id SpaceID)
@@ -3985,6 +4173,32 @@ func (siw *ServerInterfaceWrapper) ListSeeds(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// RebuildSeeds operation middleware
+func (siw *ServerInterfaceWrapper) RebuildSeeds(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SpaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RebuildSeeds(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // UpdateSeeds operation middleware
 func (siw *ServerInterfaceWrapper) UpdateSeeds(w http.ResponseWriter, r *http.Request) {
 
@@ -4173,6 +4387,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/queue/run", wrapper.RunRound)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/seeds", wrapper.ListSeeds)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/seeds/update", wrapper.UpdateSeeds)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/seeds/rebuild", wrapper.RebuildSeeds)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/jobs/{id}", wrapper.GetJob)
 
 	return m
@@ -4765,6 +4980,45 @@ func (response ListSeedsdefaultJSONResponse) VisitListSeedsResponse(w http.Respo
 	return err
 }
 
+type RebuildSeedsRequestObject struct {
+	Id SpaceID `json:"id"`
+}
+
+type RebuildSeedsResponseObject interface {
+	VisitRebuildSeedsResponse(w http.ResponseWriter) error
+}
+
+type RebuildSeeds202JSONResponse struct{ JobJSONResponse }
+
+func (response RebuildSeeds202JSONResponse) VisitRebuildSeedsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RebuildSeedsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response RebuildSeedsdefaultJSONResponse) VisitRebuildSeedsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UpdateSeedsRequestObject struct {
 	Id SpaceID `json:"id"`
 }
@@ -4890,6 +5144,9 @@ type StrictServerInterface interface {
 	// ListSeeds 种子列表，按序号递增排列
 	// (GET /v1/spaces/{id}/seeds)
 	ListSeeds(ctx context.Context, request ListSeedsRequestObject) (ListSeedsResponseObject, error)
+	// RebuildSeeds 用 main 从空数据根重铸种子（作业）；与同一开发空间的一轮及种子更新互斥
+	// (POST /v1/spaces/{id}/seeds/rebuild)
+	RebuildSeeds(ctx context.Context, request RebuildSeedsRequestObject) (RebuildSeedsResponseObject, error)
 	// UpdateSeeds 用 main 更新种子（作业）；与同一开发空间的一轮互斥
 	// (POST /v1/spaces/{id}/seeds/update)
 	UpdateSeeds(ctx context.Context, request UpdateSeedsRequestObject) (UpdateSeedsResponseObject, error)
@@ -5367,6 +5624,32 @@ func (sh *strictHandler) ListSeeds(w http.ResponseWriter, r *http.Request, id Sp
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListSeedsResponseObject); ok {
 		if err := validResponse.VisitListSeedsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RebuildSeeds operation middleware
+func (sh *strictHandler) RebuildSeeds(w http.ResponseWriter, r *http.Request, id SpaceID) {
+	var request RebuildSeedsRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RebuildSeeds(ctx, request.(RebuildSeedsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RebuildSeeds")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RebuildSeedsResponseObject); ok {
+		if err := validResponse.VisitRebuildSeedsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

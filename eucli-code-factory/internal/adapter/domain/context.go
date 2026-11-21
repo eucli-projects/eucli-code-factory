@@ -66,9 +66,23 @@ func (c Context) Env() []string {
 	return toEnv(c.Vars())
 }
 
+// Vars 返回结合清单契约版本后的注入变量。
+func (m Manifest) Vars(c Context) map[string]string {
+	vars := c.Vars()
+	if m.Contract > 0 {
+		vars[EnvContract] = strconv.Itoa(m.Contract)
+	}
+	return vars
+}
+
+// Env 返回执行适配器命令时注入的环境变量，EUCLI_CF_CONTRACT 为清单声明的契约版本。
+func (m Manifest) Env(c Context) []string {
+	return toEnv(m.Vars(c))
+}
+
 // ExecEnv 返回快速构建等本地命令使用的环境变量：注入变量，加上清单 [quick-build.env] 中声明并展开后的变量。
 func (m Manifest) ExecEnv(c Context) []string {
-	vars := c.Vars()
+	vars := m.Vars(c)
 	all := map[string]string{}
 	for k, v := range vars {
 		all[k] = v

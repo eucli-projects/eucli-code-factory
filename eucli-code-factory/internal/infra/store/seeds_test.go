@@ -51,7 +51,8 @@ func readTree(t *testing.T, root string) map[string]string {
 
 func testSeed(n, schema int) seed.Seed {
 	return seed.Seed{Number: n, Label: seed.Label{
-		Schema: schema, Commit: strings.Repeat("c", 40), Time: time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC),
+		Schema: schema, Mode: seed.ModeMigrate, Commit: strings.Repeat("c", 40),
+		Time: time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC),
 	}}
 }
 
@@ -67,13 +68,24 @@ func TestSeedsSaveListCopy(t *testing.T) {
 	if c, err := seeds.LoadSeeds(dir); err != nil || len(c.Seeds()) != 0 || c.NextNumber() != 1 {
 		t.Fatalf("空种子目录应列出零份种子：%v", err)
 	}
-	if err := seeds.SaveSeed(dir, testSeed(1, 0), src); err != nil {
+	s1, err := seeds.SaveSeed(dir, testSeed(1, 0), src)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := seeds.SaveSeed(dir, testSeed(2, 3), src); err != nil {
+	if err := seed.ValidateDigest(s1.Label.Digest); err != nil {
+		t.Fatalf("保存种子应计算合法的数据指纹：%v", err)
+	}
+	s2In := testSeed(2, 3)
+	s2In.Label.SeedVersion = "v2"
+	s2In.Label.Mode = seed.ModeRebuild
+	s2, err := seeds.SaveSeed(dir, s2In, src)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := seeds.SaveSeed(dir, testSeed(2, 4), src); err == nil || !strings.Contains(err.Error(), "已存在") {
+	if s2.Label.Digest != s1.Label.Digest {
+		t.Fatalf("相同数据应产出相同指纹：%s vs %s", s1.Label.Digest, s2.Label.Digest)
+	}
+	if _, err := seeds.SaveSeed(dir, testSeed(2, 4), src); err == nil || !strings.Contains(err.Error(), "已存在") {
 		t.Fatalf("同一序号的种子已存在时应当报错，实际：%v", err)
 	}
 
@@ -82,8 +94,10 @@ func TestSeedsSaveListCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	list := c.Seeds()
-	if len(list) != 2 || list[0].Number != 1 || list[0].Label.Schema != 0 || list[1].Label.Schema != 3 ||
-		list[1].Label.Commit != testSeed(2, 3).Label.Commit || !list[1].Label.Time.Equal(testSeed(2, 3).Label.Time) {
+	if len(list) != 2 || list[0].Number != 1 || list[0].Label.Schema != 0 || list[0].Label.Mode != seed.ModeMigrate ||
+		list[1].Label.Schema != 3 || list[1].Label.SeedVersion != "v2" || list[1].Label.Mode != seed.ModeRebuild ||
+		list[1].Label.Digest != s2.Label.Digest ||
+		list[1].Label.Commit != s2In.Label.Commit || !list[1].Label.Time.Equal(s2In.Label.Time) {
 		t.Fatalf("读回的种子不对：%+v", list)
 	}
 	if got := readTree(t, filepath.Join(dir, "2", SeedDataDir)); !equalTrees(got, files) {
@@ -106,6 +120,17 @@ func TestSeedsSaveListCopy(t *testing.T) {
 	if err := seeds.CopySeedData(dir, 9, t.TempDir()); err == nil {
 		t.Fatal("种子不存在时应当报错")
 	}
+
+	// 外部篡改种子数据文件：CopySeedData 应校验指纹并报错，同时 LoadSeeds 仍可列出（以便执行 rebuild）。
+	if err := os.WriteFile(filepath.Join(dir, "2", SeedDataDir, "config.json"), []byte(`{"tampered":true}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := seeds.CopySeedData(dir, 2, t.TempDir()); err == nil || !strings.Contains(err.Error(), "指纹不匹配") || !strings.Contains(err.Error(), "rebuild") {
+		t.Fatalf("种子被外部篡改后复制应报错并提示重铸，实际：%v", err)
+	}
+	if _, err := seeds.LoadSeeds(dir); err != nil {
+		t.Fatalf("已有种子数据被篡改时 LoadSeeds 仍应能读取目录以允许重铸：%v", err)
+	}
 }
 
 func equalTrees(a, b map[string]string) bool {
@@ -125,7 +150,7 @@ func TestSeedsSkipStagingAndRejectBroken(t *testing.T) {
 	newDir := func(t *testing.T) string {
 		t.Helper()
 		dir := t.TempDir()
-		if err := seeds.SaveSeed(dir, testSeed(1, 2), t.TempDir()); err != nil {
+		if _, err := seeds.SaveSeed(dir, testSeed(1, 2), t.TempDir()); err != nil {
 			t.Fatal(err)
 		}
 		return dir
@@ -151,6 +176,12 @@ func TestSeedsSkipStagingAndRejectBroken(t *testing.T) {
 		"标签缺少 schema 版本": func(t *testing.T, dir string) {
 			rewriteLabel(t, dir, func(s string) string { return dropLine(s, "schema-version") })
 		},
+		"标签缺少数据指纹": func(t *testing.T, dir string) {
+			rewriteLabel(t, dir, func(s string) string { return dropLine(s, "data-digest") })
+		},
+		"标签缺少生成方式": func(t *testing.T, dir string) {
+			rewriteLabel(t, dir, func(s string) string { return dropLine(s, "mode") })
+		},
 		"提交号不合法": func(t *testing.T, dir string) {
 			rewriteLabel(t, dir, func(s string) string { return strings.ReplaceAll(s, strings.Repeat("c", 40), "abc") })
 		},
@@ -169,7 +200,7 @@ func TestSeedsSkipStagingAndRejectBroken(t *testing.T) {
 func TestSeedsClearStaging(t *testing.T) {
 	seeds := Seeds{}
 	dir := t.TempDir()
-	if err := seeds.SaveSeed(dir, testSeed(1, 2), t.TempDir()); err != nil {
+	if _, err := seeds.SaveSeed(dir, testSeed(1, 2), t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
 	writeTree(t, dir, map[string]string{

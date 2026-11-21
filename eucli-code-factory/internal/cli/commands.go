@@ -39,8 +39,9 @@ const usage = `用法：eucli-cf [--config 客户端配置文件] <命令>
   queue status [--space ID]         合并队列的状态：排队项、最近的轮次、各分支最近一次退回结果
   queue run [--space ID]            立即执行一轮（作业）；已有进行中的一轮时返回它
 种子：
-  seed list [--space ID]            种子列表：序号、schema 版本、生成时的 main 提交、生成时间
+  seed list [--space ID]            种子列表：序号、schema 版本、基线脚本版本、生成方式、指纹、main 提交与时间
   seed update [--space ID]          用 main 更新种子（作业）；main 前进后服务器也会自动更新
+  seed rebuild [--space ID]         用 main 从空数据根重铸种子（作业），用于种子损坏或清理历史残留
 作业：
   wait <作业号> [--timeout 秒]       等待作业结束，单次最多 300 秒
 

@@ -149,3 +149,29 @@ func TestWhileRunningStopsWhenDuringFails(t *testing.T) {
 		t.Fatalf("during 失败时应报告它并停止实例：%v，%v", err, a.calls)
 	}
 }
+
+func TestSeedVersionAndSeedSteps(t *testing.T) {
+	ctx := context.Background()
+	a := &scriptedAdapter{results: map[adapter.Command][]adapter.Outcome{
+		adapter.CmdSeedVersion: {{Status: adapter.StatusOK, Data: []byte(`{"version":"v2"}`)}},
+	}}
+	if v, ok, err := instanceOn(a, noDirs{}, freeGate).SeedVersion(ctx); err != nil || !ok || v != "v2" {
+		t.Fatalf("应取得基线脚本版本 v2：%q、%v、%v", v, ok, err)
+	}
+	if err := instanceOn(a, noDirs{}, freeGate).Seed(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	// 契约 1 清单跳过 seed-version 与 seed，不调用适配器。
+	a1 := &scriptedAdapter{}
+	inst1 := NewSteps(a1, noDirs{}, freeGate, fastTimeouts()).On(adapter.Manifest{Contract: adapter.ContractV1}, testContext(), testLogDir)
+	if v, ok, err := inst1.SeedVersion(ctx); err != nil || ok || v != "" {
+		t.Fatalf("契约 1 应视为未启用基线脚本：%q、%v、%v", v, ok, err)
+	}
+	if err := inst1.Seed(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(a1.calls) != 0 {
+		t.Fatalf("契约 1 不应调用适配器：%v", a1.calls)
+	}
+}

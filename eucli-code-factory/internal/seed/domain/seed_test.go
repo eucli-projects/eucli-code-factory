@@ -7,10 +7,14 @@ import (
 	"time"
 )
 
-var at = time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+var (
+	at         = time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	validHash  = strings.Repeat("d", 64)
+	validSHA   = strings.Repeat("a", 40)
+)
 
 func label(schema int) Label {
-	return Label{Schema: schema, Commit: strings.Repeat("a", 40), Time: at}
+	return Label{Schema: schema, Mode: ModeMigrate, Digest: validHash, Commit: validSHA, Time: at}
 }
 
 func catalog(t *testing.T, seeds ...Seed) Catalog {
@@ -64,14 +68,66 @@ func TestLatest(t *testing.T) {
 	}
 }
 
+func TestNeedsUpdate(t *testing.T) {
+	if need, _ := NeedsUpdate(Seed{}, false, 1, "", false); !need {
+		t.Error("没有种子时应当需要更新")
+	}
+	l := label(2)
+	l.SeedVersion = "v1"
+	latest := Seed{Number: 3, Label: l}
+
+	if need, _ := NeedsUpdate(latest, true, 3, "v1", true); !need {
+		t.Error("schema 版本高于最新种子时应当需要更新")
+	}
+	if need, _ := NeedsUpdate(latest, true, 2, "v2", true); !need {
+		t.Error("schema 未变但基线脚本版本变化时应当需要更新")
+	}
+	if need, skipped := NeedsUpdate(latest, true, 2, "v1", true); need || !strings.Contains(skipped, "v1") {
+		t.Errorf("schema 与基线脚本版本都一致时不应更新：%v、%q", need, skipped)
+	}
+	if need, skipped := NeedsUpdate(latest, true, 2, "", false); need || !strings.Contains(skipped, "种子 3") {
+		t.Errorf("未启用基线脚本且 schema 未涨时不应更新：%v、%q", need, skipped)
+	}
+}
+
+func TestNeedsCalibration(t *testing.T) {
+	l := label(2)
+	l.SeedVersion = "v1"
+	chosen := Seed{Number: 1, Label: l}
+
+	if NeedsCalibration(chosen, true, "", false) {
+		t.Error("未启用基线脚本时不应校准")
+	}
+	if !NeedsCalibration(Seed{}, false, "v1", true) {
+		t.Error("启用基线脚本但没有选中种子时应当校准")
+	}
+	if NeedsCalibration(chosen, true, "v1", true) {
+		t.Error("基线脚本版本与所选种子一致时不应校准")
+	}
+	if !NeedsCalibration(chosen, true, "v2", true) {
+		t.Error("基线脚本版本与所选种子不一致时应当校准")
+	}
+}
+
 func TestNewCatalogRejectsBroken(t *testing.T) {
+	with := func(edit func(*Label)) Label {
+		l := label(1)
+		edit(&l)
+		return l
+	}
 	cases := map[string][]Seed{
-		"序号为 0":     {{0, label(1)}},
-		"序号为负":      {{-1, label(1)}},
-		"序号重复":      {{1, label(1)}, {2, label(1)}, {1, label(2)}},
-		"schema 为负": {{1, label(-1)}},
-		"提交号不合法":    {{1, Label{Schema: 1, Commit: "abc", Time: at}}},
-		"缺少生成时间":    {{1, Label{Schema: 1, Commit: strings.Repeat("a", 40)}}},
+		"序号为 0":      {{0, label(1)}},
+		"序号为负":       {{-1, label(1)}},
+		"序号重复":       {{1, label(1)}, {2, label(1)}, {1, label(2)}},
+		"schema 为负":  {{1, label(-1)}},
+		"基线版本全空白":    {{1, with(func(l *Label) { l.SeedVersion = "  " })}},
+		"基线版本含换行":    {{1, with(func(l *Label) { l.SeedVersion = "v1\nv2" })}},
+		"生成方式不合法":    {{1, with(func(l *Label) { l.Mode = "copy" })}},
+		"缺少生成方式":     {{1, with(func(l *Label) { l.Mode = "" })}},
+		"数据指纹长度不对":   {{1, with(func(l *Label) { l.Digest = "abcd" })}},
+		"数据指纹含大写":    {{1, with(func(l *Label) { l.Digest = strings.Repeat("A", 64) })}},
+		"提交号不合法":     {{1, with(func(l *Label) { l.Commit = "abc" })}},
+		"缺少生成时间":     {{1, with(func(l *Label) { l.Time = time.Time{} })}},
 	}
 	for name, seeds := range cases {
 		if _, err := NewCatalog(seeds); err == nil || !strings.Contains(err.Error(), "种子损坏") {

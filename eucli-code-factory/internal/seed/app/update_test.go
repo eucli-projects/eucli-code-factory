@@ -11,8 +11,8 @@ import (
 	space "eucli-code-factory/internal/space/domain"
 )
 
-// built 是每次更新都要经过的前几步：清理临时目录、准备依赖、构建、取得 schema 版本。
-const built = "clear → deps → build → schema-version"
+// built 是每次更新或重铸都要经过的前几步：清理临时目录、准备依赖、构建、取得 schema 版本与基线脚本版本。
+const built = "clear → deps → build → schema-version → seed-version"
 
 func TestUpdateNotApplicable(t *testing.T) {
 	f := newFixture(t)
@@ -26,7 +26,7 @@ func TestUpdateNotApplicable(t *testing.T) {
 	if res.Applicable || res.UpToDate || res.Seed != nil || res.Skipped == "" {
 		t.Fatalf("应用没有 schema 时应说明不适用：%+v", res)
 	}
-	if f.ev.String() != built || f.store.loads != 0 {
+	if want := "clear → deps → build → schema-version"; f.ev.String() != want || f.store.loads != 0 {
 		t.Fatalf("不适用时构建后即结束，不读取种子：%s", f.ev)
 	}
 }
@@ -59,7 +59,9 @@ func TestUpdateFromEmptyDataRoot(t *testing.T) {
 	if want := built + " → migrate → start → health → stop → save 1"; f.ev.String() != want {
 		t.Fatalf("没有种子时从空数据根迁移、冒烟后保存：%s，应为 %s", f.ev, want)
 	}
-	want := seed.Seed{Number: 1, Label: seed.Label{Schema: 1, Commit: f.git.head, Time: f.now}}
+	want := seed.Seed{Number: 1, Label: seed.Label{
+		Schema: 1, Mode: seed.ModeMigrate, Digest: fakeDigest, Commit: f.git.head, Time: f.now,
+	}}
 	if len(f.store.saves) != 1 || f.store.saves[0] != (saved{f.seedsDir(), want, f.dataRoot()}) {
 		t.Fatalf("应把 main 的数据根存为第 1 号种子：%+v", f.store.saves)
 	}
@@ -100,8 +102,90 @@ func TestUpdateMigratesLatestSeed(t *testing.T) {
 	if f.store.copies[0] != (copied{f.seedsDir(), 3, f.dataRoot()}) {
 		t.Fatalf("应把最新种子复制到 main 的数据根：%+v", f.store.copies)
 	}
-	if res.Seed == nil || res.Seed.Number != 4 || res.Seed.SchemaVersion != 4 {
-		t.Fatalf("新种子的序号应为 4、schema 版本为 4：%+v", res)
+	if res.Seed == nil || res.Seed.Number != 4 || res.Seed.SchemaVersion != 4 || res.Seed.Mode != string(seed.ModeMigrate) {
+		t.Fatalf("新种子的序号应为 4、schema 版本为 4、mode 为 migrate：%+v", res)
+	}
+}
+
+func TestUpdateOnSeedVersionChangeCalibrates(t *testing.T) {
+	f := newFixture(t)
+	f.adapter.results[adapter.CmdSchemaVersion] = version(2)
+	f.adapter.results[adapter.CmdSeedVersion] = seedVersion("v2")
+	f.store.seeds = []seed.Seed{seedsWithVersion(1, 2, "v1")}
+
+	res, err := f.update()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := built + " → copy 1 → migrate → start → health → seed → stop → save 2"; f.ev.String() != want {
+		t.Fatalf("基线脚本版本变化时应复制、迁移、启动并执行 seed 校准后保存：%s，应为 %s", f.ev, want)
+	}
+	if res.Seed == nil || res.Seed.Number != 2 || res.Seed.SchemaVersion != 2 || res.Seed.SeedVersion != "v2" ||
+		res.Seed.Mode != string(seed.ModeMigrate) || res.Seed.DataDigest != fakeDigest {
+		t.Fatalf("新种子信息不对：%+v", res.Seed)
+	}
+
+	// 基线脚本版本不再变化时跳过。
+	f.ev.list = nil
+	again, err := f.update()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !again.Applicable || !again.UpToDate || again.Seed != nil {
+		t.Fatalf("schema 与基线版本均未变化时应跳过：%+v", again)
+	}
+}
+
+func TestUpdateSeedCalibrationFailureStopsAndDoesNotSave(t *testing.T) {
+	f := newFixture(t)
+	f.adapter.results[adapter.CmdSchemaVersion] = version(1)
+	f.adapter.results[adapter.CmdSeedVersion] = seedVersion("v1")
+	f.adapter.results[adapter.CmdSeed] = failed("接口返回 500")
+
+	_, err := f.update()
+	if err == nil || !strings.Contains(err.Error(), "seed 失败：接口返回 500") {
+		t.Fatalf("校准失败应报错，实际：%v", err)
+	}
+	if !strings.HasSuffix(f.ev.String(), "seed → stop") || len(f.store.saves) != 0 {
+		t.Fatalf("校准失败时仍应停止实例，且不保存种子：%s", f.ev)
+	}
+}
+
+func TestUpdateStopsOnCorruptLatestSeed(t *testing.T) {
+	f := newFixture(t)
+	f.adapter.results[adapter.CmdSchemaVersion] = version(2)
+	f.store.seeds = seeds(1)
+	f.store.copyErr = errors.New("种子 1 数据指纹不匹配")
+
+	_, err := f.update()
+	if err == nil || !strings.Contains(err.Error(), "指纹不匹配") {
+		t.Fatalf("旧种子校验失败应报错，实际：%v", err)
+	}
+	if want := built + " → copy 1"; f.ev.String() != want || len(f.store.saves) != 0 {
+		t.Fatalf("旧种子损坏时不应迁移或保存：%s", f.ev)
+	}
+}
+
+func TestRebuildSkipsCopyAndCreatesCleanSeed(t *testing.T) {
+	f := newFixture(t)
+	f.adapter.results[adapter.CmdSchemaVersion] = version(2)
+	f.adapter.results[adapter.CmdSeedVersion] = seedVersion("v1")
+	f.store.seeds = []seed.Seed{seedsWithVersion(1, 2, "v1")}
+	f.store.copyErr = errors.New("种子 1 已损坏")
+
+	res, err := f.rebuild()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := built + " → migrate → start → health → seed → stop → save 2"; f.ev.String() != want {
+		t.Fatalf("从零重铸应跳过复制旧种子：%s，应为 %s", f.ev, want)
+	}
+	if len(f.store.copies) != 0 {
+		t.Fatalf("从零重铸不应复制旧种子：%v", f.store.copies)
+	}
+	if res.Seed == nil || res.Seed.Number != 2 || res.Seed.Mode != string(seed.ModeRebuild) ||
+		res.Seed.SeedVersion != "v1" || res.Seed.DataDigest != fakeDigest {
+		t.Fatalf("重铸结果不对：%+v", res.Seed)
 	}
 }
 
@@ -174,7 +258,7 @@ func TestList(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(list) != 2 || list[0].Number != 1 || list[0].SchemaVersion != 2 || list[1].Number != 2 ||
-		list[1].MainCommit != strings.Repeat("a", 40) {
+		list[1].MainCommit != strings.Repeat("a", 40) || list[1].Mode != string(seed.ModeMigrate) || list[1].DataDigest != fakeDigest {
 		t.Fatalf("应按序号列出种子及标签：%+v", list)
 	}
 	if _, err := f.service().List("fedcba9876543210"); err == nil {

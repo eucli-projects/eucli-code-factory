@@ -13,15 +13,15 @@ import (
 type Reader interface {
 	// LoadSeeds 列出种子目录 dir 中的全部种子。
 	LoadSeeds(dir string) (seed.Catalog, error)
-	// CopySeedData 把种子目录 dir 中第 number 号种子的数据复制到已存在的空目录 dest。
+	// CopySeedData 校验指纹后，把种子目录 dir 中第 number 号种子的数据复制到已存在的空目录 dest。
 	CopySeedData(dir string, number int, dest string) error
 }
 
 // Store 读写种子目录中的种子。
 type Store interface {
 	Reader
-	// SaveSeed 把目录 src 的内容保存为种子目录 dir 中的种子 s。
-	SaveSeed(dir string, s seed.Seed, src string) error
+	// SaveSeed 把目录 src 的内容保存为种子目录 dir 中的种子 s，计算数据指纹并返回保存后的完整种子。
+	SaveSeed(dir string, s seed.Seed, src string) (seed.Seed, error)
 	// ClearStaging 删除种子目录 dir 中保存种子时残留的临时目录。
 	ClearStaging(dir string) error
 }

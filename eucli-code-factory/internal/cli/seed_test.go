@@ -16,6 +16,7 @@ func TestSeedArgs(t *testing.T) {
 		{"seed", "drop"},
 		{"seed", "list", "extra"},
 		{"seed", "update", "--unknown"},
+		{"seed", "rebuild", "extra"},
 	} {
 		var out bytes.Buffer
 		if code := Run(append([]string{"--config", config}, args...), &out); code != exitFailed {
@@ -57,9 +58,15 @@ func TestSeedCommands(t *testing.T) {
 	if j["id"] != "j-2" || j["kind"] != "seed" {
 		t.Errorf("seed update 输出不对：%v", j)
 	}
+	var rb map[string]any
+	run(&rb, "seed", "rebuild", "--space", testSpace)
+	if rb["id"] != "j-3" || rb["kind"] != "seed" {
+		t.Errorf("seed rebuild 输出不对：%v", rb)
+	}
 	want := []string{
 		"GET /v1/spaces/" + testSpace + "/seeds",
 		"POST /v1/spaces/" + testSpace + "/seeds/update",
+		"POST /v1/spaces/" + testSpace + "/seeds/rebuild",
 	}
 	if strings.Join(fake.requests, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("请求不对：%v", fake.requests)

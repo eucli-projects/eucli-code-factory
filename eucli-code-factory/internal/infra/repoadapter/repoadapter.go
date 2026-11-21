@@ -78,7 +78,7 @@ func (Runner) Run(ctx context.Context, m adapter.Manifest, cmd adapter.Command, 
 	res, err := process.Run(ctx, process.Spec{
 		Shell:   line,
 		Dir:     c.Worktree,
-		Env:     c.Env(),
+		Env:     m.Env(c),
 		Timeout: timeout,
 		Stderr:  log,
 	})

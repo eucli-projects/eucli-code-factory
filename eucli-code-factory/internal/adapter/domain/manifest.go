@@ -7,8 +7,12 @@ import (
 	"strings"
 )
 
-// SupportedContract 是本实现支持的契约版本。
-const SupportedContract = 1
+// 本实现支持的契约版本。
+const (
+	ContractV1        = 1
+	ContractV2        = 2
+	SupportedContract = ContractV2
+)
 
 // Command 是适配器命令。
 type Command string
@@ -22,11 +26,26 @@ const (
 	CmdTest          Command = "test"
 	CmdSchemaVersion Command = "schema-version"
 	CmdMigrate       Command = "migrate"
+	CmdSeedVersion   Command = "seed-version"
+	CmdSeed          Command = "seed"
 )
 
-// Commands 返回契约规定的全部命令。
+// Commands 返回最新契约规定的全部命令。
 func Commands() []Command {
-	return []Command{CmdDeps, CmdBuild, CmdStart, CmdHealth, CmdStop, CmdTest, CmdSchemaVersion, CmdMigrate}
+	return CommandsFor(SupportedContract)
+}
+
+// CommandsFor 返回指定契约版本规定的全部命令；不支持的版本返回 nil。
+func CommandsFor(contract int) []Command {
+	base := []Command{CmdDeps, CmdBuild, CmdStart, CmdHealth, CmdStop, CmdTest, CmdSchemaVersion, CmdMigrate}
+	switch contract {
+	case ContractV1:
+		return base
+	case ContractV2:
+		return append(base, CmdSeedVersion, CmdSeed)
+	default:
+		return nil
+	}
 }
 
 // ManifestInput 是适配器清单校验前的原始内容。
@@ -47,11 +66,18 @@ type ExceptionInput struct {
 
 // Manifest 是校验过的适配器清单。
 type Manifest struct {
+	Contract      int
 	AppName       string
 	Ports         int
 	Commands      map[Command]string
 	Exceptions    []Exception
 	QuickBuildEnv map[string]string
+}
+
+// HasCommand 报告清单是否声明了指定命令。
+func (m Manifest) HasCommand(cmd Command) bool {
+	_, ok := m.Commands[cmd]
+	return ok
 }
 
 // ManifestError 汇总适配器清单中的全部问题。
@@ -71,8 +97,9 @@ var (
 
 // NewManifest 校验适配器清单。契约版本不被支持时直接报错，不再检查其他内容。
 func NewManifest(in ManifestInput) (Manifest, error) {
-	if in.Contract != SupportedContract {
-		return Manifest{}, fmt.Errorf("适配器清单的契约版本 %d 不被支持：本实现支持 %d", in.Contract, SupportedContract)
+	required := CommandsFor(in.Contract)
+	if required == nil {
+		return Manifest{}, fmt.Errorf("适配器清单的契约版本 %d 不被支持：本实现支持 %d、%d", in.Contract, ContractV1, ContractV2)
 	}
 
 	var problems []string
@@ -87,7 +114,7 @@ func NewManifest(in ManifestInput) (Manifest, error) {
 
 	commands := map[Command]string{}
 	known := map[string]bool{}
-	for _, c := range Commands() {
+	for _, c := range required {
 		known[string(c)] = true
 		line := strings.TrimSpace(in.Commands[string(c)])
 		if line == "" {
@@ -134,6 +161,7 @@ func NewManifest(in ManifestInput) (Manifest, error) {
 		return Manifest{}, &ManifestError{Problems: problems}
 	}
 	return Manifest{
+		Contract:      in.Contract,
 		AppName:       in.AppName,
 		Ports:         in.Ports,
 		Commands:      commands,
