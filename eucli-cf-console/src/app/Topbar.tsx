@@ -48,7 +48,7 @@ export function Topbar(props: TopbarProps): JSX.Element {
 
   return (
     <header className="cc-topbar" onPointerDown={onPointerDown}>
-      <span className="cc-topbar__app">代码工厂控制台</span>
+      <span className="cc-topbar__app">eucli-code-factory-console</span>
       <span className="cc-topbar__sep" aria-hidden="true">/</span>
       <span className="cc-topbar__location" aria-live="polite">{location}</span>
       <div className="cc-topbar__spacer" />

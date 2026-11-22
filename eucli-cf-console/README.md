@@ -1,4 +1,4 @@
-# eucli-cf-console（代码工厂控制台）
+# eucli-cf-console（eucli-code-factory-console）
 
 `eucli-cfd` 的 fast-window 桌面客户端：填好服务器地址与钥匙后，可视化观测并操作开发空间、分支、合并队列、任务、作业、体系反馈与指南。
 

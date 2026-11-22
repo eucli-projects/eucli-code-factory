@@ -1,4 +1,4 @@
-// eucli-cf-console 是代码工厂控制台的后台小进程：保管服务器连接，把界面的请求转交 eucli-cfd。
+// eucli-cf-console 是 eucli-code-factory-console 的后台小进程：保管服务器连接，把界面的请求转交 eucli-cfd。
 package main
 
 import (

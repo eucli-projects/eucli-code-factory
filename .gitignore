@@ -6,7 +6,7 @@
 # fast-window 接入点：商店包产出区
 .fast-window-dev-protocol/dist/
 
-# 代码工厂控制台：依赖与构建产物
+# eucli-code-factory-console：依赖与构建产物
 eucli-cf-console/node_modules/
 eucli-cf-console/dist/
 eucli-cf-console/dist-app/
