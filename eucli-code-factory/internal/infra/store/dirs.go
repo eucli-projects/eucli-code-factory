@@ -79,3 +79,32 @@ func (Dirs) Exists(path string) (bool, error) {
 	}
 	return true, nil
 }
+
+// ListDirs 返回 path 下的直接子目录名；目录不存在时返回空列表。
+func (Dirs) ListDirs(path string) ([]string, error) {
+	entries, err := os.ReadDir(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("读取目录 %s 失败：%w", path, err)
+	}
+	var out []string
+	for _, e := range entries {
+		if e.IsDir() {
+			out = append(out, e.Name())
+		}
+	}
+	return out, nil
+}
+
+// Move 移动目录或文件到目标路径，必要时先创建目标父目录。
+func (d Dirs) Move(src, dst string) error {
+	if err := d.Ensure(filepath.Dir(dst)); err != nil {
+		return err
+	}
+	if err := os.Rename(src, dst); err != nil {
+		return fmt.Errorf("移动 %s 到 %s 失败：%w", src, dst, err)
+	}
+	return nil
+}

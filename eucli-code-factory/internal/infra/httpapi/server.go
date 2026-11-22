@@ -23,6 +23,7 @@ import (
 	mergequeueapp "eucli-code-factory/internal/mergequeue/app"
 	spaceapp "eucli-code-factory/internal/space/app"
 	space "eucli-code-factory/internal/space/domain"
+	taskapp "eucli-code-factory/internal/task/app"
 )
 
 // maxWait 是查询作业时单次等待的上限。
@@ -32,6 +33,7 @@ const maxWait = 300 * time.Second
 type Deps struct {
 	Spaces    *spaceapp.Service
 	Branches  *branchapp.Service
+	Tasks     *taskapp.Service
 	Queue     *mergequeueapp.Service   // 查看合并队列状态
 	Scheduler *mergequeueapp.Scheduler // 排队与执行一轮
 	Jobs      *jobapp.Manager
@@ -42,6 +44,7 @@ type Deps struct {
 type Server struct {
 	spaces    *spaceapp.Service
 	branches  *branchapp.Service
+	tasks     *taskapp.Service
 	queue     *mergequeueapp.Service
 	scheduler *mergequeueapp.Scheduler
 	jobs      *jobapp.Manager
@@ -53,7 +56,7 @@ var _ api.StrictServerInterface = (*Server)(nil)
 
 // New 创建 HTTP 接口。gitInfo 描述服务器所用的 git。
 func New(d Deps, version, gitInfo string) *Server {
-	return &Server{spaces: d.Spaces, branches: d.Branches, queue: d.Queue, scheduler: d.Scheduler,
+	return &Server{spaces: d.Spaces, branches: d.Branches, tasks: d.Tasks, queue: d.Queue, scheduler: d.Scheduler,
 		jobs: d.Jobs, feedback: d.Feedback, info: api.Ping{Version: version, ApiVersion: api.APIVersion, Git: gitInfo}}
 }
 

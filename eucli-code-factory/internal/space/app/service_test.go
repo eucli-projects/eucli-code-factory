@@ -22,6 +22,9 @@ func (g *fakeGit) Clone(_ context.Context, _, dest string) error {
 	}
 	return os.MkdirAll(dest, 0o755)
 }
+func (g *fakeGit) InitRepo(_ context.Context, dir, _ string) error {
+	return os.MkdirAll(filepath.Join(dir, ".git"), 0o755)
+}
 func (g *fakeGit) CurrentBranch(context.Context, string) (string, error)      { return "trunk", nil }
 func (g *fakeGit) SetConfig(context.Context, string, string, string) error    { return nil }
 func (g *fakeGit) BranchExists(context.Context, string, string) (bool, error) { return false, nil }

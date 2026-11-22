@@ -74,6 +74,18 @@ func (l Layout) ConfigPath() string  { return filepath.Join(l.root, MarkerDir, C
 func (l Layout) RegistryDir() string { return filepath.Join(l.root, MarkerDir, RegistryDir) }
 func (l Layout) SourceRepo() string  { return filepath.Join(l.root, l.repo) }
 func (l Layout) Management() string  { return filepath.Join(l.root, ManagementDir) }
+func (l Layout) ManagementTasks() string {
+	return filepath.Join(l.Management(), "tasks")
+}
+func (l Layout) ManagementArchive() string {
+	return filepath.Join(l.Management(), "archive")
+}
+func (l Layout) TaskDir(name string) string {
+	return filepath.Join(l.ManagementTasks(), name)
+}
+func (l Layout) ArchivedTaskDir(name string) string {
+	return filepath.Join(l.ManagementArchive(), name)
+}
 
 // Worktree 返回格子对应的工作树。main 的工作树就是源码仓库。
 func (l Layout) Worktree(c Cell) string {

@@ -104,6 +104,22 @@ func (r RegistryInitializer) InitSpace(_ context.Context, sp spaceapp.Space) err
 	return r.Registries.SaveRegistry(sp.Layout.Root(), branch.NewRegistry())
 }
 
+// BranchesForTask 返回开发空间登记表中属于指定任务的活跃分支名（不含已退役分支）。
+// 调用方可在开发空间串行化内或只读查询中直接调用，不重复进入串行化。
+func (s *Service) BranchesForTask(spaceRoot, taskName string) ([]string, error) {
+	reg, err := s.d.Registries.LoadRegistry(spaceRoot)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, b := range reg.Entries() {
+		if b.Name.Task() == taskName {
+			out = append(out, b.Name.String())
+		}
+	}
+	return out, nil
+}
+
 // Opened 是开分支的结果。
 type Opened struct {
 	Branch     string `json:"branch"`

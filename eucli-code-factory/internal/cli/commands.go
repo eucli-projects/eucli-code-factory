@@ -29,6 +29,11 @@ const usage = `用法：eucli-cf [--config 客户端配置文件] <命令>
   space register <路径>
   space unregister [--space ID]
   status [--space ID]
+管理区任务（仅建编号目录与安全归档，内容编写与提交完全自由）：
+  task new <任务名> [--space ID]    在 management\tasks 下顺延三位编号创建任务目录
+  task list [--status active|archived|all] [--space ID]
+                                    列出管理区任务目录（默认仅看 active）
+  task archive <任务> [--space ID]  归档已完结任务到 management\archive（有活跃分支时拦截）
 分支与开发期送水送电（不指定时为当前目录所在的分支）：
   branch new <任务>/<主题>          开分支（作业）
   branch retire [<分支>]            退役分支（作业）
@@ -108,6 +113,8 @@ func (r *runner) run(args []string) (int, error) {
 		return exitOK, r.space(rest)
 	case "status":
 		return exitOK, r.status(rest)
+	case "task":
+		return exitOK, r.task(rest)
 	case "branch":
 		return exitOK, r.branch(rest)
 	case "verify":

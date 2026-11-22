@@ -215,6 +215,58 @@ paths:
       responses:
         "202": { $ref: "#/components/responses/Job" }
         default: { $ref: "#/components/responses/Error" }
+  /v1/spaces/{id}/tasks:
+    get:
+      operationId: listTasks
+      summary: 列出开发空间管理区中的任务目录
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+        - name: status
+          in: query
+          required: false
+          schema: { type: string, enum: [active, archived, all] }
+      responses:
+        "200":
+          description: 任务列表
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TaskList" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createTask
+      summary: 在管理区 tasks 中顺延三位编号创建新任务目录
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateTaskRequest" }
+      responses:
+        "201":
+          description: 新建的任务目录
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Task" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/spaces/{id}/tasks/archive:
+    post:
+      operationId: archiveTask
+      summary: 归档已完结的任务目录到管理区 archive（仍有活跃分支时拒绝）
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ArchiveTaskRequest" }
+      responses:
+        "200":
+          description: 已归档的任务目录
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Task" }
+        default: { $ref: "#/components/responses/Error" }
   /v1/jobs/{id}:
     get:
       operationId: getJob
@@ -580,3 +632,32 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/FeedbackEntry" }
+    CreateTaskRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, description: 不含编号的任务名（小写字母、数字和连字符），如 sync-engine }
+    ArchiveTaskRequest:
+      type: object
+      required: [task]
+      properties:
+        task: { type: string, description: 完整任务名（含三位编号），如 001-sync-engine }
+    Task:
+      type: object
+      required: [name, number, status, path]
+      properties:
+        name: { type: string, description: 完整任务目录名，如 001-sync-engine }
+        number: { type: integer, description: 三位编号数值 }
+        status: { type: string, enum: [active, archived] }
+        path: { type: string, description: 任务目录路径 }
+        activeBranches:
+          type: array
+          description: 当前尚未收尾的活跃分支名
+          items: { type: string }
+    TaskList:
+      type: object
+      required: [tasks]
+      properties:
+        tasks:
+          type: array
+          items: { $ref: "#/components/schemas/Task" }

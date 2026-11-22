@@ -34,6 +34,7 @@ import (
 	mergequeue "eucli-code-factory/internal/mergequeue/domain"
 	spaceapp "eucli-code-factory/internal/space/app"
 	space "eucli-code-factory/internal/space/domain"
+	taskapp "eucli-code-factory/internal/task/app"
 )
 
 // version 是服务器版本，发布时通过 -ldflags 注入。
@@ -308,7 +309,8 @@ func serve(args []string) error {
 		}
 		return loc.Registration.ID.String(), loc.Registration.Root, br
 	}, time.Now)
-	handler, err := httpapi.New(httpapi.Deps{Spaces: spaces, Branches: branches, Queue: queue, Scheduler: scheduler,
+	tasks := taskapp.New(taskapp.Deps{Spaces: spaces, Branches: branches, Dirs: dirs})
+	handler, err := httpapi.New(httpapi.Deps{Spaces: spaces, Branches: branches, Tasks: tasks, Queue: queue, Scheduler: scheduler,
 		Jobs: jobs, Feedback: feedbackSvc}, version, fmt.Sprintf("%s（%s）", gitClient.Path(), gitClient.Version())).Handler(httpapi.HashKey(profile.Key))
 	if err != nil {
 		return err

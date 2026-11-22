@@ -16,6 +16,7 @@ import (
 // Git 是开发空间用例所需的 git 能力。
 type Git interface {
 	Clone(ctx context.Context, source, dest string) error
+	InitRepo(ctx context.Context, dir, branch string) error
 	CurrentBranch(ctx context.Context, dir string) (string, error)
 	SetConfig(ctx context.Context, repo, key, value string) error
 	BranchExists(ctx context.Context, repo, branch string) (bool, error)
@@ -138,13 +139,16 @@ func (s *Service) create(ctx context.Context, source, root, repo string) (space.
 
 	shared := layout.Shared()
 	dirs := []string{layout.RegistryDir(), filepath.Join(root, space.WorktreesDir),
-		shared.Credentials, shared.Deps, layout.Management()}
+		shared.Credentials, shared.Deps, layout.Management(), layout.ManagementTasks(), layout.ManagementArchive()}
 	for _, c := range []space.Cell{space.MainCell(), space.IntegrationCell()} {
 		rt := layout.Runtime(c)
 		dirs = append(dirs, rt.Build, rt.Instance, rt.Deps, rt.QuickBuild, rt.Tools)
 	}
 	if err := s.d.Dirs.Ensure(dirs...); err != nil {
 		return space.Registration{}, err
+	}
+	if err := s.d.Git.InitRepo(ctx, layout.Management(), "main"); err != nil {
+		return space.Registration{}, fmt.Errorf("初始化管理区独立 Git 仓库失败：%w", err)
 	}
 	if err := s.d.Files.SaveConfig(root, cfg); err != nil {
 		return space.Registration{}, err

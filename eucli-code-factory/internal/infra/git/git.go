@@ -113,6 +113,12 @@ func (c *Client) Clone(ctx context.Context, source, dest string) error {
 	return err
 }
 
+// InitRepo 在 dir 初始化一个独立 Git 仓库，默认分支名为 branch。
+func (c *Client) InitRepo(ctx context.Context, dir, branch string) error {
+	_, err := c.run(ctx, dir, "init", "-q", "-b", branch)
+	return err
+}
+
 // CurrentBranch 返回 dir 当前所在的分支；处于分离头指针状态时报错。
 func (c *Client) CurrentBranch(ctx context.Context, dir string) (string, error) {
 	out, err := c.run(ctx, dir, "symbolic-ref", "--short", "-q", "HEAD")
