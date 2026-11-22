@@ -10,9 +10,10 @@ import (
 
 // Item 是队列中的一个排队项。
 type Item struct {
-	Branch branch.Name
-	Commit string // 排队时的提交号
-	Time   time.Time
+	Branch   branch.Name
+	Commit   string // 排队时的提交号
+	Time     time.Time
+	Priority bool // 因上一轮叠加冲突退回重排而获得优先置顶资格
 }
 
 func (it Item) validate() error {
@@ -27,9 +28,10 @@ func (it Item) validate() error {
 
 // Rejection 是分支最近一次被退回的结果。
 type Rejection struct {
-	Round  int       // 退回发生的轮次
-	Time   time.Time // 该轮结束时间
-	Reason string
+	Round    int       // 退回发生的轮次
+	Time     time.Time // 该轮结束时间
+	Reason   string
+	Conflict bool // 是否因叠加冲突被退回（重排时优先置顶）
 }
 
 // Queue 是开发空间的合并队列：排队项（按排队先后）、main 位置、最近的轮次记录，
@@ -49,16 +51,33 @@ func NewQueue(main string) (*Queue, error) {
 	return &Queue{main: main, rejections: map[string]Rejection{}}, nil
 }
 
-// Enqueue 把分支加入队尾。同一分支不能重复排队。
-func (q *Queue) Enqueue(it Item) error {
+// Enqueue 把分支加入合并队列，返回 1 起的队列位置。同一分支不能重复排队。
+// 若该分支最近一次退回是因为叠加冲突，自动赋予 Priority 并插入到普通新排队分支之前（多个优先分支间按重排先后排列）。
+func (q *Queue) Enqueue(it Item) (int, error) {
 	if err := it.validate(); err != nil {
-		return err
+		return 0, err
 	}
 	if _, ok := q.Item(it.Branch); ok {
-		return fmt.Errorf("分支 %s 已在合并队列中，不能重复排队", it.Branch)
+		return 0, fmt.Errorf("分支 %s 已在合并队列中，不能重复排队", it.Branch)
+	}
+	if rj, ok := q.rejections[it.Branch.String()]; ok && rj.Conflict {
+		it.Priority = true
+	}
+	if it.Priority {
+		idx := len(q.items)
+		for i, cur := range q.items {
+			if !cur.Priority {
+				idx = i
+				break
+			}
+		}
+		q.items = append(q.items, Item{})
+		copy(q.items[idx+1:], q.items[idx:])
+		q.items[idx] = it
+		return idx + 1, nil
 	}
 	q.items = append(q.items, it)
-	return nil
+	return len(q.items), nil
 }
 
 func (q *Queue) removeItem(key string) {

@@ -13,7 +13,6 @@ import (
 
 	adapter "eucli-code-factory/internal/adapter/domain"
 	mergequeue "eucli-code-factory/internal/mergequeue/domain"
-	seedapp "eucli-code-factory/internal/seed/app"
 	spaceapp "eucli-code-factory/internal/space/app"
 	space "eucli-code-factory/internal/space/domain"
 )
@@ -237,37 +236,8 @@ type fixture struct {
 	manifests *fakeManifests
 	tester    *fakeTester
 	branches  *fakeBranches
-	seeds     *fakeSeeds
 	main0     string
 	clock     time.Time
-}
-
-// fakeSeeds 模拟种子更新：返回预设的结果，并记录更新时 main 的位置与轮次记录数。
-type fakeSeeds struct {
-	t       *testing.T
-	git     *fakeGit
-	queues  *memQueues
-	spaces  *fakeSpaces
-	result  seedapp.UpdateResult
-	err     error
-	mains   []string // 每次更新时 main 的提交号
-	records []int    // 每次更新时已写入的轮次数
-}
-
-func (s *fakeSeeds) Update(_ context.Context, id space.ID) (seedapp.UpdateResult, error) {
-	if id != spaceID {
-		s.t.Errorf("种子更新的开发空间不对：%s", id)
-	}
-	if s.spaces.inside {
-		s.t.Error("不应在串行化内更新种子")
-	}
-	s.mains = append(s.mains, s.git.refs[s.git.mainRef])
-	q, err := s.queues.LoadQueue(s.spaces.sp.Layout.Root())
-	if err != nil {
-		return seedapp.UpdateResult{}, err
-	}
-	s.records = append(s.records, len(q.Rounds()))
-	return s.result, s.err
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -296,10 +266,8 @@ func newFixture(t *testing.T) *fixture {
 		clock: time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC)}
 	f.branches = &fakeBranches{t: t, spaces: spaces, queues: queues, queueable: map[string]string{},
 		refuse: map[string]error{}, retireErr: map[string]error{}}
-	f.seeds = &fakeSeeds{t: t, git: g, queues: queues, spaces: spaces,
-		result: seedapp.UpdateResult{Applicable: true, Seed: &seedapp.SeedInfo{Number: 1, SchemaVersion: 1}}}
 	f.svc = New(Deps{Spaces: spaces, Queues: queues, Git: g, Branches: f.branches, Manifests: f.manifests,
-		Tester: f.tester, Seeds: f.seeds, Now: f.now})
+		Tester: f.tester, Now: f.now})
 	if err := (QueueInitializer{Queues: queues, Git: fakeHeads{heads: map[string]string{repo: main0}}}).
 		InitSpace(context.Background(), sp); err != nil {
 		t.Fatal(err)

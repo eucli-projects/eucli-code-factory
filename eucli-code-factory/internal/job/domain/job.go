@@ -23,20 +23,24 @@ func NewID(random [IDBytes]byte) ID {
 type Kind string
 
 const (
-	KindInit   Kind = "init"   // 创建开发空间；对象为目标路径
-	KindOpen   Kind = "open"   // 开分支；对象为分支名
-	KindVerify Kind = "verify" // 自测；对象为分支名
-	KindRetire Kind = "retire" // 退役分支；对象为分支名
-	KindRound  Kind = "round"  // 合并队列执行一轮；对象为空，独占开发空间
-	KindSeed   Kind = "seed"   // 更新种子；对象为空，独占开发空间
+	KindInit          Kind = "init"           // 创建开发空间；对象为目标路径
+	KindOpen          Kind = "open"           // 开分支；对象为分支名
+	KindDataSeed      Kind = "data-seed"      // 开发期生成基线数据；对象为分支名
+	KindInstanceStart Kind = "instance-start" // 开发期启动调试实例；对象为分支名
+	KindInstanceStop  Kind = "instance-stop"  // 开发期停止调试实例；对象为分支名
+	KindVerify        Kind = "verify"         // 自测；对象为分支名
+	KindRetire        Kind = "retire"         // 退役分支；对象为分支名
+	KindRound         Kind = "round"          // 合并队列执行一轮；对象为空，独占开发空间
 )
 
 // branchKinds 是作用于分支的作业类型，同一分支上这些作业互相冲突。
-var branchKinds = map[Kind]bool{KindOpen: true, KindVerify: true, KindRetire: true}
+var branchKinds = map[Kind]bool{
+	KindOpen: true, KindDataSeed: true, KindInstanceStart: true, KindInstanceStop: true,
+	KindVerify: true, KindRetire: true,
+}
 
-// spaceKinds 是独占开发空间的作业类型，同一开发空间上这些作业互相冲突：
-// 一轮会让 main 前进，种子更新要在 main 的工作文件上构建，两者不能同时进行（D23）。
-var spaceKinds = map[Kind]bool{KindRound: true, KindSeed: true}
+// spaceKinds 是独占开发空间的作业类型，同一开发空间上这些作业互相冲突。
+var spaceKinds = map[Kind]bool{KindRound: true}
 
 func conflicts(a, b Kind) bool {
 	return a == b || (branchKinds[a] && branchKinds[b]) || (spaceKinds[a] && spaceKinds[b])

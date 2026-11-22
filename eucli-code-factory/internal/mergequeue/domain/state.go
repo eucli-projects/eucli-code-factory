@@ -20,9 +20,10 @@ type QueueState struct {
 
 // ItemState 是排队项的持久化形态。
 type ItemState struct {
-	Branch string
-	Commit string
-	Time   time.Time
+	Branch   string
+	Commit   string
+	Time     time.Time
+	Priority bool
 }
 
 // RoundState 是轮次记录的持久化形态。
@@ -38,23 +39,25 @@ type RoundState struct {
 
 // BranchReasonState 是分支及其原因的持久化形态。
 type BranchReasonState struct {
-	Branch string
-	Reason string
+	Branch   string
+	Reason   string
+	Conflict bool
 }
 
 // RejectionState 是分支最近一次退回结果的持久化形态。
 type RejectionState struct {
-	Branch string
-	Round  int
-	Time   time.Time
-	Reason string
+	Branch   string
+	Round    int
+	Time     time.Time
+	Reason   string
+	Conflict bool
 }
 
 // State 导出合并队列的持久化形态；退回结果按分支名排列。
 func (q *Queue) State() QueueState {
 	s := QueueState{Main: q.main}
 	for _, it := range q.items {
-		s.Items = append(s.Items, ItemState{Branch: it.Branch.String(), Commit: it.Commit, Time: it.Time})
+		s.Items = append(s.Items, ItemState{Branch: it.Branch.String(), Commit: it.Commit, Time: it.Time, Priority: it.Priority})
 	}
 	for _, r := range q.rounds {
 		rs := RoundState{Number: r.Number, Start: r.Start, End: r.End, MainBefore: r.MainBefore, MainAfter: r.MainAfter,
@@ -66,7 +69,9 @@ func (q *Queue) State() QueueState {
 	}
 	for _, key := range slices.Sorted(maps.Keys(q.rejections)) {
 		rj := q.rejections[key]
-		s.Rejections = append(s.Rejections, RejectionState{Branch: key, Round: rj.Round, Time: rj.Time, Reason: rj.Reason})
+		s.Rejections = append(s.Rejections, RejectionState{
+			Branch: key, Round: rj.Round, Time: rj.Time, Reason: rj.Reason, Conflict: rj.Conflict,
+		})
 	}
 	return s
 }
@@ -74,7 +79,7 @@ func (q *Queue) State() QueueState {
 func reasonStates(list []BranchReason) []BranchReasonState {
 	var out []BranchReasonState
 	for _, br := range list {
-		out = append(out, BranchReasonState{Branch: br.Branch.String(), Reason: br.Reason})
+		out = append(out, BranchReasonState{Branch: br.Branch.String(), Reason: br.Reason, Conflict: br.Conflict})
 	}
 	return out
 }
@@ -98,9 +103,14 @@ func restore(s QueueState) (*Queue, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := q.Enqueue(Item{Branch: name, Commit: is.Commit, Time: is.Time}); err != nil {
+		it := Item{Branch: name, Commit: is.Commit, Time: is.Time, Priority: is.Priority}
+		if err := it.validate(); err != nil {
 			return nil, err
 		}
+		if _, dup := q.Item(name); dup {
+			return nil, fmt.Errorf("分支 %s 已在合并队列中，不能重复排队", name)
+		}
+		q.items = append(q.items, it)
 	}
 
 	if len(s.Rounds) > MaxRounds {
@@ -145,7 +155,7 @@ func restore(s QueueState) (*Queue, error) {
 		if rs.Time.IsZero() || strings.TrimSpace(rs.Reason) == "" {
 			return nil, fmt.Errorf("分支 %s 的退回结果缺少时间或原因", name)
 		}
-		q.rejections[rs.Branch] = Rejection{Round: rs.Round, Time: rs.Time, Reason: rs.Reason}
+		q.rejections[rs.Branch] = Rejection{Round: rs.Round, Time: rs.Time, Reason: rs.Reason, Conflict: rs.Conflict}
 	}
 	return q, nil
 }
@@ -176,7 +186,7 @@ func restoreReasons(round int, list []BranchReasonState) ([]BranchReason, error)
 		if err != nil {
 			return nil, fmt.Errorf("第 %d 轮：%w", round, err)
 		}
-		out = append(out, BranchReason{Branch: name, Reason: s.Reason})
+		out = append(out, BranchReason{Branch: name, Reason: s.Reason, Conflict: s.Conflict})
 	}
 	return out, nil
 }

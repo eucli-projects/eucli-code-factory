@@ -80,8 +80,9 @@ type Registry struct {
 }
 
 type branchState struct {
-	entry    Entry
-	verifies []VerifyRecord
+	entry        Entry
+	verifies     []VerifyRecord
+	debugRunning bool
 }
 
 // NewRegistry 返回空登记表。
@@ -199,6 +200,22 @@ func (r *Registry) Verifications(name Name) ([]VerifyRecord, error) {
 	return append([]VerifyRecord(nil), b.verifies...), nil
 }
 
+// DebugRunning 返回分支当前是否登记了运行中的调试实例。
+func (r *Registry) DebugRunning(name Name) bool {
+	b, ok := r.branches[name.String()]
+	return ok && b.debugRunning
+}
+
+// SetDebugRunning 记录分支的调试实例运行状态。
+func (r *Registry) SetDebugRunning(name Name, running bool) error {
+	b, ok := r.branches[name.String()]
+	if !ok {
+		return fmt.Errorf("分支 %s 未登记", name)
+	}
+	b.debugRunning = running
+	return nil
+}
+
 // CheckQueueable 检查分支能否排队：当前提交必须有自测通过的记录。
 func (r *Registry) CheckQueueable(name Name, head string) error {
 	b, ok := r.branches[name.String()]
@@ -269,9 +286,10 @@ type RegistryState struct {
 
 // BranchState 是登记表中一个分支的持久化形态。
 type BranchState struct {
-	Name     string
-	Slot     int
-	Verifies []VerifyRecord
+	Name         string
+	Slot         int
+	Verifies     []VerifyRecord
+	DebugRunning bool
 }
 
 // State 导出登记表的持久化形态，分支按槽位排列。
@@ -284,9 +302,10 @@ func (r *Registry) State() RegistryState {
 	for _, e := range r.Entries() {
 		b := r.branches[e.Name.String()]
 		s.Branches = append(s.Branches, BranchState{
-			Name:     e.Name.String(),
-			Slot:     e.Slot,
-			Verifies: append([]VerifyRecord(nil), b.verifies...),
+			Name:         e.Name.String(),
+			Slot:         e.Slot,
+			Verifies:     append([]VerifyRecord(nil), b.verifies...),
+			DebugRunning: b.debugRunning,
 		})
 	}
 	return s
@@ -330,8 +349,9 @@ func RestoreRegistry(s RegistryState) (*Registry, error) {
 		slots[bs.Slot] = bs.Name
 		suffixes[suffix] = bs.Name
 		r.branches[bs.Name] = &branchState{
-			entry:    Entry{Name: name, Slot: bs.Slot},
-			verifies: append([]VerifyRecord(nil), bs.Verifies...),
+			entry:        Entry{Name: name, Slot: bs.Slot},
+			verifies:     append([]VerifyRecord(nil), bs.Verifies...),
+			debugRunning: bs.DebugRunning,
 		}
 	}
 	return r, nil

@@ -54,17 +54,19 @@ func reasons(list []mergequeue.BranchReason) []BranchReason {
 
 // QueueItem 是一个排队项。
 type QueueItem struct {
-	Branch string    `json:"branch"`
-	Commit string    `json:"commit"`
-	Time   time.Time `json:"time"`
+	Branch   string    `json:"branch"`
+	Commit   string    `json:"commit"`
+	Time     time.Time `json:"time"`
+	Priority bool      `json:"priority,omitempty"`
 }
 
 // Rejection 是分支最近一次被退回的结果。
 type Rejection struct {
-	Branch string    `json:"branch"`
-	Round  int       `json:"round"`
-	Time   time.Time `json:"time"`
-	Reason string    `json:"reason"`
+	Branch   string    `json:"branch"`
+	Round    int       `json:"round"`
+	Time     time.Time `json:"time"`
+	Reason   string    `json:"reason"`
+	Conflict bool      `json:"conflict,omitempty"`
 }
 
 // QueueStatus 是合并队列的状态。
@@ -100,14 +102,16 @@ func (s *Service) Status(id space.ID) (QueueStatus, error) {
 	}
 	st := QueueStatus{Main: q.Main(), Items: []QueueItem{}, Rounds: []RoundSummary{}, Rejections: []Rejection{}}
 	for _, it := range q.Items() {
-		st.Items = append(st.Items, QueueItem{Branch: it.Branch.String(), Commit: it.Commit, Time: it.Time})
+		st.Items = append(st.Items, QueueItem{Branch: it.Branch.String(), Commit: it.Commit, Time: it.Time, Priority: it.Priority})
 	}
 	rounds := q.Rounds()
 	for _, r := range rounds[max(0, len(rounds)-StatusRounds):] {
 		st.Rounds = append(st.Rounds, summarizeRound(r))
 	}
 	for _, rj := range q.State().Rejections {
-		st.Rejections = append(st.Rejections, Rejection{Branch: rj.Branch, Round: rj.Round, Time: rj.Time, Reason: rj.Reason})
+		st.Rejections = append(st.Rejections, Rejection{
+			Branch: rj.Branch, Round: rj.Round, Time: rj.Time, Reason: rj.Reason, Conflict: rj.Conflict,
+		})
 	}
 	return st, nil
 }

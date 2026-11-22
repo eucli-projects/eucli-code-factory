@@ -6,7 +6,6 @@ import (
 
 	adapter "eucli-code-factory/internal/adapter/domain"
 	mergequeue "eucli-code-factory/internal/mergequeue/domain"
-	seedapp "eucli-code-factory/internal/seed/app"
 	spaceapp "eucli-code-factory/internal/space/app"
 	space "eucli-code-factory/internal/space/domain"
 )
@@ -62,11 +61,6 @@ type Manifests interface {
 // Tester 执行实例测试。
 type Tester interface {
 	Run(ctx context.Context, m adapter.Manifest, c adapter.Context) error
-}
-
-// Seeds 在 main 前进后用 main 更新种子（D16、D23）。
-type Seeds interface {
-	Update(ctx context.Context, id space.ID) (seedapp.UpdateResult, error)
 }
 
 // RoundJobs 把一轮作为作业在后台执行。

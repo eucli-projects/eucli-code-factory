@@ -31,7 +31,6 @@ import (
 	job "eucli-code-factory/internal/job/domain"
 	mergequeueapp "eucli-code-factory/internal/mergequeue/app"
 	mergequeue "eucli-code-factory/internal/mergequeue/domain"
-	seedapp "eucli-code-factory/internal/seed/app"
 	spaceapp "eucli-code-factory/internal/space/app"
 	space "eucli-code-factory/internal/space/domain"
 )
@@ -283,10 +282,7 @@ func serve(args []string) error {
 	})
 	timeouts := instanceapp.DefaultTimeouts()
 	steps := instanceapp.NewSteps(runner, dirs, jobs.AcquireBuild, timeouts)
-	tester := instanceapp.NewTester(steps, seedapp.NewPreparer(store.Seeds{}))
-	seeds := seedapp.New(seedapp.Deps{
-		Spaces: spaces, Manifests: runner, Git: gitClient, Store: store.Seeds{}, Steps: steps, Now: time.Now,
-	})
+	tester := instanceapp.NewTester(steps)
 	branches := branchapp.New(branchapp.Deps{
 		Spaces: spaces, Registries: files, Git: gitClient, Adapter: runner,
 		Tester:      tester,
@@ -296,12 +292,12 @@ func serve(args []string) error {
 	})
 	queue := mergequeueapp.New(mergequeueapp.Deps{
 		Spaces: spaces, Queues: files, Git: queueGit{gitClient}, Branches: branches,
-		Manifests: runner, Tester: tester, Seeds: seeds, Now: time.Now,
+		Manifests: runner, Tester: tester, Now: time.Now,
 	})
 	scheduler := mergequeueapp.NewScheduler(queue, roundJobs{jobs}, roundDelay.Duration(), logger.Printf)
 	defer scheduler.Close()
 	handler, err := httpapi.New(httpapi.Deps{Spaces: spaces, Branches: branches, Queue: queue, Scheduler: scheduler,
-		Seeds: seeds, Jobs: jobs}, version, fmt.Sprintf("%s（%s）", gitClient.Path(), gitClient.Version())).Handler(httpapi.HashKey(profile.Key))
+		Jobs: jobs}, version, fmt.Sprintf("%s（%s）", gitClient.Path(), gitClient.Version())).Handler(httpapi.HashKey(profile.Key))
 	if err != nil {
 		return err
 	}

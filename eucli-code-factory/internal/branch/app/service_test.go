@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -141,14 +142,46 @@ func (a *fakeAdapter) Run(_ context.Context, _ adapter.Manifest, cmd adapter.Com
 }
 
 type fakeTester struct {
-	err    error
-	during func()
+	err            error
+	during         func()
+	seedApplicable *bool
+	startNotApp    bool
+	dataSeeds      int
+	debugStarts    []bool
+	debugStops     int
 }
 
 func (t *fakeTester) Run(context.Context, adapter.Manifest, adapter.Context) error {
 	if t.during != nil {
 		t.during()
 	}
+	return t.err
+}
+
+func (t *fakeTester) RunDataSeed(context.Context, adapter.Manifest, adapter.Context) (bool, error) {
+	t.dataSeeds++
+	if t.err != nil {
+		return false, t.err
+	}
+	if t.seedApplicable != nil {
+		return *t.seedApplicable, nil
+	}
+	return true, nil
+}
+
+func (t *fakeTester) StartDebug(_ context.Context, _ adapter.Manifest, _ adapter.Context, withSeed bool) (bool, json.RawMessage, error) {
+	t.debugStarts = append(t.debugStarts, withSeed)
+	if t.err != nil {
+		return false, nil, t.err
+	}
+	if t.startNotApp {
+		return false, nil, nil
+	}
+	return true, json.RawMessage(`{"pid":4321}`), nil
+}
+
+func (t *fakeTester) StopDebug(context.Context, adapter.Manifest, adapter.Context) error {
+	t.debugStops++
 	return t.err
 }
 
@@ -440,5 +473,63 @@ func TestEnv(t *testing.T) {
 	joined := strings.Join(env, "\n")
 	if !strings.Contains(joined, "EUCLI_CF_INSTANCE_SUFFIX=012-x") || !strings.Contains(joined, "EUCLI_CF_PORT_COUNT=2") {
 		t.Fatalf("环境变量不对：%v", env)
+	}
+}
+
+func TestDevLoopDataSeedAndDebugInstance(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	opened, err := f.svc.Open(ctx, spaceID, "012-a/x")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 开发期允许未提交改动：data seed 与 instance start/stop 照常执行，且不写入自测记录。
+	f.git.changes[opened.Worktree] = []string{" M wip.go"}
+	seeded, err := f.svc.DataSeed(ctx, spaceID, "012-a/x")
+	if err != nil || !seeded.Applicable || f.tester.dataSeeds != 1 {
+		t.Fatalf("开发期 data seed 应成功：%+v，%v", seeded, err)
+	}
+	started, err := f.svc.InstanceStart(ctx, spaceID, "012-a/x", true)
+	if err != nil || !started.Applicable || started.PortBase != opened.PortBase || string(started.StartData) != `{"pid":4321}` {
+		t.Fatalf("开发期 instance start 应成功：%+v，%v", started, err)
+	}
+	st, err := f.svc.Status(ctx, spaceID)
+	if err != nil || len(st.Branches) != 1 || !st.Branches[0].DebugRunning || st.Branches[0].LastVerify != nil {
+		t.Fatalf("启动调试实例后应登记 debugRunning 且不写自测记录：%+v", st.Branches)
+	}
+
+	// 再次启动调试实例、或执行 data seed 前，自动停止旧调试实例。
+	if _, err := f.svc.InstanceStart(ctx, spaceID, "012-a/x", false); err != nil {
+		t.Fatal(err)
+	}
+	if f.tester.debugStops != 1 {
+		t.Fatalf("重开调试实例前应自动停旧实例，实际停止次数 %d", f.tester.debugStops)
+	}
+
+	// 执行 verify 前自动停止运行中的调试实例。
+	f.git.changes[opened.Worktree] = nil
+	if _, err := f.svc.Verify(ctx, spaceID, "012-a/x"); err != nil {
+		t.Fatal(err)
+	}
+	if f.tester.debugStops != 2 {
+		t.Fatalf("verify 前应自动停掉调试实例，实际停止次数 %d", f.tester.debugStops)
+	}
+
+	// 未运行时 instance stop 幂等成功且不调底层 StopDebug。
+	stopped, err := f.svc.InstanceStop(ctx, spaceID, "012-a/x")
+	if err != nil || stopped.Stopped || f.tester.debugStops != 2 {
+		t.Fatalf("未运行时 instance stop 应幂等返回 stopped=false：%+v，%v", stopped, err)
+	}
+
+	// 退役前同样自动停止运行中的调试实例。
+	if _, err := f.svc.InstanceStart(ctx, spaceID, "012-a/x", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.Retire(ctx, spaceID, "012-a/x"); err != nil {
+		t.Fatal(err)
+	}
+	if f.tester.debugStops != 3 {
+		t.Fatalf("退役前应自动停掉调试实例，实际停止次数 %d", f.tester.debugStops)
 	}
 }

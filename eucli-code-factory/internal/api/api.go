@@ -5,7 +5,7 @@ package api
 //go:generate go tool oapi-codegen -config ../../api/oapi-codegen.yaml ../../api/openapi.yaml
 
 // APIVersion 是接口版本。接口出现不兼容的变化时加一；服务器与客户端不一致时直接报错。
-const APIVersion = "1"
+const APIVersion = "2"
 
 // VersionHeader 是携带接口版本的请求头。
 const VersionHeader = "X-Eucli-Api-Version"

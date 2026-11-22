@@ -7,45 +7,25 @@ import (
 	"strings"
 )
 
-// 本实现支持的契约版本。
-const (
-	ContractV1        = 1
-	ContractV2        = 2
-	SupportedContract = ContractV2
-)
+// SupportedContract 是本实现支持的契约版本。
+const SupportedContract = 3
 
 // Command 是适配器命令。
 type Command string
 
 const (
-	CmdDeps          Command = "deps"
-	CmdBuild         Command = "build"
-	CmdStart         Command = "start"
-	CmdHealth        Command = "health"
-	CmdStop          Command = "stop"
-	CmdTest          Command = "test"
-	CmdSchemaVersion Command = "schema-version"
-	CmdMigrate       Command = "migrate"
-	CmdSeedVersion   Command = "seed-version"
-	CmdSeed          Command = "seed"
+	CmdDeps   Command = "deps"
+	CmdBuild  Command = "build"
+	CmdStart  Command = "start"
+	CmdHealth Command = "health"
+	CmdStop   Command = "stop"
+	CmdSeed   Command = "seed"
+	CmdTest   Command = "test"
 )
 
-// Commands 返回最新契约规定的全部命令。
+// Commands 返回契约规定的全部命令。
 func Commands() []Command {
-	return CommandsFor(SupportedContract)
-}
-
-// CommandsFor 返回指定契约版本规定的全部命令；不支持的版本返回 nil。
-func CommandsFor(contract int) []Command {
-	base := []Command{CmdDeps, CmdBuild, CmdStart, CmdHealth, CmdStop, CmdTest, CmdSchemaVersion, CmdMigrate}
-	switch contract {
-	case ContractV1:
-		return base
-	case ContractV2:
-		return append(base, CmdSeedVersion, CmdSeed)
-	default:
-		return nil
-	}
+	return []Command{CmdDeps, CmdBuild, CmdStart, CmdHealth, CmdStop, CmdSeed, CmdTest}
 }
 
 // ManifestInput 是适配器清单校验前的原始内容。
@@ -74,12 +54,6 @@ type Manifest struct {
 	QuickBuildEnv map[string]string
 }
 
-// HasCommand 报告清单是否声明了指定命令。
-func (m Manifest) HasCommand(cmd Command) bool {
-	_, ok := m.Commands[cmd]
-	return ok
-}
-
 // ManifestError 汇总适配器清单中的全部问题。
 type ManifestError struct {
 	Problems []string
@@ -97,9 +71,8 @@ var (
 
 // NewManifest 校验适配器清单。契约版本不被支持时直接报错，不再检查其他内容。
 func NewManifest(in ManifestInput) (Manifest, error) {
-	required := CommandsFor(in.Contract)
-	if required == nil {
-		return Manifest{}, fmt.Errorf("适配器清单的契约版本 %d 不被支持：本实现支持 %d、%d", in.Contract, ContractV1, ContractV2)
+	if in.Contract != SupportedContract {
+		return Manifest{}, fmt.Errorf("适配器清单的契约版本 %d 不被支持：本实现支持 %d", in.Contract, SupportedContract)
 	}
 
 	var problems []string
@@ -114,7 +87,7 @@ func NewManifest(in ManifestInput) (Manifest, error) {
 
 	commands := map[Command]string{}
 	known := map[string]bool{}
-	for _, c := range required {
+	for _, c := range Commands() {
 		known[string(c)] = true
 		line := strings.TrimSpace(in.Commands[string(c)])
 		if line == "" {

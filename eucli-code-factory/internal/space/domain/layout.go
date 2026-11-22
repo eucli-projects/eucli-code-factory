@@ -111,7 +111,6 @@ func (l Layout) Runtime(c Cell) RuntimeDirs {
 // SharedDirs 是共享区。
 type SharedDirs struct {
 	Root        string
-	Seeds       string
 	Credentials string
 	Deps        string
 }
@@ -121,7 +120,6 @@ func (l Layout) Shared() SharedDirs {
 	root := filepath.Join(l.root, SharedDir)
 	return SharedDirs{
 		Root:        root,
-		Seeds:       filepath.Join(root, "seeds"),
 		Credentials: filepath.Join(root, "credentials"),
 		Deps:        filepath.Join(root, "deps"),
 	}

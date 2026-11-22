@@ -42,7 +42,7 @@ func writeManifest(t *testing.T, worktree, body string) {
 func manifestBody(build, start, test, stop string) string {
 	ok, _, _, _ := commands()
 	q := func(s string) string { return "'" + s + "'" }
-	return `contract = 1
+	return `contract = 3
 
 [app]
 name = "mini"
@@ -54,9 +54,8 @@ build = ` + q(build) + `
 start = ` + q(start) + `
 health = ` + q(ok) + `
 stop = ` + q(stop) + `
+seed = ` + q(ok) + `
 test = ` + q(test) + `
-schema-version = ` + q(ok) + `
-migrate = ` + q(ok) + `
 
 [[exceptions]]
 path = "node_modules"
@@ -140,7 +139,7 @@ func TestLoadManifestErrors(t *testing.T) {
 	}
 
 	wt2 := t.TempDir()
-	writeManifest(t, wt2, strings.Replace(manifestBody(ok, ok, ok, ok), "contract = 1", "contract = 9", 1))
+	writeManifest(t, wt2, strings.Replace(manifestBody(ok, ok, ok, ok), "contract = 3", "contract = 9", 1))
 	if _, err := r.LoadManifest(wt2); err == nil || !strings.Contains(err.Error(), "契约版本 9") {
 		t.Errorf("不认识的契约版本应当报错，实际：%v", err)
 	}

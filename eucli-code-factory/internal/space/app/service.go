@@ -138,7 +138,7 @@ func (s *Service) create(ctx context.Context, source, root, repo string) (space.
 
 	shared := layout.Shared()
 	dirs := []string{layout.RegistryDir(), filepath.Join(root, space.WorktreesDir),
-		shared.Seeds, shared.Credentials, shared.Deps, layout.Management()}
+		shared.Credentials, shared.Deps, layout.Management()}
 	for _, c := range []space.Cell{space.MainCell(), space.IntegrationCell()} {
 		rt := layout.Runtime(c)
 		dirs = append(dirs, rt.Build, rt.Instance, rt.Deps, rt.QuickBuild, rt.Tools)

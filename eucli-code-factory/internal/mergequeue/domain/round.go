@@ -14,8 +14,9 @@ const MaxRounds = 50
 
 // BranchReason 是一个分支及其原因，用于退回与退役失败。
 type BranchReason struct {
-	Branch branch.Name
-	Reason string
+	Branch   branch.Name
+	Reason   string
+	Conflict bool // 是否因叠加冲突被退回
 }
 
 // Round 是一轮合并的记录。
@@ -151,7 +152,7 @@ func (q *Queue) RecordRound(r Round) error {
 		delete(q.rejections, n.String())
 	}
 	for _, rj := range r.Rejected {
-		q.rejections[rj.Branch.String()] = Rejection{Round: r.Number, Time: r.End, Reason: rj.Reason}
+		q.rejections[rj.Branch.String()] = Rejection{Round: r.Number, Time: r.End, Reason: rj.Reason, Conflict: rj.Conflict}
 	}
 	q.main = r.MainAfter
 	q.rounds = append(q.rounds, r.clone())

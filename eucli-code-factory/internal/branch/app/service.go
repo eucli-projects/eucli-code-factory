@@ -3,6 +3,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -58,9 +59,12 @@ type Dirs interface {
 	Exists(path string) (bool, error)
 }
 
-// Tester 执行实例测试。
+// Tester 执行门禁实例测试与开发期数据准备/调试实例控制。
 type Tester interface {
 	Run(ctx context.Context, m adapter.Manifest, c adapter.Context) error
+	RunDataSeed(ctx context.Context, m adapter.Manifest, c adapter.Context) (applicable bool, err error)
+	StartDebug(ctx context.Context, m adapter.Manifest, c adapter.Context, withSeed bool) (applicable bool, startData json.RawMessage, err error)
+	StopDebug(ctx context.Context, m adapter.Manifest, c adapter.Context) error
 }
 
 // RetireGuard 检查分支能否手动退役，例如参加集成轮的分支不能手动退役。
@@ -192,6 +196,167 @@ func (s *Service) context(sp spaceapp.Space, entry branch.Entry, m adapter.Manif
 	return instance.AdapterContext(sp.Layout, entry.Name.Cell(), entry.Slot, entry.Name.InstanceSuffix(), sp.Config.Ports, m.Ports)
 }
 
+// DataSeeded 是开发期按当前分支基线脚本生成数据的结果。
+type DataSeeded struct {
+	Branch     string `json:"branch"`
+	Applicable bool   `json:"applicable"`
+	DataRoot   string `json:"dataRoot"`
+}
+
+// DebugStarted 是开发期启动调试实例的结果。
+type DebugStarted struct {
+	Branch     string          `json:"branch"`
+	Applicable bool            `json:"applicable"`
+	Suffix     string          `json:"suffix"`
+	PortBase   int             `json:"portBase"`
+	PortCount  int             `json:"portCount"`
+	DataRoot   string          `json:"dataRoot"`
+	StartData  json.RawMessage `json:"startData,omitempty"`
+}
+
+// DebugStopped 是开发期停止调试实例的结果。
+type DebugStopped struct {
+	Branch  string `json:"branch"`
+	Stopped bool   `json:"stopped"` // 本次是否实际停止了运行中的调试实例
+}
+
+// DataSeed 在开发期用当前分支的基线数据脚本重新生成基线数据（允许工作树存在未提交改动，不写自测记录）。
+// 开始前若该分支有运行中的调试实例则先自动停止。
+func (s *Service) DataSeed(ctx context.Context, id space.ID, raw string) (DataSeeded, error) {
+	sp, reg, entry, wt, err := s.openBranch(ctx, id, raw)
+	if err != nil {
+		return DataSeeded{}, err
+	}
+	if reg.DebugRunning(entry.Name) {
+		if err := s.stopDebug(ctx, id, sp, entry, wt); err != nil {
+			return DataSeeded{}, fmt.Errorf("生成基线数据前停止调试实例失败：%w", err)
+		}
+	}
+	m, c, err := s.loadContext(sp, entry, wt)
+	if err != nil {
+		return DataSeeded{}, err
+	}
+	applicable, err := s.d.Tester.RunDataSeed(ctx, m, c)
+	if err != nil {
+		return DataSeeded{}, fmt.Errorf("%w（日志：%s）", err, instanceapp.SeedLogDir(c))
+	}
+	return DataSeeded{Branch: entry.Name.String(), Applicable: applicable, DataRoot: c.Runtime.Instance}, nil
+}
+
+// InstanceStart 在开发期构建并启动当前分支的调试实例挂在后台运行（允许工作树存在未提交改动，不写自测记录）。
+// 若已有运行中的调试实例则先自动停止；withSeed 为真时先清空数据根并在就绪后执行 seed。
+func (s *Service) InstanceStart(ctx context.Context, id space.ID, raw string, withSeed bool) (DebugStarted, error) {
+	sp, reg, entry, wt, err := s.openBranch(ctx, id, raw)
+	if err != nil {
+		return DebugStarted{}, err
+	}
+	if reg.DebugRunning(entry.Name) {
+		if err := s.stopDebug(ctx, id, sp, entry, wt); err != nil {
+			return DebugStarted{}, fmt.Errorf("启动前停止旧调试实例失败：%w", err)
+		}
+	}
+	m, c, err := s.loadContext(sp, entry, wt)
+	if err != nil {
+		return DebugStarted{}, err
+	}
+	applicable, startData, err := s.d.Tester.StartDebug(ctx, m, c, withSeed)
+	if err != nil {
+		return DebugStarted{}, fmt.Errorf("%w（日志：%s）", err, instanceapp.DebugLogDir(c))
+	}
+	if !applicable {
+		return DebugStarted{
+			Branch: entry.Name.String(), Applicable: false, Suffix: c.Suffix,
+			PortBase: c.PortBase, PortCount: c.PortCount, DataRoot: c.Runtime.Instance,
+		}, nil
+	}
+	if err := s.setDebugRunning(id, sp.Layout.Root(), entry.Name, true); err != nil {
+		return DebugStarted{}, errors.Join(err, s.d.Tester.StopDebug(ctx, m, c))
+	}
+	return DebugStarted{
+		Branch: entry.Name.String(), Applicable: true, Suffix: c.Suffix,
+		PortBase: c.PortBase, PortCount: c.PortCount, DataRoot: c.Runtime.Instance, StartData: startData,
+	}, nil
+}
+
+// InstanceStop 停止当前分支运行中的调试实例；未运行时幂等返回成功。
+func (s *Service) InstanceStop(ctx context.Context, id space.ID, raw string) (DebugStopped, error) {
+	sp, reg, entry, wt, err := s.openBranch(ctx, id, raw)
+	if err != nil {
+		return DebugStopped{}, err
+	}
+	if !reg.DebugRunning(entry.Name) {
+		return DebugStopped{Branch: entry.Name.String(), Stopped: false}, nil
+	}
+	if err := s.stopDebug(ctx, id, sp, entry, wt); err != nil {
+		return DebugStopped{}, err
+	}
+	return DebugStopped{Branch: entry.Name.String(), Stopped: true}, nil
+}
+
+func (s *Service) openBranch(ctx context.Context, id space.ID, raw string) (spaceapp.Space, *branch.Registry, branch.Entry, string, error) {
+	name, err := branch.ParseName(raw)
+	if err != nil {
+		return spaceapp.Space{}, nil, branch.Entry{}, "", err
+	}
+	sp, err := s.d.Spaces.Open(id)
+	if err != nil {
+		return spaceapp.Space{}, nil, branch.Entry{}, "", err
+	}
+	reg, err := s.d.Registries.LoadRegistry(sp.Layout.Root())
+	if err != nil {
+		return spaceapp.Space{}, nil, branch.Entry{}, "", err
+	}
+	entry, ok := reg.Entry(name)
+	if !ok {
+		return spaceapp.Space{}, nil, branch.Entry{}, "", fmt.Errorf("分支 %s 未登记", name)
+	}
+	wt := sp.Layout.Worktree(name.Cell())
+	current, err := s.d.Git.CurrentBranch(ctx, wt)
+	if err != nil {
+		return spaceapp.Space{}, nil, branch.Entry{}, "", err
+	}
+	if current != name.String() {
+		return spaceapp.Space{}, nil, branch.Entry{}, "", fmt.Errorf("工作树 %s 应在分支 %s 上，实际在 %s", wt, name, current)
+	}
+	return sp, reg, entry, wt, nil
+}
+
+func (s *Service) loadContext(sp spaceapp.Space, entry branch.Entry, wt string) (adapter.Manifest, adapter.Context, error) {
+	m, err := s.d.Adapter.LoadManifest(wt)
+	if err != nil {
+		return adapter.Manifest{}, adapter.Context{}, err
+	}
+	c, err := s.context(sp, entry, m)
+	if err != nil {
+		return adapter.Manifest{}, adapter.Context{}, err
+	}
+	return m, c, nil
+}
+
+func (s *Service) stopDebug(ctx context.Context, id space.ID, sp spaceapp.Space, entry branch.Entry, wt string) error {
+	m, c, err := s.loadContext(sp, entry, wt)
+	if err != nil {
+		return err
+	}
+	if err := s.d.Tester.StopDebug(ctx, m, c); err != nil {
+		return fmt.Errorf("%w（日志：%s）", err, instanceapp.DebugLogDir(c))
+	}
+	return s.setDebugRunning(id, sp.Layout.Root(), entry.Name, false)
+}
+
+func (s *Service) setDebugRunning(id space.ID, root string, name branch.Name, running bool) error {
+	return s.d.Spaces.Serialize(id, func() error {
+		reg, err := s.d.Registries.LoadRegistry(root)
+		if err != nil {
+			return err
+		}
+		if err := reg.SetDebugRunning(name, running); err != nil {
+			return err
+		}
+		return s.d.Registries.SaveRegistry(root, reg)
+	})
+}
+
 // Verified 是一次通过的自测。
 type Verified struct {
 	Branch string `json:"branch"`
@@ -199,7 +364,7 @@ type Verified struct {
 }
 
 // Verify 对分支当前提交执行自测，并把结果写入登记表。
-// 工作树有未提交的改动或不在登记的分支上时拒绝自测，不写记录。
+// 工作树有未提交的改动或不在登记的分支上时拒绝自测，不写记录。自测前若分支有运行中的调试实例则先自动停止。
 func (s *Service) Verify(ctx context.Context, id space.ID, raw string) (Verified, error) {
 	name, err := branch.ParseName(raw)
 	if err != nil {
@@ -221,6 +386,11 @@ func (s *Service) Verify(ctx context.Context, id space.ID, raw string) (Verified
 	head, err := s.snapshot(ctx, wt, name)
 	if err != nil {
 		return Verified{}, fmt.Errorf("拒绝自测：%w", err)
+	}
+	if reg.DebugRunning(name) {
+		if err := s.stopDebug(ctx, id, sp, entry, wt); err != nil {
+			return Verified{}, fmt.Errorf("自测前停止调试实例失败：%w", err)
+		}
 	}
 
 	verr := s.runVerify(ctx, sp, entry, wt)
@@ -382,7 +552,8 @@ func (s *Service) retire(ctx context.Context, id space.ID, raw string, check fun
 		if err != nil {
 			return err
 		}
-		if _, ok := reg.Entry(name); !ok {
+		entry, ok := reg.Entry(name)
+		if !ok {
 			return fmt.Errorf("分支 %s 未登记", name)
 		}
 		if err := check(name); err != nil {
@@ -391,6 +562,13 @@ func (s *Service) retire(ctx context.Context, id space.ID, raw string, check fun
 		if exists, err := s.d.Dirs.Exists(wt); err != nil {
 			return err
 		} else if exists {
+			if reg.DebugRunning(name) {
+				if m, c, err := s.loadContext(sp, entry, wt); err == nil {
+					if serr := s.d.Tester.StopDebug(ctx, m, c); serr != nil {
+						return fmt.Errorf("退役前停止调试实例失败：%w（日志：%s）", serr, instanceapp.DebugLogDir(c))
+					}
+				}
+			}
 			if err := s.d.Git.RemoveWorktree(ctx, repo, wt); err != nil {
 				return err
 			}
@@ -456,12 +634,13 @@ type VerifyInfo struct {
 
 // BranchStatus 是一个分支的状态。
 type BranchStatus struct {
-	Name       string      `json:"name"`
-	Slot       int         `json:"slot"`
-	Suffix     string      `json:"suffix"`
-	PortBase   int         `json:"portBase"`
-	Worktree   string      `json:"worktree"`
-	LastVerify *VerifyInfo `json:"lastVerify,omitempty"`
+	Name         string      `json:"name"`
+	Slot         int         `json:"slot"`
+	Suffix       string      `json:"suffix"`
+	PortBase     int         `json:"portBase"`
+	Worktree     string      `json:"worktree"`
+	DebugRunning bool        `json:"debugRunning,omitempty"`
+	LastVerify   *VerifyInfo `json:"lastVerify,omitempty"`
 }
 
 // Status 是开发空间的状态。
@@ -492,7 +671,7 @@ func (s *Service) Status(ctx context.Context, id space.ID) (Status, error) {
 	for _, e := range reg.Entries() {
 		base, _ := instance.PortsFor(sp.Config.Ports, e.Slot, 0)
 		bs := BranchStatus{Name: e.Name.String(), Slot: e.Slot, Suffix: e.Name.InstanceSuffix().String(),
-			PortBase: base.Base, Worktree: sp.Layout.Worktree(e.Name.Cell())}
+			PortBase: base.Base, Worktree: sp.Layout.Worktree(e.Name.Cell()), DebugRunning: reg.DebugRunning(e.Name)}
 		if records, err := reg.Verifications(e.Name); err == nil && len(records) > 0 {
 			last := records[len(records)-1]
 			bs.LastVerify = &VerifyInfo{Commit: last.Commit, Result: string(last.Result), Reason: last.Reason, Time: last.Time}

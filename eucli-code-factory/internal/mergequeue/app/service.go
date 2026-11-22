@@ -18,7 +18,6 @@ type Deps struct {
 	Branches  Branches
 	Manifests Manifests
 	Tester    Tester
-	Seeds     Seeds
 	Now       func() time.Time
 }
 
@@ -35,6 +34,7 @@ type Queued struct {
 	Branch   string `json:"branch"`
 	Commit   string `json:"commit"`
 	Position int    `json:"position"` // 在队列中的位置，从 1 起
+	Priority bool   `json:"priority,omitempty"`
 }
 
 // Enqueue 把分支的当前提交加入合并队列。分支须已登记、工作树在该分支上且干净、没有未登记的例外、
@@ -59,13 +59,15 @@ func (s *Service) Enqueue(ctx context.Context, id space.ID, raw string) (Queued,
 		if err != nil {
 			return err
 		}
-		if err := q.Enqueue(mergequeue.Item{Branch: name, Commit: commit, Time: s.d.Now()}); err != nil {
+		pos, err := q.Enqueue(mergequeue.Item{Branch: name, Commit: commit, Time: s.d.Now()})
+		if err != nil {
 			return err
 		}
 		if err := s.d.Queues.SaveQueue(root, q); err != nil {
 			return err
 		}
-		queued = Queued{Branch: name.String(), Commit: commit, Position: len(q.Items())}
+		it, _ := q.Item(name)
+		queued = Queued{Branch: name.String(), Commit: commit, Position: pos, Priority: it.Priority}
 		return nil
 	})
 	return queued, err

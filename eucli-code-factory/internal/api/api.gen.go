@@ -22,28 +22,34 @@ import (
 
 // Defines values for JobKind.
 const (
-	JobKindInit   JobKind = "init"
-	JobKindOpen   JobKind = "open"
-	JobKindRetire JobKind = "retire"
-	JobKindRound  JobKind = "round"
-	JobKindSeed   JobKind = "seed"
-	JobKindVerify JobKind = "verify"
+	DataSeed      JobKind = "data-seed"
+	Init          JobKind = "init"
+	InstanceStart JobKind = "instance-start"
+	InstanceStop  JobKind = "instance-stop"
+	Open          JobKind = "open"
+	Retire        JobKind = "retire"
+	Round         JobKind = "round"
+	Verify        JobKind = "verify"
 )
 
 // Valid indicates whether the value is a known member of the JobKind enum.
 func (e JobKind) Valid() bool {
 	switch e {
-	case JobKindInit:
+	case DataSeed:
 		return true
-	case JobKindOpen:
+	case Init:
 		return true
-	case JobKindRetire:
+	case InstanceStart:
 		return true
-	case JobKindRound:
+	case InstanceStop:
 		return true
-	case JobKindSeed:
+	case Open:
 		return true
-	case JobKindVerify:
+	case Retire:
+		return true
+	case Round:
+		return true
+	case Verify:
 		return true
 	default:
 		return false
@@ -98,24 +104,6 @@ func (e LocationArea) Valid() bool {
 	}
 }
 
-// Defines values for SeedMode.
-const (
-	Migrate SeedMode = "migrate"
-	Rebuild SeedMode = "rebuild"
-)
-
-// Valid indicates whether the value is a known member of the SeedMode enum.
-func (e SeedMode) Valid() bool {
-	switch e {
-	case Migrate:
-		return true
-	case Rebuild:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for VerifyInfoResult.
 const (
 	VerifyInfoResultFailed VerifyInfoResult = "failed"
@@ -148,12 +136,13 @@ type BranchRequest struct {
 
 // BranchStatus defines model for BranchStatus.
 type BranchStatus struct {
-	LastVerify *VerifyInfo `json:"lastVerify,omitempty"`
-	Name       string      `json:"name"`
-	PortBase   int         `json:"portBase"`
-	Slot       int         `json:"slot"`
-	Suffix     string      `json:"suffix"`
-	Worktree   string      `json:"worktree"`
+	DebugRunning *bool       `json:"debugRunning,omitempty"`
+	LastVerify   *VerifyInfo `json:"lastVerify,omitempty"`
+	Name         string      `json:"name"`
+	PortBase     int         `json:"portBase"`
+	Slot         int         `json:"slot"`
+	Suffix       string      `json:"suffix"`
+	Worktree     string      `json:"worktree"`
 }
 
 // Env defines model for Env.
@@ -173,6 +162,15 @@ type InitRequest struct {
 
 	// Source 仓库地址或本地路径
 	Source string `json:"source"`
+}
+
+// InstanceStartRequest defines model for InstanceStartRequest.
+type InstanceStartRequest struct {
+	// Branch 分支名，如 012-sync-engine/storage
+	Branch string `json:"branch"`
+
+	// Seed 启动前是否清空数据根并在就绪后执行基线脚本
+	Seed *bool `json:"seed,omitempty"`
 }
 
 // Job defines model for Job.
@@ -228,8 +226,11 @@ type QueueItem struct {
 	Branch string `json:"branch"`
 
 	// Commit 排队时的提交号
-	Commit string    `json:"commit"`
-	Time   time.Time `json:"time"`
+	Commit string `json:"commit"`
+
+	// Priority 是否因冲突退回重排而获得优先置顶
+	Priority *bool     `json:"priority,omitempty"`
+	Time     time.Time `json:"time"`
 }
 
 // QueueStatus defines model for QueueStatus.
@@ -256,6 +257,9 @@ type Queued struct {
 
 	// Position 在队列中的位置，从 1 起
 	Position int `json:"position"`
+
+	// Priority 是否因冲突退回重排而获得优先置顶
+	Priority *bool `json:"priority,omitempty"`
 }
 
 // Registration defines model for Registration.
@@ -267,7 +271,10 @@ type Registration struct {
 // Rejection defines model for Rejection.
 type Rejection struct {
 	Branch string `json:"branch"`
-	Reason string `json:"reason"`
+
+	// Conflict 是否因叠加冲突被退回
+	Conflict *bool  `json:"conflict,omitempty"`
+	Reason   string `json:"reason"`
 
 	// Round 退回它的轮次号
 	Round int       `json:"round"`
@@ -298,33 +305,6 @@ type RoundSummary struct {
 	RetireFailures []BranchReason `json:"retireFailures"`
 	Start          time.Time      `json:"start"`
 }
-
-// Seed defines model for Seed.
-type Seed struct {
-	// Created 生成时间
-	Created time.Time `json:"created"`
-
-	// DataDigest 数据目录的 SHA-256 摘要
-	DataDigest string `json:"dataDigest"`
-
-	// MainCommit 生成时的 main 提交号
-	MainCommit string `json:"mainCommit"`
-
-	// Mode 生成方式：migrate 或 rebuild
-	Mode SeedMode `json:"mode"`
-
-	// Number 序号，从 1 递增
-	Number int `json:"number"`
-
-	// SchemaVersion 应用报告的 schema 版本
-	SchemaVersion int `json:"schemaVersion"`
-
-	// SeedVersion 基线脚本版本；未启用基线脚本时省略
-	SeedVersion *string `json:"seedVersion,omitempty"`
-}
-
-// SeedMode 生成方式：migrate 或 rebuild
-type SeedMode string
 
 // Status defines model for Status.
 type Status struct {
@@ -366,8 +346,17 @@ type InitSpaceJSONRequestBody = InitRequest
 // RegisterSpaceJSONRequestBody defines body for RegisterSpace for application/json ContentType.
 type RegisterSpaceJSONRequestBody = PathRequest
 
+// SeedBranchDataJSONRequestBody defines body for SeedBranchData for application/json ContentType.
+type SeedBranchDataJSONRequestBody = BranchRequest
+
 // BranchEnvJSONRequestBody defines body for BranchEnv for application/json ContentType.
 type BranchEnvJSONRequestBody = BranchRequest
+
+// StartBranchInstanceJSONRequestBody defines body for StartBranchInstance for application/json ContentType.
+type StartBranchInstanceJSONRequestBody = InstanceStartRequest
+
+// StopBranchInstanceJSONRequestBody defines body for StopBranchInstance for application/json ContentType.
+type StopBranchInstanceJSONRequestBody = BranchRequest
 
 // OpenBranchJSONRequestBody defines body for OpenBranch for application/json ContentType.
 type OpenBranchJSONRequestBody = BranchRequest
@@ -517,6 +506,20 @@ type ClientInterface interface {
 	// Corresponds with DELETE /v1/spaces/{id} (the `UnregisterSpace` operationId).
 	UnregisterSpace(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// SeedBranchDataWithBody 开发期按当前分支的基线脚本生成干净基线数据（作业）
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/spaces/{id}/branches/data/seed (the `SeedBranchData` operationId).
+	SeedBranchDataWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SeedBranchData 开发期按当前分支的基线脚本生成干净基线数据（作业）
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/spaces/{id}/branches/data/seed (the `SeedBranchData` operationId).
+	SeedBranchData(ctx context.Context, id SpaceID, body SeedBranchDataJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// BranchEnvWithBody 在分支上执行本地命令所用的环境变量
 	//
 	// Takes any type of body and a specified content type.
@@ -530,6 +533,34 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/spaces/{id}/branches/env (the `BranchEnv` operationId).
 	BranchEnv(ctx context.Context, id SpaceID, body BranchEnvJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartBranchInstanceWithBody 开发期构建并启动当前分支的后台调试实例（作业）
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/spaces/{id}/branches/instance/start (the `StartBranchInstance` operationId).
+	StartBranchInstanceWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartBranchInstance 开发期构建并启动当前分支的后台调试实例（作业）
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/spaces/{id}/branches/instance/start (the `StartBranchInstance` operationId).
+	StartBranchInstance(ctx context.Context, id SpaceID, body StartBranchInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StopBranchInstanceWithBody 开发期停止当前分支的后台调试实例（作业）
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/spaces/{id}/branches/instance/stop (the `StopBranchInstance` operationId).
+	StopBranchInstanceWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StopBranchInstance 开发期停止当前分支的后台调试实例（作业）
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/spaces/{id}/branches/instance/stop (the `StopBranchInstance` operationId).
+	StopBranchInstance(ctx context.Context, id SpaceID, body StopBranchInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// OpenBranchWithBody 开分支（作业）
 	//
@@ -596,21 +627,6 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/spaces/{id}/queue/run (the `RunRound` operationId).
 	RunRound(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// ListSeeds 种子列表，按序号递增排列
-	//
-	// Corresponds with GET /v1/spaces/{id}/seeds (the `ListSeeds` operationId).
-	ListSeeds(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// RebuildSeeds 用 main 从空数据根重铸种子（作业）；与同一开发空间的一轮及种子更新互斥
-	//
-	// Corresponds with POST /v1/spaces/{id}/seeds/rebuild (the `RebuildSeeds` operationId).
-	RebuildSeeds(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// UpdateSeeds 用 main 更新种子（作业）；与同一开发空间的一轮互斥
-	//
-	// Corresponds with POST /v1/spaces/{id}/seeds/update (the `UpdateSeeds` operationId).
-	UpdateSeeds(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SpaceStatus 开发空间的状态
 	//
@@ -780,6 +796,40 @@ func (c *Client) UnregisterSpace(ctx context.Context, id SpaceID, reqEditors ...
 	return c.Client.Do(req)
 }
 
+// SeedBranchDataWithBody 开发期按当前分支的基线脚本生成干净基线数据（作业）
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/spaces/{id}/branches/data/seed (the `SeedBranchData` operationId).
+func (c *Client) SeedBranchDataWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSeedBranchDataRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SeedBranchData 开发期按当前分支的基线脚本生成干净基线数据（作业）
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/spaces/{id}/branches/data/seed (the `SeedBranchData` operationId).
+func (c *Client) SeedBranchData(ctx context.Context, id SpaceID, body SeedBranchDataJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSeedBranchDataRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // BranchEnvWithBody 在分支上执行本地命令所用的环境变量
 //
 // Takes any type of body and a specified content type.
@@ -804,6 +854,74 @@ func (c *Client) BranchEnvWithBody(ctx context.Context, id SpaceID, contentType 
 // Corresponds with POST /v1/spaces/{id}/branches/env (the `BranchEnv` operationId).
 func (c *Client) BranchEnv(ctx context.Context, id SpaceID, body BranchEnvJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewBranchEnvRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartBranchInstanceWithBody 开发期构建并启动当前分支的后台调试实例（作业）
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/spaces/{id}/branches/instance/start (the `StartBranchInstance` operationId).
+func (c *Client) StartBranchInstanceWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartBranchInstanceRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartBranchInstance 开发期构建并启动当前分支的后台调试实例（作业）
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/spaces/{id}/branches/instance/start (the `StartBranchInstance` operationId).
+func (c *Client) StartBranchInstance(ctx context.Context, id SpaceID, body StartBranchInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartBranchInstanceRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StopBranchInstanceWithBody 开发期停止当前分支的后台调试实例（作业）
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/spaces/{id}/branches/instance/stop (the `StopBranchInstance` operationId).
+func (c *Client) StopBranchInstanceWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStopBranchInstanceRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StopBranchInstance 开发期停止当前分支的后台调试实例（作业）
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/spaces/{id}/branches/instance/stop (the `StopBranchInstance` operationId).
+func (c *Client) StopBranchInstance(ctx context.Context, id SpaceID, body StopBranchInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStopBranchInstanceRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -970,51 +1088,6 @@ func (c *Client) EnqueueBranch(ctx context.Context, id SpaceID, body EnqueueBran
 // Corresponds with POST /v1/spaces/{id}/queue/run (the `RunRound` operationId).
 func (c *Client) RunRound(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRunRoundRequest(c.Server, id)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// ListSeeds 种子列表，按序号递增排列
-//
-// Corresponds with GET /v1/spaces/{id}/seeds (the `ListSeeds` operationId).
-func (c *Client) ListSeeds(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListSeedsRequest(c.Server, id)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// RebuildSeeds 用 main 从空数据根重铸种子（作业）；与同一开发空间的一轮及种子更新互斥
-//
-// Corresponds with POST /v1/spaces/{id}/seeds/rebuild (the `RebuildSeeds` operationId).
-func (c *Client) RebuildSeeds(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewRebuildSeedsRequest(c.Server, id)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// UpdateSeeds 用 main 更新种子（作业）；与同一开发空间的一轮互斥
-//
-// Corresponds with POST /v1/spaces/{id}/seeds/update (the `UpdateSeeds` operationId).
-func (c *Client) UpdateSeeds(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewUpdateSeedsRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -1309,6 +1382,53 @@ func NewUnregisterSpaceRequest(server string, id SpaceID) (*http.Request, error)
 	return req, nil
 }
 
+// NewSeedBranchDataRequest calls the generic SeedBranchData builder with application/json body
+func NewSeedBranchDataRequest(server string, id SpaceID, body SeedBranchDataJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSeedBranchDataRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewSeedBranchDataRequestWithBody constructs an http.Request for the SeedBranchData method, with any body, and a specified content type
+func NewSeedBranchDataRequestWithBody(server string, id SpaceID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/spaces/%s/branches/data/seed", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewBranchEnvRequest calls the generic BranchEnv builder with application/json body
 func NewBranchEnvRequest(server string, id SpaceID, body BranchEnvJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -1337,6 +1457,100 @@ func NewBranchEnvRequestWithBody(server string, id SpaceID, contentType string, 
 	}
 
 	operationPath := fmt.Sprintf("/v1/spaces/%s/branches/env", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewStartBranchInstanceRequest calls the generic StartBranchInstance builder with application/json body
+func NewStartBranchInstanceRequest(server string, id SpaceID, body StartBranchInstanceJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewStartBranchInstanceRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewStartBranchInstanceRequestWithBody constructs an http.Request for the StartBranchInstance method, with any body, and a specified content type
+func NewStartBranchInstanceRequestWithBody(server string, id SpaceID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/spaces/%s/branches/instance/start", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewStopBranchInstanceRequest calls the generic StopBranchInstance builder with application/json body
+func NewStopBranchInstanceRequest(server string, id SpaceID, body StopBranchInstanceJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewStopBranchInstanceRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewStopBranchInstanceRequestWithBody constructs an http.Request for the StopBranchInstance method, with any body, and a specified content type
+func NewStopBranchInstanceRequestWithBody(server string, id SpaceID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/spaces/%s/branches/instance/stop", pathParam0)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -1612,108 +1826,6 @@ func NewRunRoundRequest(server string, id SpaceID) (*http.Request, error) {
 	return req, nil
 }
 
-// NewListSeedsRequest constructs an http.Request for the ListSeeds method
-func NewListSeedsRequest(server string, id SpaceID) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/v1/spaces/%s/seeds", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewRebuildSeedsRequest constructs an http.Request for the RebuildSeeds method
-func NewRebuildSeedsRequest(server string, id SpaceID) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/v1/spaces/%s/seeds/rebuild", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewUpdateSeedsRequest constructs an http.Request for the UpdateSeeds method
-func NewUpdateSeedsRequest(server string, id SpaceID) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/v1/spaces/%s/seeds/update", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
 // NewSpaceStatusRequest constructs an http.Request for the SpaceStatus method
 func NewSpaceStatusRequest(server string, id SpaceID) (*http.Request, error) {
 	var err error
@@ -1862,6 +1974,20 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /v1/spaces/{id} (the `UnregisterSpace` operationId).
 	UnregisterSpaceWithResponse(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*UnregisterSpaceResponse, error)
 
+	// SeedBranchDataWithBodyWithResponse 开发期按当前分支的基线脚本生成干净基线数据（作业）
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/spaces/{id}/branches/data/seed (the `SeedBranchData` operationId).
+	SeedBranchDataWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SeedBranchDataResponse, error)
+
+	// SeedBranchDataWithResponse 开发期按当前分支的基线脚本生成干净基线数据（作业）
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/spaces/{id}/branches/data/seed (the `SeedBranchData` operationId).
+	SeedBranchDataWithResponse(ctx context.Context, id SpaceID, body SeedBranchDataJSONRequestBody, reqEditors ...RequestEditorFn) (*SeedBranchDataResponse, error)
+
 	// BranchEnvWithBodyWithResponse 在分支上执行本地命令所用的环境变量
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -1875,6 +2001,34 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/spaces/{id}/branches/env (the `BranchEnv` operationId).
 	BranchEnvWithResponse(ctx context.Context, id SpaceID, body BranchEnvJSONRequestBody, reqEditors ...RequestEditorFn) (*BranchEnvResponse, error)
+
+	// StartBranchInstanceWithBodyWithResponse 开发期构建并启动当前分支的后台调试实例（作业）
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/spaces/{id}/branches/instance/start (the `StartBranchInstance` operationId).
+	StartBranchInstanceWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartBranchInstanceResponse, error)
+
+	// StartBranchInstanceWithResponse 开发期构建并启动当前分支的后台调试实例（作业）
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/spaces/{id}/branches/instance/start (the `StartBranchInstance` operationId).
+	StartBranchInstanceWithResponse(ctx context.Context, id SpaceID, body StartBranchInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*StartBranchInstanceResponse, error)
+
+	// StopBranchInstanceWithBodyWithResponse 开发期停止当前分支的后台调试实例（作业）
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/spaces/{id}/branches/instance/stop (the `StopBranchInstance` operationId).
+	StopBranchInstanceWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StopBranchInstanceResponse, error)
+
+	// StopBranchInstanceWithResponse 开发期停止当前分支的后台调试实例（作业）
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/spaces/{id}/branches/instance/stop (the `StopBranchInstance` operationId).
+	StopBranchInstanceWithResponse(ctx context.Context, id SpaceID, body StopBranchInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*StopBranchInstanceResponse, error)
 
 	// OpenBranchWithBodyWithResponse 开分支（作业）
 	//
@@ -1945,27 +2099,6 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/spaces/{id}/queue/run (the `RunRound` operationId).
 	RunRoundWithResponse(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*RunRoundResponse, error)
-
-	// ListSeedsWithResponse 种子列表，按序号递增排列
-	//
-	// Returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with GET /v1/spaces/{id}/seeds (the `ListSeeds` operationId).
-	ListSeedsWithResponse(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*ListSeedsResponse, error)
-
-	// RebuildSeedsWithResponse 用 main 从空数据根重铸种子（作业）；与同一开发空间的一轮及种子更新互斥
-	//
-	// Returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/spaces/{id}/seeds/rebuild (the `RebuildSeeds` operationId).
-	RebuildSeedsWithResponse(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*RebuildSeedsResponse, error)
-
-	// UpdateSeedsWithResponse 用 main 更新种子（作业）；与同一开发空间的一轮互斥
-	//
-	// Returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/spaces/{id}/seeds/update (the `UpdateSeeds` operationId).
-	UpdateSeedsWithResponse(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*UpdateSeedsResponse, error)
 
 	// SpaceStatusWithResponse 开发空间的状态
 	//
@@ -2304,6 +2437,54 @@ func (r UnregisterSpaceResponse) ContentType() string {
 	return ""
 }
 
+type SeedBranchDataResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *Job
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r SeedBranchDataResponse) GetJSON202() *Job {
+	return r.JSON202
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r SeedBranchDataResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SeedBranchDataResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SeedBranchDataResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SeedBranchDataResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SeedBranchDataResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type BranchEnvResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -2346,6 +2527,102 @@ func (r BranchEnvResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r BranchEnvResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StartBranchInstanceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *Job
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r StartBranchInstanceResponse) GetJSON202() *Job {
+	return r.JSON202
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r StartBranchInstanceResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StartBranchInstanceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StartBranchInstanceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartBranchInstanceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StartBranchInstanceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StopBranchInstanceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *Job
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r StopBranchInstanceResponse) GetJSON202() *Job {
+	return r.JSON202
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r StopBranchInstanceResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StopBranchInstanceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StopBranchInstanceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StopBranchInstanceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StopBranchInstanceResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -2640,150 +2917,6 @@ func (r RunRoundResponse) ContentType() string {
 	return ""
 }
 
-type ListSeedsResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *[]Seed
-	// JSONDefault the response for an HTTP default `application/json` response
-	JSONDefault *Error
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r ListSeedsResponse) GetJSON200() *[]Seed {
-	return r.JSON200
-}
-
-// GetJSONDefault returns the response for an HTTP default `application/json` response
-func (r ListSeedsResponse) GetJSONDefault() *Error {
-	return r.JSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r ListSeedsResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r ListSeedsResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r ListSeedsResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r ListSeedsResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type RebuildSeedsResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON202 the response for an HTTP 202 `application/json` response
-	JSON202 *Job
-	// JSONDefault the response for an HTTP default `application/json` response
-	JSONDefault *Error
-}
-
-// GetJSON202 returns the response for an HTTP 202 `application/json` response
-func (r RebuildSeedsResponse) GetJSON202() *Job {
-	return r.JSON202
-}
-
-// GetJSONDefault returns the response for an HTTP default `application/json` response
-func (r RebuildSeedsResponse) GetJSONDefault() *Error {
-	return r.JSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r RebuildSeedsResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r RebuildSeedsResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r RebuildSeedsResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r RebuildSeedsResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type UpdateSeedsResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON202 the response for an HTTP 202 `application/json` response
-	JSON202 *Job
-	// JSONDefault the response for an HTTP default `application/json` response
-	JSONDefault *Error
-}
-
-// GetJSON202 returns the response for an HTTP 202 `application/json` response
-func (r UpdateSeedsResponse) GetJSON202() *Job {
-	return r.JSON202
-}
-
-// GetJSONDefault returns the response for an HTTP default `application/json` response
-func (r UpdateSeedsResponse) GetJSONDefault() *Error {
-	return r.JSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r UpdateSeedsResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r UpdateSeedsResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r UpdateSeedsResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r UpdateSeedsResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
 type SpaceStatusResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -2962,6 +3095,32 @@ func (c *ClientWithResponses) UnregisterSpaceWithResponse(ctx context.Context, i
 	return ParseUnregisterSpaceResponse(rsp)
 }
 
+// SeedBranchDataWithBodyWithResponse 开发期按当前分支的基线脚本生成干净基线数据（作业）
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/spaces/{id}/branches/data/seed (the `SeedBranchData` operationId).
+func (c *ClientWithResponses) SeedBranchDataWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SeedBranchDataResponse, error) {
+	rsp, err := c.SeedBranchDataWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSeedBranchDataResponse(rsp)
+}
+
+// SeedBranchDataWithResponse 开发期按当前分支的基线脚本生成干净基线数据（作业）
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/spaces/{id}/branches/data/seed (the `SeedBranchData` operationId).
+func (c *ClientWithResponses) SeedBranchDataWithResponse(ctx context.Context, id SpaceID, body SeedBranchDataJSONRequestBody, reqEditors ...RequestEditorFn) (*SeedBranchDataResponse, error) {
+	rsp, err := c.SeedBranchData(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSeedBranchDataResponse(rsp)
+}
+
 // BranchEnvWithBodyWithResponse 在分支上执行本地命令所用的环境变量
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -2986,6 +3145,58 @@ func (c *ClientWithResponses) BranchEnvWithResponse(ctx context.Context, id Spac
 		return nil, err
 	}
 	return ParseBranchEnvResponse(rsp)
+}
+
+// StartBranchInstanceWithBodyWithResponse 开发期构建并启动当前分支的后台调试实例（作业）
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/spaces/{id}/branches/instance/start (the `StartBranchInstance` operationId).
+func (c *ClientWithResponses) StartBranchInstanceWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartBranchInstanceResponse, error) {
+	rsp, err := c.StartBranchInstanceWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartBranchInstanceResponse(rsp)
+}
+
+// StartBranchInstanceWithResponse 开发期构建并启动当前分支的后台调试实例（作业）
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/spaces/{id}/branches/instance/start (the `StartBranchInstance` operationId).
+func (c *ClientWithResponses) StartBranchInstanceWithResponse(ctx context.Context, id SpaceID, body StartBranchInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*StartBranchInstanceResponse, error) {
+	rsp, err := c.StartBranchInstance(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartBranchInstanceResponse(rsp)
+}
+
+// StopBranchInstanceWithBodyWithResponse 开发期停止当前分支的后台调试实例（作业）
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/spaces/{id}/branches/instance/stop (the `StopBranchInstance` operationId).
+func (c *ClientWithResponses) StopBranchInstanceWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StopBranchInstanceResponse, error) {
+	rsp, err := c.StopBranchInstanceWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStopBranchInstanceResponse(rsp)
+}
+
+// StopBranchInstanceWithResponse 开发期停止当前分支的后台调试实例（作业）
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/spaces/{id}/branches/instance/stop (the `StopBranchInstance` operationId).
+func (c *ClientWithResponses) StopBranchInstanceWithResponse(ctx context.Context, id SpaceID, body StopBranchInstanceJSONRequestBody, reqEditors ...RequestEditorFn) (*StopBranchInstanceResponse, error) {
+	rsp, err := c.StopBranchInstance(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStopBranchInstanceResponse(rsp)
 }
 
 // OpenBranchWithBodyWithResponse 开分支（作业）
@@ -3116,45 +3327,6 @@ func (c *ClientWithResponses) RunRoundWithResponse(ctx context.Context, id Space
 		return nil, err
 	}
 	return ParseRunRoundResponse(rsp)
-}
-
-// ListSeedsWithResponse 种子列表，按序号递增排列
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /v1/spaces/{id}/seeds (the `ListSeeds` operationId).
-func (c *ClientWithResponses) ListSeedsWithResponse(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*ListSeedsResponse, error) {
-	rsp, err := c.ListSeeds(ctx, id, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseListSeedsResponse(rsp)
-}
-
-// RebuildSeedsWithResponse 用 main 从空数据根重铸种子（作业）；与同一开发空间的一轮及种子更新互斥
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/spaces/{id}/seeds/rebuild (the `RebuildSeeds` operationId).
-func (c *ClientWithResponses) RebuildSeedsWithResponse(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*RebuildSeedsResponse, error) {
-	rsp, err := c.RebuildSeeds(ctx, id, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseRebuildSeedsResponse(rsp)
-}
-
-// UpdateSeedsWithResponse 用 main 更新种子（作业）；与同一开发空间的一轮互斥
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/spaces/{id}/seeds/update (the `UpdateSeeds` operationId).
-func (c *ClientWithResponses) UpdateSeedsWithResponse(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*UpdateSeedsResponse, error) {
-	rsp, err := c.UpdateSeeds(ctx, id, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseUpdateSeedsResponse(rsp)
 }
 
 // SpaceStatusWithResponse 开发空间的状态
@@ -3397,6 +3569,39 @@ func ParseUnregisterSpaceResponse(rsp *http.Response) (*UnregisterSpaceResponse,
 	return response, nil
 }
 
+// ParseSeedBranchDataResponse parses an HTTP response from a SeedBranchDataWithResponse call
+func ParseSeedBranchDataResponse(rsp *http.Response) (*SeedBranchDataResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SeedBranchDataResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest Job
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseBranchEnvResponse parses an HTTP response from a BranchEnvWithResponse call
 func ParseBranchEnvResponse(rsp *http.Response) (*BranchEnvResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -3417,6 +3622,72 @@ func ParseBranchEnvResponse(rsp *http.Response) (*BranchEnvResponse, error) {
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStartBranchInstanceResponse parses an HTTP response from a StartBranchInstanceWithResponse call
+func ParseStartBranchInstanceResponse(rsp *http.Response) (*StartBranchInstanceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartBranchInstanceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest Job
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStopBranchInstanceResponse parses an HTTP response from a StopBranchInstanceWithResponse call
+func ParseStopBranchInstanceResponse(rsp *http.Response) (*StopBranchInstanceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StopBranchInstanceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest Job
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -3628,105 +3899,6 @@ func ParseRunRoundResponse(rsp *http.Response) (*RunRoundResponse, error) {
 	return response, nil
 }
 
-// ParseListSeedsResponse parses an HTTP response from a ListSeedsWithResponse call
-func ParseListSeedsResponse(rsp *http.Response) (*ListSeedsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &ListSeedsResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest []Seed
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseRebuildSeedsResponse parses an HTTP response from a RebuildSeedsWithResponse call
-func ParseRebuildSeedsResponse(rsp *http.Response) (*RebuildSeedsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &RebuildSeedsResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
-		var dest Job
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON202 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseUpdateSeedsResponse parses an HTTP response from a UpdateSeedsWithResponse call
-func ParseUpdateSeedsResponse(rsp *http.Response) (*UpdateSeedsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &UpdateSeedsResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
-		var dest Job
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON202 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
 // ParseSpaceStatusResponse parses an HTTP response from a SpaceStatusWithResponse call
 func ParseSpaceStatusResponse(rsp *http.Response) (*SpaceStatusResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -3783,9 +3955,18 @@ type ServerInterface interface {
 	// UnregisterSpace 取消登记，不删除开发空间
 	// (DELETE /v1/spaces/{id})
 	UnregisterSpace(w http.ResponseWriter, r *http.Request, id SpaceID)
+	// SeedBranchData 开发期按当前分支的基线脚本生成干净基线数据（作业）
+	// (POST /v1/spaces/{id}/branches/data/seed)
+	SeedBranchData(w http.ResponseWriter, r *http.Request, id SpaceID)
 	// BranchEnv 在分支上执行本地命令所用的环境变量
 	// (POST /v1/spaces/{id}/branches/env)
 	BranchEnv(w http.ResponseWriter, r *http.Request, id SpaceID)
+	// StartBranchInstance 开发期构建并启动当前分支的后台调试实例（作业）
+	// (POST /v1/spaces/{id}/branches/instance/start)
+	StartBranchInstance(w http.ResponseWriter, r *http.Request, id SpaceID)
+	// StopBranchInstance 开发期停止当前分支的后台调试实例（作业）
+	// (POST /v1/spaces/{id}/branches/instance/stop)
+	StopBranchInstance(w http.ResponseWriter, r *http.Request, id SpaceID)
 	// OpenBranch 开分支（作业）
 	// (POST /v1/spaces/{id}/branches/open)
 	OpenBranch(w http.ResponseWriter, r *http.Request, id SpaceID)
@@ -3804,15 +3985,6 @@ type ServerInterface interface {
 	// RunRound 立即执行一轮（作业）；已有进行中的一轮时返回它的作业；队列为空时报错
 	// (POST /v1/spaces/{id}/queue/run)
 	RunRound(w http.ResponseWriter, r *http.Request, id SpaceID)
-	// ListSeeds 种子列表，按序号递增排列
-	// (GET /v1/spaces/{id}/seeds)
-	ListSeeds(w http.ResponseWriter, r *http.Request, id SpaceID)
-	// RebuildSeeds 用 main 从空数据根重铸种子（作业）；与同一开发空间的一轮及种子更新互斥
-	// (POST /v1/spaces/{id}/seeds/rebuild)
-	RebuildSeeds(w http.ResponseWriter, r *http.Request, id SpaceID)
-	// UpdateSeeds 用 main 更新种子（作业）；与同一开发空间的一轮互斥
-	// (POST /v1/spaces/{id}/seeds/update)
-	UpdateSeeds(w http.ResponseWriter, r *http.Request, id SpaceID)
 	// SpaceStatus 开发空间的状态
 	// (GET /v1/spaces/{id}/status)
 	SpaceStatus(w http.ResponseWriter, r *http.Request, id SpaceID)
@@ -3965,6 +4137,32 @@ func (siw *ServerInterfaceWrapper) UnregisterSpace(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// SeedBranchData operation middleware
+func (siw *ServerInterfaceWrapper) SeedBranchData(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SpaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SeedBranchData(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // BranchEnv operation middleware
 func (siw *ServerInterfaceWrapper) BranchEnv(w http.ResponseWriter, r *http.Request) {
 
@@ -3982,6 +4180,58 @@ func (siw *ServerInterfaceWrapper) BranchEnv(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.BranchEnv(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartBranchInstance operation middleware
+func (siw *ServerInterfaceWrapper) StartBranchInstance(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SpaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartBranchInstance(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StopBranchInstance operation middleware
+func (siw *ServerInterfaceWrapper) StopBranchInstance(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SpaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StopBranchInstance(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4138,84 +4388,6 @@ func (siw *ServerInterfaceWrapper) RunRound(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RunRound(w, r, id)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ListSeeds operation middleware
-func (siw *ServerInterfaceWrapper) ListSeeds(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "id" -------------
-	var id SpaceID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListSeeds(w, r, id)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// RebuildSeeds operation middleware
-func (siw *ServerInterfaceWrapper) RebuildSeeds(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "id" -------------
-	var id SpaceID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.RebuildSeeds(w, r, id)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// UpdateSeeds operation middleware
-func (siw *ServerInterfaceWrapper) UpdateSeeds(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "id" -------------
-	var id SpaceID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.UpdateSeeds(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4382,12 +4554,12 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/branches/verify", wrapper.VerifyBranch)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/branches/retire", wrapper.RetireBranch)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/branches/env", wrapper.BranchEnv)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/branches/data/seed", wrapper.SeedBranchData)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/branches/instance/start", wrapper.StartBranchInstance)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/branches/instance/stop", wrapper.StopBranchInstance)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/queue", wrapper.QueueStatus)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/queue", wrapper.EnqueueBranch)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/queue/run", wrapper.RunRound)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/seeds", wrapper.ListSeeds)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/seeds/update", wrapper.UpdateSeeds)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/seeds/rebuild", wrapper.RebuildSeeds)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/jobs/{id}", wrapper.GetJob)
 
 	return m
@@ -4663,6 +4835,46 @@ func (response UnregisterSpacedefaultJSONResponse) VisitUnregisterSpaceResponse(
 	return err
 }
 
+type SeedBranchDataRequestObject struct {
+	Id   SpaceID `json:"id"`
+	Body *SeedBranchDataJSONRequestBody
+}
+
+type SeedBranchDataResponseObject interface {
+	VisitSeedBranchDataResponse(w http.ResponseWriter) error
+}
+
+type SeedBranchData202JSONResponse struct{ JobJSONResponse }
+
+func (response SeedBranchData202JSONResponse) VisitSeedBranchDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SeedBranchDatadefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response SeedBranchDatadefaultJSONResponse) VisitSeedBranchDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type BranchEnvRequestObject struct {
 	Id   SpaceID `json:"id"`
 	Body *BranchEnvJSONRequestBody
@@ -4692,6 +4904,86 @@ type BranchEnvdefaultJSONResponse struct {
 }
 
 func (response BranchEnvdefaultJSONResponse) VisitBranchEnvResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartBranchInstanceRequestObject struct {
+	Id   SpaceID `json:"id"`
+	Body *StartBranchInstanceJSONRequestBody
+}
+
+type StartBranchInstanceResponseObject interface {
+	VisitStartBranchInstanceResponse(w http.ResponseWriter) error
+}
+
+type StartBranchInstance202JSONResponse struct{ JobJSONResponse }
+
+func (response StartBranchInstance202JSONResponse) VisitStartBranchInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartBranchInstancedefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response StartBranchInstancedefaultJSONResponse) VisitStartBranchInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StopBranchInstanceRequestObject struct {
+	Id   SpaceID `json:"id"`
+	Body *StopBranchInstanceJSONRequestBody
+}
+
+type StopBranchInstanceResponseObject interface {
+	VisitStopBranchInstanceResponse(w http.ResponseWriter) error
+}
+
+type StopBranchInstance202JSONResponse struct{ JobJSONResponse }
+
+func (response StopBranchInstance202JSONResponse) VisitStopBranchInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StopBranchInstancedefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response StopBranchInstancedefaultJSONResponse) VisitStopBranchInstanceResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -4941,123 +5233,6 @@ func (response RunRounddefaultJSONResponse) VisitRunRoundResponse(w http.Respons
 	return err
 }
 
-type ListSeedsRequestObject struct {
-	Id SpaceID `json:"id"`
-}
-
-type ListSeedsResponseObject interface {
-	VisitListSeedsResponse(w http.ResponseWriter) error
-}
-
-type ListSeeds200JSONResponse []Seed
-
-func (response ListSeeds200JSONResponse) VisitListSeedsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ListSeedsdefaultJSONResponse struct {
-	Body       Error
-	StatusCode int
-}
-
-func (response ListSeedsdefaultJSONResponse) VisitListSeedsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type RebuildSeedsRequestObject struct {
-	Id SpaceID `json:"id"`
-}
-
-type RebuildSeedsResponseObject interface {
-	VisitRebuildSeedsResponse(w http.ResponseWriter) error
-}
-
-type RebuildSeeds202JSONResponse struct{ JobJSONResponse }
-
-func (response RebuildSeeds202JSONResponse) VisitRebuildSeedsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(202)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type RebuildSeedsdefaultJSONResponse struct {
-	Body       Error
-	StatusCode int
-}
-
-func (response RebuildSeedsdefaultJSONResponse) VisitRebuildSeedsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UpdateSeedsRequestObject struct {
-	Id SpaceID `json:"id"`
-}
-
-type UpdateSeedsResponseObject interface {
-	VisitUpdateSeedsResponse(w http.ResponseWriter) error
-}
-
-type UpdateSeeds202JSONResponse struct{ JobJSONResponse }
-
-func (response UpdateSeeds202JSONResponse) VisitUpdateSeedsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(202)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UpdateSeedsdefaultJSONResponse struct {
-	Body       Error
-	StatusCode int
-}
-
-func (response UpdateSeedsdefaultJSONResponse) VisitUpdateSeedsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type SpaceStatusRequestObject struct {
 	Id SpaceID `json:"id"`
 }
@@ -5120,9 +5295,18 @@ type StrictServerInterface interface {
 	// UnregisterSpace 取消登记，不删除开发空间
 	// (DELETE /v1/spaces/{id})
 	UnregisterSpace(ctx context.Context, request UnregisterSpaceRequestObject) (UnregisterSpaceResponseObject, error)
+	// SeedBranchData 开发期按当前分支的基线脚本生成干净基线数据（作业）
+	// (POST /v1/spaces/{id}/branches/data/seed)
+	SeedBranchData(ctx context.Context, request SeedBranchDataRequestObject) (SeedBranchDataResponseObject, error)
 	// BranchEnv 在分支上执行本地命令所用的环境变量
 	// (POST /v1/spaces/{id}/branches/env)
 	BranchEnv(ctx context.Context, request BranchEnvRequestObject) (BranchEnvResponseObject, error)
+	// StartBranchInstance 开发期构建并启动当前分支的后台调试实例（作业）
+	// (POST /v1/spaces/{id}/branches/instance/start)
+	StartBranchInstance(ctx context.Context, request StartBranchInstanceRequestObject) (StartBranchInstanceResponseObject, error)
+	// StopBranchInstance 开发期停止当前分支的后台调试实例（作业）
+	// (POST /v1/spaces/{id}/branches/instance/stop)
+	StopBranchInstance(ctx context.Context, request StopBranchInstanceRequestObject) (StopBranchInstanceResponseObject, error)
 	// OpenBranch 开分支（作业）
 	// (POST /v1/spaces/{id}/branches/open)
 	OpenBranch(ctx context.Context, request OpenBranchRequestObject) (OpenBranchResponseObject, error)
@@ -5141,15 +5325,6 @@ type StrictServerInterface interface {
 	// RunRound 立即执行一轮（作业）；已有进行中的一轮时返回它的作业；队列为空时报错
 	// (POST /v1/spaces/{id}/queue/run)
 	RunRound(ctx context.Context, request RunRoundRequestObject) (RunRoundResponseObject, error)
-	// ListSeeds 种子列表，按序号递增排列
-	// (GET /v1/spaces/{id}/seeds)
-	ListSeeds(ctx context.Context, request ListSeedsRequestObject) (ListSeedsResponseObject, error)
-	// RebuildSeeds 用 main 从空数据根重铸种子（作业）；与同一开发空间的一轮及种子更新互斥
-	// (POST /v1/spaces/{id}/seeds/rebuild)
-	RebuildSeeds(ctx context.Context, request RebuildSeedsRequestObject) (RebuildSeedsResponseObject, error)
-	// UpdateSeeds 用 main 更新种子（作业）；与同一开发空间的一轮互斥
-	// (POST /v1/spaces/{id}/seeds/update)
-	UpdateSeeds(ctx context.Context, request UpdateSeedsRequestObject) (UpdateSeedsResponseObject, error)
 	// SpaceStatus 开发空间的状态
 	// (GET /v1/spaces/{id}/status)
 	SpaceStatus(ctx context.Context, request SpaceStatusRequestObject) (SpaceStatusResponseObject, error)
@@ -5388,6 +5563,39 @@ func (sh *strictHandler) UnregisterSpace(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// SeedBranchData operation middleware
+func (sh *strictHandler) SeedBranchData(w http.ResponseWriter, r *http.Request, id SpaceID) {
+	var request SeedBranchDataRequestObject
+
+	request.Id = id
+
+	var body SeedBranchDataJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SeedBranchData(ctx, request.(SeedBranchDataRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SeedBranchData")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SeedBranchDataResponseObject); ok {
+		if err := validResponse.VisitSeedBranchDataResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // BranchEnv operation middleware
 func (sh *strictHandler) BranchEnv(w http.ResponseWriter, r *http.Request, id SpaceID) {
 	var request BranchEnvRequestObject
@@ -5414,6 +5622,72 @@ func (sh *strictHandler) BranchEnv(w http.ResponseWriter, r *http.Request, id Sp
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(BranchEnvResponseObject); ok {
 		if err := validResponse.VisitBranchEnvResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartBranchInstance operation middleware
+func (sh *strictHandler) StartBranchInstance(w http.ResponseWriter, r *http.Request, id SpaceID) {
+	var request StartBranchInstanceRequestObject
+
+	request.Id = id
+
+	var body StartBranchInstanceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.StartBranchInstance(ctx, request.(StartBranchInstanceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartBranchInstance")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartBranchInstanceResponseObject); ok {
+		if err := validResponse.VisitStartBranchInstanceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StopBranchInstance operation middleware
+func (sh *strictHandler) StopBranchInstance(w http.ResponseWriter, r *http.Request, id SpaceID) {
+	var request StopBranchInstanceRequestObject
+
+	request.Id = id
+
+	var body StopBranchInstanceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.StopBranchInstance(ctx, request.(StopBranchInstanceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StopBranchInstance")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StopBranchInstanceResponseObject); ok {
+		if err := validResponse.VisitStopBranchInstanceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -5598,84 +5872,6 @@ func (sh *strictHandler) RunRound(w http.ResponseWriter, r *http.Request, id Spa
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RunRoundResponseObject); ok {
 		if err := validResponse.VisitRunRoundResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// ListSeeds operation middleware
-func (sh *strictHandler) ListSeeds(w http.ResponseWriter, r *http.Request, id SpaceID) {
-	var request ListSeedsRequestObject
-
-	request.Id = id
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.ListSeeds(ctx, request.(ListSeedsRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "ListSeeds")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(ListSeedsResponseObject); ok {
-		if err := validResponse.VisitListSeedsResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// RebuildSeeds operation middleware
-func (sh *strictHandler) RebuildSeeds(w http.ResponseWriter, r *http.Request, id SpaceID) {
-	var request RebuildSeedsRequestObject
-
-	request.Id = id
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.RebuildSeeds(ctx, request.(RebuildSeedsRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "RebuildSeeds")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(RebuildSeedsResponseObject); ok {
-		if err := validResponse.VisitRebuildSeedsResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// UpdateSeeds operation middleware
-func (sh *strictHandler) UpdateSeeds(w http.ResponseWriter, r *http.Request, id SpaceID) {
-	var request UpdateSeedsRequestObject
-
-	request.Id = id
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.UpdateSeeds(ctx, request.(UpdateSeedsRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "UpdateSeeds")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(UpdateSeedsResponseObject); ok {
-		if err := validResponse.VisitUpdateSeedsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

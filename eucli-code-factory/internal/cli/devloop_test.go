@@ -9,14 +9,16 @@ import (
 	"testing"
 )
 
-func TestSeedArgs(t *testing.T) {
+func TestDevLoopArgs(t *testing.T) {
 	config := filepath.Join(t.TempDir(), "client.toml")
 	for _, args := range [][]string{
-		{"seed"},
-		{"seed", "drop"},
-		{"seed", "list", "extra"},
-		{"seed", "update", "--unknown"},
-		{"seed", "rebuild", "extra"},
+		{"data"},
+		{"data", "drop"},
+		{"data", "seed", "012-a/x", "extra"},
+		{"instance"},
+		{"instance", "restart"},
+		{"instance", "start", "--unknown"},
+		{"instance", "stop", "012-a/x", "extra"},
 	} {
 		var out bytes.Buffer
 		if code := Run(append([]string{"--config", config}, args...), &out); code != exitFailed {
@@ -29,7 +31,7 @@ func TestSeedArgs(t *testing.T) {
 	}
 }
 
-func TestSeedCommands(t *testing.T) {
+func TestDevLoopCommands(t *testing.T) {
 	fake := &fakeServer{}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
@@ -37,38 +39,37 @@ func TestSeedCommands(t *testing.T) {
 	if err := saveConfig(config, ClientConfig{Server: srv.URL, Key: "k"}); err != nil {
 		t.Fatal(err)
 	}
-	run := func(v any, args ...string) {
+	run := func(args ...string) map[string]any {
 		t.Helper()
 		var out bytes.Buffer
 		if code := Run(append([]string{"--config", config}, args...), &out); code != exitOK {
 			t.Fatalf("%v：退出码 %d，输出：%s", args, code, out.String())
 		}
-		if err := json.Unmarshal(out.Bytes(), v); err != nil {
+		var res map[string]any
+		if err := json.Unmarshal(out.Bytes(), &res); err != nil {
 			t.Fatalf("%v：输出不是预期的 JSON：%s", args, out.String())
 		}
+		return res
 	}
 
-	var list []map[string]any
-	run(&list, "seed", "list", "--space", testSpace)
-	if len(list) != 1 || list[0]["number"] != float64(1) || list[0]["schemaVersion"] != float64(3) {
-		t.Errorf("seed list 输出不对：%v", list)
+	if j := run("data", "seed", "--space", testSpace, "012-a/x"); j["id"] != "j-2" || j["kind"] != "data-seed" {
+		t.Errorf("data seed 输出不对：%v", j)
 	}
-	var j map[string]any
-	run(&j, "seed", "update", "--space", testSpace)
-	if j["id"] != "j-2" || j["kind"] != "seed" {
-		t.Errorf("seed update 输出不对：%v", j)
+	if j := run("instance", "start", "--seed", "--space", testSpace, "012-a/x"); j["id"] != "j-3" || j["kind"] != "instance-start" {
+		t.Errorf("instance start 输出不对：%v", j)
 	}
-	var rb map[string]any
-	run(&rb, "seed", "rebuild", "--space", testSpace)
-	if rb["id"] != "j-3" || rb["kind"] != "seed" {
-		t.Errorf("seed rebuild 输出不对：%v", rb)
+	if j := run("instance", "stop", "--space", testSpace, "012-a/x"); j["id"] != "j-4" || j["kind"] != "instance-stop" {
+		t.Errorf("instance stop 输出不对：%v", j)
 	}
 	want := []string{
-		"GET /v1/spaces/" + testSpace + "/seeds",
-		"POST /v1/spaces/" + testSpace + "/seeds/update",
-		"POST /v1/spaces/" + testSpace + "/seeds/rebuild",
+		"POST /v1/spaces/" + testSpace + "/branches/data/seed",
+		"POST /v1/spaces/" + testSpace + "/branches/instance/start",
+		"POST /v1/spaces/" + testSpace + "/branches/instance/stop",
 	}
 	if strings.Join(fake.requests, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("请求不对：%v", fake.requests)
+	}
+	if !strings.Contains(fake.bodies[1], `"seed":true`) {
+		t.Fatalf("instance start --seed 应携带 seed=true：%s", fake.bodies[1])
 	}
 }

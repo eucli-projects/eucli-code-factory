@@ -72,9 +72,10 @@ type registryJSON struct {
 }
 
 type branchJSON struct {
-	Name     string       `json:"name"`
-	Slot     int          `json:"slot"`
-	Verifies []verifyJSON `json:"verifies"`
+	Name         string       `json:"name"`
+	Slot         int          `json:"slot"`
+	Verifies     []verifyJSON `json:"verifies"`
+	DebugRunning bool         `json:"debugRunning,omitempty"`
 }
 
 type verifyJSON struct {
@@ -95,7 +96,7 @@ func (SpaceFiles) LoadRegistry(root string) (*branch.Registry, error) {
 		s.Ports = &space.PortConfig{Base: j.Ports.Base, Step: j.Ports.Step, Slots: j.Ports.Slots}
 	}
 	for _, b := range j.Branches {
-		bs := branch.BranchState{Name: b.Name, Slot: b.Slot}
+		bs := branch.BranchState{Name: b.Name, Slot: b.Slot, DebugRunning: b.DebugRunning}
 		for _, v := range b.Verifies {
 			bs.Verifies = append(bs.Verifies, branch.VerifyRecord{
 				Commit: v.Commit, Result: branch.VerifyResult(v.Result), Reason: v.Reason, Time: v.Time,
@@ -114,7 +115,7 @@ func (SpaceFiles) SaveRegistry(root string, r *branch.Registry) error {
 		j.Ports = &portsTOML{Base: s.Ports.Base, Step: s.Ports.Step, Slots: s.Ports.Slots}
 	}
 	for _, b := range s.Branches {
-		bj := branchJSON{Name: b.Name, Slot: b.Slot, Verifies: []verifyJSON{}}
+		bj := branchJSON{Name: b.Name, Slot: b.Slot, Verifies: []verifyJSON{}, DebugRunning: b.DebugRunning}
 		for _, v := range b.Verifies {
 			bj.Verifies = append(bj.Verifies, verifyJSON{
 				Commit: v.Commit, Result: string(v.Result), Reason: v.Reason, Time: v.Time,

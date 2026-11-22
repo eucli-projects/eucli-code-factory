@@ -20,7 +20,6 @@ import (
 	jobapp "eucli-code-factory/internal/job/app"
 	job "eucli-code-factory/internal/job/domain"
 	mergequeueapp "eucli-code-factory/internal/mergequeue/app"
-	seedapp "eucli-code-factory/internal/seed/app"
 	spaceapp "eucli-code-factory/internal/space/app"
 	space "eucli-code-factory/internal/space/domain"
 )
@@ -34,7 +33,6 @@ type Deps struct {
 	Branches  *branchapp.Service
 	Queue     *mergequeueapp.Service   // 查看合并队列状态
 	Scheduler *mergequeueapp.Scheduler // 排队与执行一轮
-	Seeds     *seedapp.Service
 	Jobs      *jobapp.Manager
 }
 
@@ -44,7 +42,6 @@ type Server struct {
 	branches  *branchapp.Service
 	queue     *mergequeueapp.Service
 	scheduler *mergequeueapp.Scheduler
-	seeds     *seedapp.Service
 	jobs      *jobapp.Manager
 	info      api.Ping
 }
@@ -53,7 +50,7 @@ var _ api.StrictServerInterface = (*Server)(nil)
 
 // New 创建 HTTP 接口。gitInfo 描述服务器所用的 git。
 func New(d Deps, version, gitInfo string) *Server {
-	return &Server{spaces: d.Spaces, branches: d.Branches, queue: d.Queue, scheduler: d.Scheduler, seeds: d.Seeds,
+	return &Server{spaces: d.Spaces, branches: d.Branches, queue: d.Queue, scheduler: d.Scheduler,
 		jobs: d.Jobs, info: api.Ping{Version: version, ApiVersion: api.APIVersion, Git: gitInfo}}
 }
 
@@ -201,6 +198,10 @@ func (s *Server) SpaceStatus(ctx context.Context, req api.SpaceStatusRequestObje
 	}
 	for _, b := range st.Branches {
 		bs := api.BranchStatus{Name: b.Name, Slot: b.Slot, Suffix: b.Suffix, PortBase: b.PortBase, Worktree: b.Worktree}
+		if b.DebugRunning {
+			running := true
+			bs.DebugRunning = &running
+		}
 		if v := b.LastVerify; v != nil {
 			info := api.VerifyInfo{Commit: v.Commit, Result: api.VerifyInfoResult(v.Result), Time: v.Time}
 			if v.Reason != "" {
@@ -290,6 +291,37 @@ func (s *Server) BranchEnv(ctx context.Context, req api.BranchEnvRequestObject) 
 		return nil, err
 	}
 	return api.BranchEnv200JSONResponse(api.Env{Env: env}), nil
+}
+
+func (s *Server) SeedBranchData(_ context.Context, req api.SeedBranchDataRequestObject) (api.SeedBranchDataResponseObject, error) {
+	j, err := s.branchJob(req.Id, req.Body.Branch, job.KindDataSeed, func(ctx context.Context, id space.ID, name string) (any, error) {
+		return s.branches.DataSeed(ctx, id, name)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return api.SeedBranchData202JSONResponse{JobJSONResponse: j}, nil
+}
+
+func (s *Server) StartBranchInstance(_ context.Context, req api.StartBranchInstanceRequestObject) (api.StartBranchInstanceResponseObject, error) {
+	withSeed := req.Body.Seed != nil && *req.Body.Seed
+	j, err := s.branchJob(req.Id, req.Body.Branch, job.KindInstanceStart, func(ctx context.Context, id space.ID, name string) (any, error) {
+		return s.branches.InstanceStart(ctx, id, name, withSeed)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return api.StartBranchInstance202JSONResponse{JobJSONResponse: j}, nil
+}
+
+func (s *Server) StopBranchInstance(_ context.Context, req api.StopBranchInstanceRequestObject) (api.StopBranchInstanceResponseObject, error) {
+	j, err := s.branchJob(req.Id, req.Body.Branch, job.KindInstanceStop, func(ctx context.Context, id space.ID, name string) (any, error) {
+		return s.branches.InstanceStop(ctx, id, name)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return api.StopBranchInstance202JSONResponse{JobJSONResponse: j}, nil
 }
 
 func (s *Server) GetJob(ctx context.Context, req api.GetJobRequestObject) (api.GetJobResponseObject, error) {

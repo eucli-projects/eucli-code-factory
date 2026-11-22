@@ -30,7 +30,7 @@ func newQueue(t *testing.T, main string) *Queue {
 
 func enqueue(t *testing.T, q *Queue, raw string, c byte) {
 	t.Helper()
-	if err := q.Enqueue(Item{Branch: name(t, raw), Commit: commit(c), Time: t0}); err != nil {
+	if _, err := q.Enqueue(Item{Branch: name(t, raw), Commit: commit(c), Time: t0}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -45,18 +45,51 @@ func TestEnqueue(t *testing.T) {
 	if got := q.Items(); len(got) != 2 || got[0].Branch.Topic() != "b" || got[1].Branch.Topic() != "a" {
 		t.Fatalf("应按排队先后保存：%+v", got)
 	}
-	if err := q.Enqueue(Item{Branch: name(t, "001-demo/b"), Commit: commit('c'), Time: t0}); err == nil ||
+	if _, err := q.Enqueue(Item{Branch: name(t, "001-demo/b"), Commit: commit('c'), Time: t0}); err == nil ||
 		!strings.Contains(err.Error(), "重复排队") {
 		t.Fatalf("重复排队应报错，实际：%v", err)
 	}
-	if err := q.Enqueue(Item{Branch: name(t, "001-demo/c"), Commit: "abc", Time: t0}); err == nil {
+	if _, err := q.Enqueue(Item{Branch: name(t, "001-demo/c"), Commit: "abc", Time: t0}); err == nil {
 		t.Fatal("提交号不合法时应报错")
 	}
-	if err := q.Enqueue(Item{Branch: name(t, "001-demo/c"), Commit: commit('c')}); err == nil {
+	if _, err := q.Enqueue(Item{Branch: name(t, "001-demo/c"), Commit: commit('c')}); err == nil {
 		t.Fatal("缺少排队时间时应报错")
 	}
 	if it, ok := q.Item(name(t, "001-demo/a")); !ok || it.Commit != commit('a') {
 		t.Fatalf("查询排队项不对：%+v", it)
+	}
+}
+
+func TestEnqueueConflictPriority(t *testing.T) {
+	q := newQueue(t, commit('0'))
+	enqueue(t, q, "001-demo/a", 'a')
+	enqueue(t, q, "001-demo/b", 'b')
+	enqueue(t, q, "001-demo/c", 'c')
+	r1 := Round{
+		Number: 1, Start: t0, End: t0.Add(time.Minute), MainBefore: commit('0'), MainAfter: commit('1'),
+		Merged: names(t, "001-demo/a"),
+		Rejected: []BranchReason{
+			{Branch: name(t, "001-demo/b"), Reason: "冲突", Conflict: true},
+			{Branch: name(t, "001-demo/c"), Reason: "测试失败", Conflict: false},
+		},
+	}
+	if err := q.RecordRound(r1); err != nil {
+		t.Fatal(err)
+	}
+
+	// 普通新分支 d 先排队，非冲突退回分支 c 再排队；随后冲突退回分支 b 重排应自动置顶到第 1 位。
+	if pos, err := q.Enqueue(Item{Branch: name(t, "001-demo/d"), Commit: commit('d'), Time: t0}); err != nil || pos != 1 {
+		t.Fatalf("d 应排第 1：%d、%v", pos, err)
+	}
+	if pos, err := q.Enqueue(Item{Branch: name(t, "001-demo/c"), Commit: commit('c'), Time: t0}); err != nil || pos != 2 {
+		t.Fatalf("非冲突退回的 c 应排第 2：%d、%v", pos, err)
+	}
+	if pos, err := q.Enqueue(Item{Branch: name(t, "001-demo/b"), Commit: commit('b'), Time: t0}); err != nil || pos != 1 {
+		t.Fatalf("冲突退回重排的 b 应优先置顶到第 1 位：%d、%v", pos, err)
+	}
+	got := q.Items()
+	if len(got) != 3 || got[0].Branch.Topic() != "b" || !got[0].Priority || got[1].Branch.Topic() != "d" || got[2].Branch.Topic() != "c" {
+		t.Fatalf("队列顺序不对：%+v", got)
 	}
 }
 

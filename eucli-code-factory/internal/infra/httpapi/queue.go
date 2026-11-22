@@ -18,7 +18,12 @@ func (s *Server) EnqueueBranch(ctx context.Context, req api.EnqueueBranchRequest
 	if err != nil {
 		return nil, err
 	}
-	return api.EnqueueBranch200JSONResponse(api.Queued{Branch: q.Branch, Commit: q.Commit, Position: q.Position}), nil
+	resp := api.Queued{Branch: q.Branch, Commit: q.Commit, Position: q.Position}
+	if q.Priority {
+		p := true
+		resp.Priority = &p
+	}
+	return api.EnqueueBranch200JSONResponse(resp), nil
 }
 
 func (s *Server) QueueStatus(_ context.Context, req api.QueueStatusRequestObject) (api.QueueStatusResponseObject, error) {
@@ -53,7 +58,12 @@ func (s *Server) RunRound(_ context.Context, req api.RunRoundRequestObject) (api
 func queueStatus(st mergequeueapp.QueueStatus) api.QueueStatus {
 	out := api.QueueStatus{Main: st.Main, Items: []api.QueueItem{}, Rounds: []api.RoundSummary{}, Rejections: []api.Rejection{}}
 	for _, it := range st.Items {
-		out.Items = append(out.Items, api.QueueItem{Branch: it.Branch, Commit: it.Commit, Time: it.Time})
+		qi := api.QueueItem{Branch: it.Branch, Commit: it.Commit, Time: it.Time}
+		if it.Priority {
+			p := true
+			qi.Priority = &p
+		}
+		out.Items = append(out.Items, qi)
 	}
 	for _, r := range st.Rounds {
 		out.Rounds = append(out.Rounds, api.RoundSummary{Number: r.Number, Start: r.Start, End: r.End,
@@ -62,7 +72,12 @@ func queueStatus(st mergequeueapp.QueueStatus) api.QueueStatus {
 			Rejected: branchReasons(r.Rejected), RetireFailures: branchReasons(r.RetireFailures)})
 	}
 	for _, rj := range st.Rejections {
-		out.Rejections = append(out.Rejections, api.Rejection{Branch: rj.Branch, Round: rj.Round, Time: rj.Time, Reason: rj.Reason})
+		item := api.Rejection{Branch: rj.Branch, Round: rj.Round, Time: rj.Time, Reason: rj.Reason}
+		if rj.Conflict {
+			c := true
+			item.Conflict = &c
+		}
+		out.Rejections = append(out.Rejections, item)
 	}
 	return out
 }

@@ -306,50 +306,48 @@ func TestRoundInterrupted(t *testing.T) {
 	}
 }
 
-func TestRoundUpdatesSeedsAfterMainAdvances(t *testing.T) {
+func TestRoundConflictContextAndPriorityRequeue(t *testing.T) {
 	f := newFixture(t)
-	f.addBranch("012-a/x")
-	f.enqueue(t, "012-a/x")
+	a := f.addBranch("012-a/a")
+	b := f.addBranch("012-a/b")
+	f.git.conflicts[b] = a
+	f.enqueue(t, "012-a/a")
+	f.enqueue(t, "012-a/b")
 
 	res, err := f.svc.RunRound(context.Background(), spaceID)
 	if err != nil {
 		t.Fatal(err)
-	}
-	if len(f.seeds.mains) != 1 || f.seeds.mains[0] != f.mainCommit() || f.seeds.records[0] != 1 {
-		t.Fatalf("main 前进、写入轮次记录后应更新一次种子：main %v，记录数 %v", f.seeds.mains, f.seeds.records)
-	}
-	if res.Seed == nil || res.Seed.Failure != "" || res.Seed.Result == nil || res.Seed.Result.Seed.Number != 1 {
-		t.Fatalf("种子更新结果应写入本轮结果：%+v", res.Seed)
-	}
-}
-
-func TestRoundSeedFailureDoesNotFailRound(t *testing.T) {
-	f := newFixture(t)
-	a := f.addBranch("012-a/x")
-	f.seeds.err = errors.New("种子更新失败：migrate 失败：迁移 7 出错")
-	f.enqueue(t, "012-a/x")
-
-	res, err := f.svc.RunRound(context.Background(), spaceID)
-	if err != nil {
-		t.Fatalf("种子更新失败不影响本轮：%v", err)
-	}
-	if res.Seed == nil || res.Seed.Result != nil || !strings.Contains(res.Seed.Failure, "迁移 7 出错") {
-		t.Fatalf("失败原因应写入本轮结果：%+v", res.Seed)
 	}
 	checkAdvanced(t, f, *res.Round, a)
-}
+	if len(res.Round.Rejected) != 1 || res.Round.Rejected[0].Branch != "012-a/b" {
+		t.Fatalf("b 应因冲突被退回：%+v", res.Round.Rejected)
+	}
+	reason := res.Round.Rejected[0].Reason
+	if !strings.Contains(reason, "012-a/a") || !strings.Contains(reason, shortCommit(a)) || !strings.Contains(reason, shortCommit(f.main0)) {
+		t.Fatalf("冲突退回原因应说明与 main 及先叠加的分支及提交号，实际：%s", reason)
+	}
 
-func TestRoundSkipsSeedsWhenMainStays(t *testing.T) {
-	f := newFixture(t)
-	f.addBranch("012-a/x")
-	f.manifests.err = errors.New("适配器清单不合法")
-	f.enqueue(t, "012-a/x")
-
-	res, err := f.svc.RunRound(context.Background(), spaceID)
+	// 新分支 c 先排队，随后冲突退回的 b 重新排队应优先置顶到第 1 位。
+	f.addBranch("012-a/c")
+	qc, err := f.svc.Enqueue(context.Background(), spaceID, "012-a/c")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Seed != nil || len(f.seeds.mains) != 0 {
-		t.Fatalf("main 没有前进时不更新种子：%+v", res.Seed)
+	qb, err := f.svc.Enqueue(context.Background(), spaceID, "012-a/b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if qc.Position != 1 || qc.Priority || qb.Position != 1 || !qb.Priority {
+		t.Fatalf("冲突退回重排的 b 应优先置顶：c=%+v，b=%+v", qc, qb)
+	}
+	st, err := f.svc.Status(spaceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Items) != 2 || st.Items[0].Branch != "012-a/b" || !st.Items[0].Priority || st.Items[1].Branch != "012-a/c" {
+		t.Fatalf("队列状态顺序不对：%+v", st.Items)
+	}
+	if len(st.Rejections) != 1 || !st.Rejections[0].Conflict {
+		t.Fatalf("退回状态应标记 conflict=true：%+v", st.Rejections)
 	}
 }

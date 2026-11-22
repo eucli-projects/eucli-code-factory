@@ -11,7 +11,6 @@ import (
 	instanceapp "eucli-code-factory/internal/instance/app"
 	instance "eucli-code-factory/internal/instance/domain"
 	mergequeue "eucli-code-factory/internal/mergequeue/domain"
-	seedapp "eucli-code-factory/internal/seed/app"
 	spaceapp "eucli-code-factory/internal/space/app"
 	space "eucli-code-factory/internal/space/domain"
 )
@@ -20,18 +19,11 @@ import (
 type RoundResult struct {
 	Idle  bool          `json:"idle"`            // 队列为空，没有可处理的分支，未执行也未记录
 	Round *RoundSummary `json:"round,omitempty"` // 本轮摘要；Idle 时为空
-	Seed  *SeedUpdate   `json:"seed,omitempty"`  // main 前进后的种子更新；main 没有前进时为空
 }
 
-// SeedUpdate 是一轮中 main 前进后的种子更新：成功时为更新结果，失败时为原因。失败不影响本轮结果（D23）。
-type SeedUpdate struct {
-	Result  *seedapp.UpdateResult `json:"result,omitempty"`
-	Failure string                `json:"failure,omitempty"`
-}
-
-// RunRound 对开发空间执行一轮合并：核对 main（D7），检查排队分支（D3），在 integration 上叠加（D1、D2），
-// 集成测试并定位问题分支（D4、D5），main 快进到测过的提交（D6、D17），进入 main 的分支退役（D8），写入轮次记录（D9、D10），
-// main 前进时紧接着更新种子（D23）。只在读写合并队列时持有开发空间的串行化。写入记录前出错时整轮失败，main 与队列都不变。
+// RunRound 对开发空间执行一轮合并：核对 main，检查排队分支，在 integration 上叠加，
+// 集成测试并定位问题分支，main 快进到测过的提交，进入 main 的分支退役，写入轮次记录。
+// 只在读写合并队列时持有开发空间的串行化。写入记录前出错时整轮失败，main 与队列都不变。
 func (s *Service) RunRound(ctx context.Context, id space.ID) (RoundResult, error) {
 	sp, err := s.d.Spaces.Open(id)
 	if err != nil {
@@ -81,20 +73,7 @@ func (s *Service) RunRound(ctx context.Context, id space.ID) (RoundResult, error
 		return RoundResult{}, err
 	}
 	summary := summarizeRound(rec)
-	res := RoundResult{Round: &summary}
-	if mainAfter != r.main {
-		res.Seed = s.updateSeeds(ctx, id)
-	}
-	return res, nil
-}
-
-// updateSeeds 在 main 前进后更新种子。它在本轮作业内进行，与下一轮及手动的种子更新互斥；失败只记入结果。
-func (s *Service) updateSeeds(ctx context.Context, id space.ID) *SeedUpdate {
-	res, err := s.d.Seeds.Update(ctx, id)
-	if err != nil {
-		return &SeedUpdate{Failure: err.Error()}
-	}
-	return &SeedUpdate{Result: &res}
+	return RoundResult{Round: &summary}, nil
 }
 
 // record 在串行化内重新读取合并队列，写入本轮记录并保存。
@@ -141,6 +120,17 @@ func newRound(d Deps, id space.ID, sp spaceapp.Space, q *mergequeue.Queue) *roun
 
 func (r *round) reject(name branch.Name, reason string) {
 	r.rejected = append(r.rejected, mergequeue.BranchReason{Branch: name, Reason: reason})
+}
+
+func (r *round) rejectConflict(name branch.Name, reason string) {
+	r.rejected = append(r.rejected, mergequeue.BranchReason{Branch: name, Reason: reason, Conflict: true})
+}
+
+func shortCommit(c string) string {
+	if len(c) > 7 {
+		return c[:7]
+	}
+	return c
 }
 
 // sortedRejections 返回本轮退回的分支，按排队先后排列。
@@ -235,7 +225,16 @@ func (r *round) stackBatch(ctx context.Context, cands []branch.Name) ([]branch.N
 		}
 		switch {
 		case len(conflicts) > 0:
-			r.reject(n, fmt.Sprintf("叠加时发生冲突，冲突文件：%s；请变基到最新 main、重新自测后再排队", strings.Join(conflicts, "、")))
+			target := fmt.Sprintf("当前 main（%s）", shortCommit(r.main))
+			if len(kept) > 0 {
+				prior := make([]string, len(kept))
+				for i, b := range kept {
+					prior[i] = fmt.Sprintf("%s（%s）", b, shortCommit(r.queued[b.String()]))
+				}
+				target += "及本轮先叠加的分支 " + strings.Join(prior, "、")
+			}
+			r.rejectConflict(n, fmt.Sprintf("与%s叠加时发生冲突，冲突文件：%s；请变基到最新 main、重新自测后再排队（重排将优先置顶）",
+				target, strings.Join(conflicts, "、")))
 		case next == head:
 			r.reject(n, "叠加后没有任何改动：排队的提交已包含在 main 或本轮先叠加的分支中；不再需要该分支时请手动退役")
 		default:

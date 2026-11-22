@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"reflect"
 	"strings"
@@ -14,8 +13,7 @@ import (
 	space "eucli-code-factory/internal/space/domain"
 )
 
-// scriptedAdapter 按预设脚本返回每条命令的结果，并记录调用顺序与日志路径。
-// 没有预设时返回 ok；schema-version 的默认结果为 schema 版本 1。
+// scriptedAdapter 按预设脚本返回每条命令的结果，并记录调用顺序与日志路径。没有预设时返回 ok。
 type scriptedAdapter struct {
 	mu       sync.Mutex
 	calls    []adapter.Command
@@ -39,9 +37,6 @@ func (a *scriptedAdapter) Run(_ context.Context, _ adapter.Manifest, cmd adapter
 	}
 	queue := a.results[cmd]
 	if len(queue) == 0 {
-		if cmd == adapter.CmdSchemaVersion {
-			return schemaVersion(1), nil
-		}
 		return adapter.Outcome{Status: adapter.StatusOK}, nil
 	}
 	out := queue[0]
@@ -51,25 +46,12 @@ func (a *scriptedAdapter) Run(_ context.Context, _ adapter.Manifest, cmd adapter
 	return out, nil
 }
 
-func schemaVersion(v int) adapter.Outcome {
-	data, _ := json.Marshal(map[string]int{"version": v})
-	return adapter.Outcome{Status: adapter.StatusOK, Data: data}
-}
-
 type noDirs struct{}
 
 func (noDirs) Ensure(...string) error { return nil }
 func (noDirs) Reset(string) error     { return nil }
 
 func freeGate(context.Context) (func(), error) { return func() {}, nil }
-
-// schemaPreparer 像种子准备那样取得 schema 版本，使 schema-version 出现在适配器的调用顺序中；失败时报错。
-type schemaPreparer struct{ needSeed bool }
-
-func (p schemaPreparer) Prepare(ctx context.Context, inst Instance) (bool, error) {
-	_, _, err := inst.SchemaVersion(ctx)
-	return p.needSeed, err
-}
 
 func fastTimeouts() Timeouts {
 	t := DefaultTimeouts()
@@ -88,7 +70,7 @@ func failed(reason string) adapter.Outcome {
 
 func run(a *scriptedAdapter) error {
 	steps := NewSteps(a, noDirs{}, freeGate, fastTimeouts())
-	return NewTester(steps, schemaPreparer{}).Run(context.Background(), adapter.Manifest{}, testContext())
+	return NewTester(steps).Run(context.Background(), adapter.Manifest{}, testContext())
 }
 
 func TestPassingCycle(t *testing.T) {
@@ -98,10 +80,25 @@ func TestPassingCycle(t *testing.T) {
 	if err := run(a); err != nil {
 		t.Fatal(err)
 	}
-	want := []adapter.Command{adapter.CmdDeps, adapter.CmdBuild, adapter.CmdSchemaVersion, adapter.CmdStart,
-		adapter.CmdHealth, adapter.CmdHealth, adapter.CmdHealth, adapter.CmdTest, adapter.CmdStop}
+	want := []adapter.Command{adapter.CmdDeps, adapter.CmdBuild, adapter.CmdStart,
+		adapter.CmdHealth, adapter.CmdHealth, adapter.CmdHealth, adapter.CmdSeed, adapter.CmdTest, adapter.CmdStop}
 	if !reflect.DeepEqual(a.calls, want) {
 		t.Fatalf("调用顺序 = %v，应为 %v", a.calls, want)
+	}
+}
+
+func TestSeedFailureSkipsTestAndStillStops(t *testing.T) {
+	a := &scriptedAdapter{results: map[adapter.Command][]adapter.Outcome{
+		adapter.CmdSeed: {failed("基线脚本报错")},
+	}}
+	err := run(a)
+	var se *StepError
+	if !errors.As(err, &se) || se.Step != adapter.CmdSeed || se.Reason != "基线脚本报错" {
+		t.Fatalf("应报告 seed 失败，实际：%v", err)
+	}
+	want := []adapter.Command{adapter.CmdDeps, adapter.CmdBuild, adapter.CmdStart, adapter.CmdHealth, adapter.CmdSeed, adapter.CmdStop}
+	if !reflect.DeepEqual(a.calls, want) {
+		t.Fatalf("seed 失败后不应执行 test，但仍应停止实例：%v", a.calls)
 	}
 }
 
@@ -151,21 +148,6 @@ func TestBuildFailureSkipsStart(t *testing.T) {
 	}
 }
 
-func TestSeedFailureSkipsStart(t *testing.T) {
-	a := &scriptedAdapter{results: map[adapter.Command][]adapter.Outcome{
-		adapter.CmdSchemaVersion: {failed("产物损坏")},
-	}}
-	err := run(a)
-	var se *StepError
-	if !errors.As(err, &se) || se.Step != adapter.CmdSchemaVersion || se.Reason != "产物损坏" {
-		t.Fatalf("应报告种子准备失败，实际：%v", err)
-	}
-	want := []adapter.Command{adapter.CmdDeps, adapter.CmdBuild, adapter.CmdSchemaVersion}
-	if !reflect.DeepEqual(a.calls, want) {
-		t.Fatalf("种子准备失败后不应启动实例：%v", a.calls)
-	}
-}
-
 func TestNotApplicableStartSkipsHealthAndStop(t *testing.T) {
 	a := &scriptedAdapter{results: map[adapter.Command][]adapter.Outcome{
 		adapter.CmdStart: {{Status: adapter.StatusNotApplicable}},
@@ -173,36 +155,35 @@ func TestNotApplicableStartSkipsHealthAndStop(t *testing.T) {
 	if err := run(a); err != nil {
 		t.Fatal(err)
 	}
-	want := []adapter.Command{adapter.CmdDeps, adapter.CmdBuild, adapter.CmdSchemaVersion, adapter.CmdStart, adapter.CmdTest}
+	want := []adapter.Command{adapter.CmdDeps, adapter.CmdBuild, adapter.CmdStart, adapter.CmdSeed, adapter.CmdTest}
 	if !reflect.DeepEqual(a.calls, want) {
 		t.Fatalf("没有实例时不应检查就绪或停止：%v", a.calls)
 	}
 }
 
-func TestSeedCalibrationRunsBeforeTestAndStopsOnFailure(t *testing.T) {
+func TestRunDataSeedAndDebugStartStop(t *testing.T) {
+	ctx := context.Background()
 	a := &scriptedAdapter{}
-	steps := NewSteps(a, noDirs{}, freeGate, fastTimeouts())
-	if err := NewTester(steps, schemaPreparer{needSeed: true}).Run(context.Background(), adapter.Manifest{}, testContext()); err != nil {
-		t.Fatal(err)
+	tester := NewTester(NewSteps(a, noDirs{}, freeGate, fastTimeouts()))
+	applicable, err := tester.RunDataSeed(ctx, adapter.Manifest{}, testContext())
+	if err != nil || !applicable {
+		t.Fatalf("RunDataSeed 应成功：%v、%v", applicable, err)
 	}
-	want := []adapter.Command{adapter.CmdDeps, adapter.CmdBuild, adapter.CmdSchemaVersion, adapter.CmdStart,
-		adapter.CmdHealth, adapter.CmdSeed, adapter.CmdTest, adapter.CmdStop}
-	if !reflect.DeepEqual(a.calls, want) {
-		t.Fatalf("需要校准时应在就绪后、测试前调用 seed：%v，应为 %v", a.calls, want)
+	wantSeed := []adapter.Command{adapter.CmdDeps, adapter.CmdBuild, adapter.CmdStart, adapter.CmdHealth, adapter.CmdSeed, adapter.CmdStop}
+	if !reflect.DeepEqual(a.calls, wantSeed) {
+		t.Fatalf("RunDataSeed 调用顺序不对：%v", a.calls)
 	}
 
-	a = &scriptedAdapter{results: map[adapter.Command][]adapter.Outcome{
-		adapter.CmdSeed: {failed("写入基线数据失败")},
-	}}
-	steps = NewSteps(a, noDirs{}, freeGate, fastTimeouts())
-	err := NewTester(steps, schemaPreparer{needSeed: true}).Run(context.Background(), adapter.Manifest{}, testContext())
-	var se *StepError
-	if !errors.As(err, &se) || se.Step != adapter.CmdSeed || se.Reason != "写入基线数据失败" {
-		t.Fatalf("seed 失败应报错，实际：%v", err)
+	a = &scriptedAdapter{}
+	tester = NewTester(NewSteps(a, noDirs{}, freeGate, fastTimeouts()))
+	if ok, _, err := tester.StartDebug(ctx, adapter.Manifest{}, testContext(), false); err != nil || !ok {
+		t.Fatalf("StartDebug 应成功：%v、%v", ok, err)
 	}
-	wantFail := []adapter.Command{adapter.CmdDeps, adapter.CmdBuild, adapter.CmdSchemaVersion, adapter.CmdStart,
-		adapter.CmdHealth, adapter.CmdSeed, adapter.CmdStop}
-	if !reflect.DeepEqual(a.calls, wantFail) {
-		t.Fatalf("seed 失败后不应运行 test，但仍应停止实例：%v", a.calls)
+	if err := tester.StopDebug(ctx, adapter.Manifest{}, testContext()); err != nil {
+		t.Fatal(err)
+	}
+	wantDebug := []adapter.Command{adapter.CmdDeps, adapter.CmdBuild, adapter.CmdStart, adapter.CmdHealth, adapter.CmdStop}
+	if !reflect.DeepEqual(a.calls, wantDebug) {
+		t.Fatalf("StartDebug + StopDebug 调用顺序不对：%v", a.calls)
 	}
 }

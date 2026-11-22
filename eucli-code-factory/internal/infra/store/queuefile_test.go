@@ -31,19 +31,19 @@ func TestQueueRoundTripAndStrictness(t *testing.T) {
 	a, _ := branch.ParseName("012-sync-engine/storage")
 	b, _ := branch.ParseName("012-sync-engine/api")
 	for _, n := range []branch.Name{a, b} {
-		if err := q.Enqueue(mergequeue.Item{Branch: n, Commit: commit('a'), Time: at}); err != nil {
+		if _, err := q.Enqueue(mergequeue.Item{Branch: n, Commit: commit('a'), Time: at}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if err := q.RecordRound(mergequeue.Round{
 		Number: 1, Start: at, End: at.Add(3 * time.Minute), MainBefore: commit('0'), MainAfter: commit('1'),
 		Merged:         []branch.Name{a},
-		Rejected:       []mergequeue.BranchReason{{Branch: b, Reason: "集成测试失败"}},
+		Rejected:       []mergequeue.BranchReason{{Branch: b, Reason: "叠加冲突", Conflict: true}},
 		RetireFailures: []mergequeue.BranchReason{{Branch: a, Reason: "删除工作树失败"}},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := q.Enqueue(mergequeue.Item{Branch: b, Commit: commit('b'), Time: at.Add(time.Hour)}); err != nil {
+	if _, err := q.Enqueue(mergequeue.Item{Branch: b, Commit: commit('b'), Time: at.Add(time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := files.SaveQueue(root, q); err != nil {

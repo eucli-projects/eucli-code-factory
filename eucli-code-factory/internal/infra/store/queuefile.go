@@ -23,9 +23,10 @@ type queueJSON struct {
 }
 
 type queueItemJSON struct {
-	Branch string    `json:"branch"`
-	Commit string    `json:"commit"`
-	Time   time.Time `json:"time"`
+	Branch   string    `json:"branch"`
+	Commit   string    `json:"commit"`
+	Time     time.Time `json:"time"`
+	Priority bool      `json:"priority,omitempty"`
 }
 
 type roundJSON struct {
@@ -40,15 +41,17 @@ type roundJSON struct {
 }
 
 type branchReasonJSON struct {
-	Branch string `json:"branch"`
-	Reason string `json:"reason"`
+	Branch   string `json:"branch"`
+	Reason   string `json:"reason"`
+	Conflict bool   `json:"conflict,omitempty"`
 }
 
 type rejectionJSON struct {
-	Branch string    `json:"branch"`
-	Round  int       `json:"round"`
-	Time   time.Time `json:"time"`
-	Reason string    `json:"reason"`
+	Branch   string    `json:"branch"`
+	Round    int       `json:"round"`
+	Time     time.Time `json:"time"`
+	Reason   string    `json:"reason"`
+	Conflict bool      `json:"conflict,omitempty"`
 }
 
 // LoadQueue 读取合并队列状态，并校验其中的全部约束。
@@ -59,7 +62,7 @@ func (SpaceFiles) LoadQueue(root string) (*mergequeue.Queue, error) {
 	}
 	s := mergequeue.QueueState{Main: j.Main}
 	for _, it := range j.Items {
-		s.Items = append(s.Items, mergequeue.ItemState{Branch: it.Branch, Commit: it.Commit, Time: it.Time})
+		s.Items = append(s.Items, mergequeue.ItemState{Branch: it.Branch, Commit: it.Commit, Time: it.Time, Priority: it.Priority})
 	}
 	for _, r := range j.Rounds {
 		s.Rounds = append(s.Rounds, mergequeue.RoundState{
@@ -69,7 +72,7 @@ func (SpaceFiles) LoadQueue(root string) (*mergequeue.Queue, error) {
 	}
 	for _, rj := range j.Rejections {
 		s.Rejections = append(s.Rejections, mergequeue.RejectionState{
-			Branch: rj.Branch, Round: rj.Round, Time: rj.Time, Reason: rj.Reason,
+			Branch: rj.Branch, Round: rj.Round, Time: rj.Time, Reason: rj.Reason, Conflict: rj.Conflict,
 		})
 	}
 	return mergequeue.RestoreQueue(s)
@@ -80,7 +83,7 @@ func (SpaceFiles) SaveQueue(root string, q *mergequeue.Queue) error {
 	s := q.State()
 	j := queueJSON{Main: s.Main, Items: []queueItemJSON{}, Rounds: []roundJSON{}, Rejections: []rejectionJSON{}}
 	for _, it := range s.Items {
-		j.Items = append(j.Items, queueItemJSON{Branch: it.Branch, Commit: it.Commit, Time: it.Time})
+		j.Items = append(j.Items, queueItemJSON{Branch: it.Branch, Commit: it.Commit, Time: it.Time, Priority: it.Priority})
 	}
 	for _, r := range s.Rounds {
 		j.Rounds = append(j.Rounds, roundJSON{
@@ -89,7 +92,9 @@ func (SpaceFiles) SaveQueue(root string, q *mergequeue.Queue) error {
 		})
 	}
 	for _, rj := range s.Rejections {
-		j.Rejections = append(j.Rejections, rejectionJSON{Branch: rj.Branch, Round: rj.Round, Time: rj.Time, Reason: rj.Reason})
+		j.Rejections = append(j.Rejections, rejectionJSON{
+			Branch: rj.Branch, Round: rj.Round, Time: rj.Time, Reason: rj.Reason, Conflict: rj.Conflict,
+		})
 	}
 	return writeJSON(queuePath(root), j)
 }
@@ -97,7 +102,7 @@ func (SpaceFiles) SaveQueue(root string, q *mergequeue.Queue) error {
 func reasonStates(list []branchReasonJSON) []mergequeue.BranchReasonState {
 	var out []mergequeue.BranchReasonState
 	for _, br := range list {
-		out = append(out, mergequeue.BranchReasonState{Branch: br.Branch, Reason: br.Reason})
+		out = append(out, mergequeue.BranchReasonState{Branch: br.Branch, Reason: br.Reason, Conflict: br.Conflict})
 	}
 	return out
 }
@@ -105,7 +110,7 @@ func reasonStates(list []branchReasonJSON) []mergequeue.BranchReasonState {
 func reasonJSONs(list []mergequeue.BranchReasonState) []branchReasonJSON {
 	out := []branchReasonJSON{}
 	for _, br := range list {
-		out = append(out, branchReasonJSON{Branch: br.Branch, Reason: br.Reason})
+		out = append(out, branchReasonJSON{Branch: br.Branch, Reason: br.Reason, Conflict: br.Conflict})
 	}
 	return out
 }

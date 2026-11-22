@@ -91,7 +91,7 @@ func TestAdmitRound(t *testing.T) {
 	if err := Admit(New("j-3", KindRound, other, "", t0), active); err != nil {
 		t.Errorf("不同开发空间的 round 作业可以并行：%v", err)
 	}
-	for _, kind := range []Kind{KindOpen, KindVerify, KindRetire} {
+	for _, kind := range []Kind{KindOpen, KindDataSeed, KindInstanceStart, KindInstanceStop, KindVerify, KindRetire} {
 		if err := Admit(New("j-4", kind, space, "012-a/x", t0), active); err != nil {
 			t.Errorf("round 作业不阻挡 %s 作业：%v", kind, err)
 		}
@@ -103,31 +103,21 @@ func TestAdmitRound(t *testing.T) {
 	}
 }
 
-func TestAdmitSeed(t *testing.T) {
-	space, other := "0123456789abcdef", "fedcba9876543210"
-	running := func(id ID, kind Kind) Job {
-		j := New(id, kind, space, "", t0)
-		j.State = StateRunning
-		return j
-	}
-	cases := []struct{ active, candidate Kind }{
-		{KindRound, KindSeed}, {KindSeed, KindRound}, {KindSeed, KindSeed},
-	}
-	for _, c := range cases {
-		active := running("j-1", c.active)
-		err := Admit(New("j-2", c.candidate, space, "", t0), []Job{active})
-		var conflict *ConflictError
-		if !errors.As(err, &conflict) || conflict.Active.ID != "j-1" || conflict.Candidate != c.candidate {
-			t.Errorf("同一开发空间中 %s 作业进行时应拒绝 %s 作业并指出冲突的作业，实际：%v", c.active, c.candidate, err)
-		}
-		if err := Admit(New("j-3", c.candidate, other, "", t0), []Job{active}); err != nil {
-			t.Errorf("不同开发空间的 %s 与 %s 作业可以并行：%v", c.active, c.candidate, err)
-		}
-	}
-	seed := running("j-1", KindSeed)
-	for _, kind := range []Kind{KindOpen, KindVerify, KindRetire} {
-		if err := Admit(New("j-4", kind, space, "012-a/x", t0), []Job{seed}); err != nil {
-			t.Errorf("seed 作业不阻挡 %s 作业：%v", kind, err)
+func TestAdmitBranchDevKindsConflict(t *testing.T) {
+	space := "0123456789abcdef"
+	branchKinds := []Kind{KindOpen, KindDataSeed, KindInstanceStart, KindInstanceStop, KindVerify, KindRetire}
+	for _, a := range branchKinds {
+		active := New("j-1", a, space, "012-a/x", t0)
+		active.State = StateRunning
+		for _, b := range branchKinds {
+			err := Admit(New("j-2", b, space, "012-a/x", t0), []Job{active})
+			var conflict *ConflictError
+			if !errors.As(err, &conflict) || conflict.Active.ID != "j-1" || conflict.Candidate != b {
+				t.Errorf("同一分支 %s 进行时应拒绝 %s，实际：%v", a, b, err)
+			}
+			if err := Admit(New("j-3", b, space, "012-a/y", t0), []Job{active}); err != nil {
+				t.Errorf("不同分支 %s 与 %s 可以并行：%v", a, b, err)
+			}
 		}
 	}
 }

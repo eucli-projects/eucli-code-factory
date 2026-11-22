@@ -29,19 +29,18 @@ const usage = `用法：eucli-cf [--config 客户端配置文件] <命令>
   space register <路径>
   space unregister [--space ID]
   status [--space ID]
-分支（不指定时为当前目录所在的分支）：
+分支与开发期送水送电（不指定时为当前目录所在的分支）：
   branch new <任务>/<主题>          开分支（作业）
   branch retire [<分支>]            退役分支（作业）
-  verify [<分支>]                   自测（作业）
   exec [--branch 分支] -- <命令> [参数...]   以分支的环境变量在本地执行命令
-合并队列：
+  data seed [<分支>]                用当前分支的基线脚本生成干净基线数据（作业，允许未提交改动）
+  instance start [--seed] [<分支>]  构建并启动分支后台调试实例（作业，允许未提交改动）
+  instance stop [<分支>]            停止分支后台调试实例（作业）
+交卷门禁与合并队列：
+  verify [<分支>]                   提交干净后的单分支正式验货（作业）
   queue add [<分支>]                排队（不指定时为当前目录所在的分支），服务器随后自动执行一轮
   queue status [--space ID]         合并队列的状态：排队项、最近的轮次、各分支最近一次退回结果
   queue run [--space ID]            立即执行一轮（作业）；已有进行中的一轮时返回它
-种子：
-  seed list [--space ID]            种子列表：序号、schema 版本、基线脚本版本、生成方式、指纹、main 提交与时间
-  seed update [--space ID]          用 main 更新种子（作业）；main 前进后服务器也会自动更新
-  seed rebuild [--space ID]         用 main 从空数据根重铸种子（作业），用于种子损坏或清理历史残留
 作业：
   wait <作业号> [--timeout 秒]       等待作业结束，单次最多 300 秒
 
@@ -107,8 +106,10 @@ func (r *runner) run(args []string) (int, error) {
 		return exitOK, r.verify(rest)
 	case "queue":
 		return exitOK, r.queue(rest)
-	case "seed":
-		return exitOK, r.seed(rest)
+	case "data":
+		return exitOK, r.data(rest)
+	case "instance":
+		return exitOK, r.instance(rest)
 	case "exec":
 		return r.exec(rest)
 	case "wait":

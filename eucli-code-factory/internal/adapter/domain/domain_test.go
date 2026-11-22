@@ -35,34 +35,18 @@ func TestNewManifestAcceptsValidInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.Contract != ContractV2 || len(m.Commands) != len(Commands()) || len(m.Exceptions) != 1 || m.Ports != 2 {
+	if m.Contract != SupportedContract || len(m.Commands) != len(Commands()) || len(m.Exceptions) != 1 || m.Ports != 2 {
 		t.Fatalf("清单内容不对：%+v", m)
-	}
-	if !m.HasCommand(CmdSeedVersion) || !m.HasCommand(CmdSeed) {
-		t.Fatalf("契约 2 清单应包含 seed-version 与 seed：%+v", m.Commands)
-	}
-
-	// 兼容契约 1：不含 seed-version 与 seed。
-	v1 := validInput()
-	v1.Contract = ContractV1
-	v1.Commands = map[string]string{}
-	for _, c := range CommandsFor(ContractV1) {
-		v1.Commands[string(c)] = "tool " + string(c)
-	}
-	m1, err := NewManifest(v1)
-	if err != nil {
-		t.Fatalf("应兼容契约 1：%v", err)
-	}
-	if m1.Contract != ContractV1 || m1.HasCommand(CmdSeedVersion) || m1.HasCommand(CmdSeed) {
-		t.Fatalf("契约 1 清单内容不对：%+v", m1)
 	}
 }
 
 func TestNewManifestRejectsUnknownContract(t *testing.T) {
-	in := validInput()
-	in.Contract = 3
-	if _, err := NewManifest(in); err == nil || !strings.Contains(err.Error(), "契约版本 3") {
-		t.Fatalf("不认识的契约版本应当直接报错，实际：%v", err)
+	for _, bad := range []int{1, 2, 4} {
+		in := validInput()
+		in.Contract = bad
+		if _, err := NewManifest(in); err == nil || !strings.Contains(err.Error(), "契约版本") {
+			t.Fatalf("不认识的契约版本 %d 应当直接报错，实际：%v", bad, err)
+		}
 	}
 }
 
@@ -100,7 +84,7 @@ func TestContextEnvAndExecEnv(t *testing.T) {
 	if len(env) != len(contextVars) {
 		t.Fatalf("注入变量数 = %d，应为 %d", len(env), len(contextVars))
 	}
-	for _, want := range []string{"EUCLI_CF_CONTRACT=2", "EUCLI_CF_INSTANCE_SUFFIX=012-x", "EUCLI_CF_PORT_BASE=20020"} {
+	for _, want := range []string{"EUCLI_CF_CONTRACT=3", "EUCLI_CF_INSTANCE_SUFFIX=012-x", "EUCLI_CF_PORT_BASE=20020"} {
 		if !contains(env, want) {
 			t.Errorf("注入变量缺少 %s：%v", want, env)
 		}
@@ -113,20 +97,6 @@ func TestContextEnvAndExecEnv(t *testing.T) {
 	exec := m.ExecEnv(c)
 	if want := "CARGO_TARGET_DIR=" + c.Runtime.QuickBuild; !contains(exec, want) {
 		t.Errorf("快速构建变量应展开为 %s：%v", want, exec)
-	}
-
-	v1 := validInput()
-	v1.Contract = ContractV1
-	v1.Commands = map[string]string{}
-	for _, cmd := range CommandsFor(ContractV1) {
-		v1.Commands[string(cmd)] = "tool " + string(cmd)
-	}
-	m1, err := NewManifest(v1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !contains(m1.Env(c), "EUCLI_CF_CONTRACT=1") {
-		t.Errorf("契约 1 清单注入的 EUCLI_CF_CONTRACT 应为 1：%v", m1.Env(c))
 	}
 }
 
@@ -151,7 +121,7 @@ func TestInterpret(t *testing.T) {
 	if err != nil || failed.Reason != "3 项不通过" {
 		t.Fatalf("失败结果解读不对：%+v，%v", failed, err)
 	}
-	if na, err := Interpret(CmdMigrate, 0, []byte(`{"status":"not-applicable"}`)); err != nil || na.Status != StatusNotApplicable {
+	if na, err := Interpret(CmdSeed, 0, []byte(`{"status":"not-applicable"}`)); err != nil || na.Status != StatusNotApplicable {
 		t.Fatalf("不适用结果解读不对：%+v，%v", na, err)
 	}
 

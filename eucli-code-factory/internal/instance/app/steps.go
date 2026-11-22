@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -24,19 +25,15 @@ type Dirs interface {
 
 // Timeouts 是各命令的时限，以及等待实例就绪的上限与轮询间隔。
 type Timeouts struct {
-	Deps, Build, Start, Health, Stop, Test time.Duration
-	SchemaVersion, Migrate                 time.Duration
-	SeedVersion, Seed                      time.Duration
-	Ready, HealthInterval                  time.Duration
+	Deps, Build, Start, Health, Stop, Seed, Test time.Duration
+	Ready, HealthInterval                        time.Duration
 }
 
 // DefaultTimeouts 返回默认时限。
 func DefaultTimeouts() Timeouts {
 	return Timeouts{
 		Deps: 10 * time.Minute, Build: 30 * time.Minute, Start: 2 * time.Minute,
-		Health: 30 * time.Second, Stop: 2 * time.Minute, Test: 30 * time.Minute,
-		SchemaVersion: 2 * time.Minute, Migrate: 30 * time.Minute,
-		SeedVersion: 2 * time.Minute, Seed: 30 * time.Minute,
+		Health: 30 * time.Second, Stop: 2 * time.Minute, Seed: 30 * time.Minute, Test: 30 * time.Minute,
 		Ready: 2 * time.Minute, HealthInterval: time.Second,
 	}
 }
@@ -49,8 +46,8 @@ type StepError struct {
 
 func (e *StepError) Error() string { return fmt.Sprintf("%s 失败：%s", e.Step, e.Reason) }
 
-// Steps 执行实例的各个步骤：准备目录、依赖、构建、schema 版本、迁移、启动、等待就绪、测试、停止。
-// 实例测试与种子更新都由这些步骤组合而成。
+// Steps 执行实例的各个步骤：准备目录、依赖、构建、启动、等待就绪、生成基线数据、测试、停止。
+// 门禁实例测试、开发期基线数据准备与调试实例启停都由这些步骤组合而成。
 type Steps struct {
 	adapter      Adapter
 	dirs         Dirs
@@ -92,6 +89,16 @@ func (i Instance) PrepareDirs() error {
 	return i.s.dirs.Ensure(i.c.Runtime.Deps, i.c.Runtime.QuickBuild)
 }
 
+// PrepareKeepData 清空构建产物目录与日志目录，保留已有数据根（不存在时创建），并确保依赖与快速构建目录存在。
+func (i Instance) PrepareKeepData() error {
+	for _, p := range []string{i.c.Runtime.Build, i.logDir} {
+		if err := i.s.dirs.Reset(p); err != nil {
+			return err
+		}
+	}
+	return i.s.dirs.Ensure(i.c.Runtime.Instance, i.c.Runtime.Deps, i.c.Runtime.QuickBuild)
+}
+
 // Deps 准备依赖。
 func (i Instance) Deps(ctx context.Context) error {
 	_, err := i.step(ctx, adapter.CmdDeps, i.s.t.Deps)
@@ -109,57 +116,40 @@ func (i Instance) Build(ctx context.Context) error {
 	return err
 }
 
-// SchemaVersion 取得构建产物的 schema 版本（D13）；not-applicable 时 applicable 为 false，应用没有 schema。
-func (i Instance) SchemaVersion(ctx context.Context) (version int, applicable bool, err error) {
-	out, err := i.run(ctx, adapter.CmdSchemaVersion, i.s.t.SchemaVersion)
-	if err == nil {
-		version, applicable, err = adapter.SchemaVersion(out)
-	}
+// Seed 执行当前分支的基线数据生成脚本；返回命令是否适用（not-applicable 时 applicable 为 false）。
+func (i Instance) Seed(ctx context.Context) (applicable bool, err error) {
+	out, err := i.step(ctx, adapter.CmdSeed, i.s.t.Seed)
 	if err != nil {
-		return 0, false, &StepError{Step: adapter.CmdSchemaVersion, Reason: err.Error()}
+		return false, err
 	}
-	return version, applicable, nil
+	return out.Status == adapter.StatusOK, nil
 }
 
-// Migrate 以只迁移模式把数据根中的数据升级到构建产物的 schema 版本。
-func (i Instance) Migrate(ctx context.Context) error {
-	_, err := i.step(ctx, adapter.CmdMigrate, i.s.t.Migrate)
-	return err
-}
-
-// SeedVersion 取得基线数据脚本的版本标识；契约 1 或命令返回 not-applicable 时 applicable 为 false。
-func (i Instance) SeedVersion(ctx context.Context) (version string, applicable bool, err error) {
-	if i.m.Contract == adapter.ContractV1 {
-		return "", false, nil
-	}
-	out, err := i.run(ctx, adapter.CmdSeedVersion, i.s.t.SeedVersion)
-	if err == nil {
-		version, applicable, err = adapter.SeedVersion(out)
-	}
-	if err != nil {
-		return "", false, &StepError{Step: adapter.CmdSeedVersion, Reason: err.Error()}
-	}
-	return version, applicable, nil
-}
-
-// Seed 对运行中的实例执行基线数据全量幂等校准；契约 1 时不做任何事。
-func (i Instance) Seed(ctx context.Context) error {
-	if i.m.Contract == adapter.ContractV1 {
-		return nil
-	}
-	_, err := i.step(ctx, adapter.CmdSeed, i.s.t.Seed)
-	return err
-}
-
-// Test 执行测试。
+// Test 执行仓库长期保留的正式回归测试。
 func (i Instance) Test(ctx context.Context) error {
 	_, err := i.step(ctx, adapter.CmdTest, i.s.t.Test)
 	return err
 }
 
-// Smoke 冒烟检查：启动实例、等待就绪，然后停止。
-func (i Instance) Smoke(ctx context.Context) error {
-	return i.WhileRunning(ctx, func(context.Context) error { return nil })
+// StartAndKeepRunning 启动实例并等待就绪，若 withSeed 为真则在就绪后执行 seed；成功后保持实例在后台运行。
+// start 为 not-applicable 时返回 applicable=false 且不启动；等待就绪或 seed 失败时必定先停止实例再报错。
+func (i Instance) StartAndKeepRunning(ctx context.Context, withSeed bool) (applicable bool, startData json.RawMessage, err error) {
+	started, err := i.step(ctx, adapter.CmdStart, i.s.t.Start)
+	if err != nil {
+		return false, nil, err
+	}
+	if started.Status == adapter.StatusNotApplicable {
+		return false, nil, nil
+	}
+	if err := i.waitReady(ctx); err != nil {
+		return false, nil, errors.Join(err, i.Stop(ctx))
+	}
+	if withSeed {
+		if _, err := i.Seed(ctx); err != nil {
+			return false, nil, errors.Join(err, i.Stop(ctx))
+		}
+	}
+	return true, started.Data, nil
 }
 
 // WhileRunning 启动实例，等待就绪后执行 during；启动成功后无论结果如何都会停止实例。
@@ -171,7 +161,7 @@ func (i Instance) WhileRunning(ctx context.Context, during func(ctx context.Cont
 	}
 	if started.Status == adapter.StatusOK {
 		defer func() {
-			if serr := i.stop(ctx); serr != nil {
+			if serr := i.Stop(ctx); serr != nil {
 				err = errors.Join(err, serr)
 			}
 		}()
@@ -182,8 +172,8 @@ func (i Instance) WhileRunning(ctx context.Context, during func(ctx context.Cont
 	return during(ctx)
 }
 
-// stop 停止实例。停止不受调用方取消的影响：实例不能留在后台。
-func (i Instance) stop(ctx context.Context) error {
+// Stop 停止实例。停止不受调用方取消的影响：实例不能留在后台。
+func (i Instance) Stop(ctx context.Context) error {
 	_, err := i.step(context.WithoutCancel(ctx), adapter.CmdStop, i.s.t.Stop)
 	return err
 }
