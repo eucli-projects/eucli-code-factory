@@ -17,6 +17,7 @@ import (
 	"eucli-code-factory/internal/api"
 	branchapp "eucli-code-factory/internal/branch/app"
 	branch "eucli-code-factory/internal/branch/domain"
+	feedbackapp "eucli-code-factory/internal/feedback/app"
 	jobapp "eucli-code-factory/internal/job/app"
 	job "eucli-code-factory/internal/job/domain"
 	mergequeueapp "eucli-code-factory/internal/mergequeue/app"
@@ -34,6 +35,7 @@ type Deps struct {
 	Queue     *mergequeueapp.Service   // 查看合并队列状态
 	Scheduler *mergequeueapp.Scheduler // 排队与执行一轮
 	Jobs      *jobapp.Manager
+	Feedback  *feedbackapp.Service
 }
 
 // Server 实现生成的严格服务器接口。
@@ -43,6 +45,7 @@ type Server struct {
 	queue     *mergequeueapp.Service
 	scheduler *mergequeueapp.Scheduler
 	jobs      *jobapp.Manager
+	feedback  *feedbackapp.Service
 	info      api.Ping
 }
 
@@ -51,7 +54,7 @@ var _ api.StrictServerInterface = (*Server)(nil)
 // New 创建 HTTP 接口。gitInfo 描述服务器所用的 git。
 func New(d Deps, version, gitInfo string) *Server {
 	return &Server{spaces: d.Spaces, branches: d.Branches, queue: d.Queue, scheduler: d.Scheduler,
-		jobs: d.Jobs, info: api.Ping{Version: version, ApiVersion: api.APIVersion, Git: gitInfo}}
+		jobs: d.Jobs, feedback: d.Feedback, info: api.Ping{Version: version, ApiVersion: api.APIVersion, Git: gitInfo}}
 }
 
 // Handler 返回带 Key 与接口版本检查的 HTTP 处理器。keySHA256 是 Key 的 SHA-256 十六进制值。

@@ -231,6 +231,89 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/Job" }
         default: { $ref: "#/components/responses/Error" }
+  /v1/guides:
+    get:
+      operationId: listGuides
+      summary: 列出服务器内嵌的面向人与 AI 的指南目录
+      responses:
+        "200":
+          description: 指南目录
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GuideList" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/guides/{name}:
+    get:
+      operationId: getGuide
+      summary: 获取指定指南的原始 Markdown 全文
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: 指南全文
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Guide" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/feedback:
+    get:
+      operationId: listFeedback
+      summary: 列出对本开发体系的反馈记录
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { type: string, enum: [open, resolved, dismissed, all] }
+        - name: kind
+          in: query
+          required: false
+          schema: { type: string, enum: [pain, bug, idea, doc] }
+      responses:
+        "200":
+          description: 反馈列表
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FeedbackList" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: addFeedback
+      summary: 提交一条对本开发体系的反馈记录
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AddFeedbackRequest" }
+      responses:
+        "201":
+          description: 已创建的反馈记录
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FeedbackEntry" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/feedback/{id}:
+    patch:
+      operationId: updateFeedback
+      summary: 更新反馈记录的处理状态与备注
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateFeedbackRequest" }
+      responses:
+        "200":
+          description: 更新后的反馈记录
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FeedbackEntry" }
+        default: { $ref: "#/components/responses/Error" }
 components:
   securitySchemes:
     bearerAuth:
@@ -434,3 +517,66 @@ components:
         created: { type: string, format: date-time }
         started: { type: string, format: date-time }
         finished: { type: string, format: date-time }
+    GuideMeta:
+      type: object
+      required: [name, title, summary, when]
+      properties:
+        name: { type: string, description: 指南短名称，如 mindset、usage、onboard }
+        title: { type: string, description: 指南标题 }
+        summary: { type: string, description: 简要说明 }
+        when: { type: string, description: 建议阅读时机 }
+    GuideList:
+      type: object
+      required: [guides]
+      properties:
+        guides:
+          type: array
+          items: { $ref: "#/components/schemas/GuideMeta" }
+    Guide:
+      type: object
+      required: [name, title, summary, when, content]
+      properties:
+        name: { type: string }
+        title: { type: string }
+        summary: { type: string }
+        when: { type: string }
+        content: { type: string, description: 原始 Markdown 正文 }
+    AddFeedbackRequest:
+      type: object
+      required: [kind, title, detail]
+      properties:
+        kind: { type: string, enum: [pain, bug, idea, doc] }
+        title: { type: string, description: 简短标题 }
+        detail: { type: string, description: 详细说明：当时想做什么、卡在哪里、希望如何改进 }
+        cwd: { type: string, description: 提交时的工作目录，供服务器自动补充空间与分支上下文 }
+        space: { type: string, description: 可选，显式指定开发空间 ID }
+        branch: { type: string, description: 可选，显式指定分支名 }
+    UpdateFeedbackRequest:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [open, resolved, dismissed] }
+        note: { type: string, description: 可选的处理备注 }
+    FeedbackEntry:
+      type: object
+      required: [id, createdAt, kind, title, detail, status]
+      properties:
+        id: { type: string }
+        createdAt: { type: string, format: date-time }
+        kind: { type: string, enum: [pain, bug, idea, doc] }
+        title: { type: string }
+        detail: { type: string }
+        status: { type: string, enum: [open, resolved, dismissed] }
+        note: { type: string }
+        resolvedAt: { type: string, format: date-time }
+        spaceId: { type: string }
+        spaceRoot: { type: string }
+        branch: { type: string }
+        serverVersion: { type: string }
+    FeedbackList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/FeedbackEntry" }

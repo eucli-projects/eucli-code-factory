@@ -20,36 +20,105 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for AddFeedbackRequestKind.
+const (
+	AddFeedbackRequestKindBug  AddFeedbackRequestKind = "bug"
+	AddFeedbackRequestKindDoc  AddFeedbackRequestKind = "doc"
+	AddFeedbackRequestKindIdea AddFeedbackRequestKind = "idea"
+	AddFeedbackRequestKindPain AddFeedbackRequestKind = "pain"
+)
+
+// Valid indicates whether the value is a known member of the AddFeedbackRequestKind enum.
+func (e AddFeedbackRequestKind) Valid() bool {
+	switch e {
+	case AddFeedbackRequestKindBug:
+		return true
+	case AddFeedbackRequestKindDoc:
+		return true
+	case AddFeedbackRequestKindIdea:
+		return true
+	case AddFeedbackRequestKindPain:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FeedbackEntryKind.
+const (
+	FeedbackEntryKindBug  FeedbackEntryKind = "bug"
+	FeedbackEntryKindDoc  FeedbackEntryKind = "doc"
+	FeedbackEntryKindIdea FeedbackEntryKind = "idea"
+	FeedbackEntryKindPain FeedbackEntryKind = "pain"
+)
+
+// Valid indicates whether the value is a known member of the FeedbackEntryKind enum.
+func (e FeedbackEntryKind) Valid() bool {
+	switch e {
+	case FeedbackEntryKindBug:
+		return true
+	case FeedbackEntryKindDoc:
+		return true
+	case FeedbackEntryKindIdea:
+		return true
+	case FeedbackEntryKindPain:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FeedbackEntryStatus.
+const (
+	FeedbackEntryStatusDismissed FeedbackEntryStatus = "dismissed"
+	FeedbackEntryStatusOpen      FeedbackEntryStatus = "open"
+	FeedbackEntryStatusResolved  FeedbackEntryStatus = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the FeedbackEntryStatus enum.
+func (e FeedbackEntryStatus) Valid() bool {
+	switch e {
+	case FeedbackEntryStatusDismissed:
+		return true
+	case FeedbackEntryStatusOpen:
+		return true
+	case FeedbackEntryStatusResolved:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for JobKind.
 const (
-	DataSeed      JobKind = "data-seed"
-	Init          JobKind = "init"
-	InstanceStart JobKind = "instance-start"
-	InstanceStop  JobKind = "instance-stop"
-	Open          JobKind = "open"
-	Retire        JobKind = "retire"
-	Round         JobKind = "round"
-	Verify        JobKind = "verify"
+	JobKindDataSeed      JobKind = "data-seed"
+	JobKindInit          JobKind = "init"
+	JobKindInstanceStart JobKind = "instance-start"
+	JobKindInstanceStop  JobKind = "instance-stop"
+	JobKindOpen          JobKind = "open"
+	JobKindRetire        JobKind = "retire"
+	JobKindRound         JobKind = "round"
+	JobKindVerify        JobKind = "verify"
 )
 
 // Valid indicates whether the value is a known member of the JobKind enum.
 func (e JobKind) Valid() bool {
 	switch e {
-	case DataSeed:
+	case JobKindDataSeed:
 		return true
-	case Init:
+	case JobKindInit:
 		return true
-	case InstanceStart:
+	case JobKindInstanceStart:
 		return true
-	case InstanceStop:
+	case JobKindInstanceStop:
 		return true
-	case Open:
+	case JobKindOpen:
 		return true
-	case Retire:
+	case JobKindRetire:
 		return true
-	case Round:
+	case JobKindRound:
 		return true
-	case Verify:
+	case JobKindVerify:
 		return true
 	default:
 		return false
@@ -104,6 +173,27 @@ func (e LocationArea) Valid() bool {
 	}
 }
 
+// Defines values for UpdateFeedbackRequestStatus.
+const (
+	UpdateFeedbackRequestStatusDismissed UpdateFeedbackRequestStatus = "dismissed"
+	UpdateFeedbackRequestStatusOpen      UpdateFeedbackRequestStatus = "open"
+	UpdateFeedbackRequestStatusResolved  UpdateFeedbackRequestStatus = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the UpdateFeedbackRequestStatus enum.
+func (e UpdateFeedbackRequestStatus) Valid() bool {
+	switch e {
+	case UpdateFeedbackRequestStatusDismissed:
+		return true
+	case UpdateFeedbackRequestStatusOpen:
+		return true
+	case UpdateFeedbackRequestStatusResolved:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for VerifyInfoResult.
 const (
 	VerifyInfoResultFailed VerifyInfoResult = "failed"
@@ -121,6 +211,76 @@ func (e VerifyInfoResult) Valid() bool {
 		return false
 	}
 }
+
+// Defines values for ListFeedbackParamsStatus.
+const (
+	ListFeedbackParamsStatusAll       ListFeedbackParamsStatus = "all"
+	ListFeedbackParamsStatusDismissed ListFeedbackParamsStatus = "dismissed"
+	ListFeedbackParamsStatusOpen      ListFeedbackParamsStatus = "open"
+	ListFeedbackParamsStatusResolved  ListFeedbackParamsStatus = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the ListFeedbackParamsStatus enum.
+func (e ListFeedbackParamsStatus) Valid() bool {
+	switch e {
+	case ListFeedbackParamsStatusAll:
+		return true
+	case ListFeedbackParamsStatusDismissed:
+		return true
+	case ListFeedbackParamsStatusOpen:
+		return true
+	case ListFeedbackParamsStatusResolved:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListFeedbackParamsKind.
+const (
+	ListFeedbackParamsKindBug  ListFeedbackParamsKind = "bug"
+	ListFeedbackParamsKindDoc  ListFeedbackParamsKind = "doc"
+	ListFeedbackParamsKindIdea ListFeedbackParamsKind = "idea"
+	ListFeedbackParamsKindPain ListFeedbackParamsKind = "pain"
+)
+
+// Valid indicates whether the value is a known member of the ListFeedbackParamsKind enum.
+func (e ListFeedbackParamsKind) Valid() bool {
+	switch e {
+	case ListFeedbackParamsKindBug:
+		return true
+	case ListFeedbackParamsKindDoc:
+		return true
+	case ListFeedbackParamsKindIdea:
+		return true
+	case ListFeedbackParamsKindPain:
+		return true
+	default:
+		return false
+	}
+}
+
+// AddFeedbackRequest defines model for AddFeedbackRequest.
+type AddFeedbackRequest struct {
+	// Branch 可选，显式指定分支名
+	Branch *string `json:"branch,omitempty"`
+
+	// Cwd 提交时的工作目录，供服务器自动补充空间与分支上下文
+	Cwd *string `json:"cwd,omitempty"`
+
+	// Detail 详细说明：当时想做什么、卡在哪里、希望如何改进
+	Detail string                 `json:"detail"`
+	Kind   AddFeedbackRequestKind `json:"kind"`
+
+	// Space 可选，显式指定开发空间 ID
+	Space *string `json:"space,omitempty"`
+
+	// Title 简短标题
+	Title string `json:"title"`
+}
+
+// AddFeedbackRequestKind defines model for AddFeedbackRequest.Kind.
+type AddFeedbackRequestKind string
 
 // BranchReason defines model for BranchReason.
 type BranchReason struct {
@@ -153,6 +313,63 @@ type Env struct {
 // Error defines model for Error.
 type Error struct {
 	Error string `json:"error"`
+}
+
+// FeedbackEntry defines model for FeedbackEntry.
+type FeedbackEntry struct {
+	Branch        *string             `json:"branch,omitempty"`
+	CreatedAt     time.Time           `json:"createdAt"`
+	Detail        string              `json:"detail"`
+	Id            string              `json:"id"`
+	Kind          FeedbackEntryKind   `json:"kind"`
+	Note          *string             `json:"note,omitempty"`
+	ResolvedAt    *time.Time          `json:"resolvedAt,omitempty"`
+	ServerVersion *string             `json:"serverVersion,omitempty"`
+	SpaceId       *string             `json:"spaceId,omitempty"`
+	SpaceRoot     *string             `json:"spaceRoot,omitempty"`
+	Status        FeedbackEntryStatus `json:"status"`
+	Title         string              `json:"title"`
+}
+
+// FeedbackEntryKind defines model for FeedbackEntry.Kind.
+type FeedbackEntryKind string
+
+// FeedbackEntryStatus defines model for FeedbackEntry.Status.
+type FeedbackEntryStatus string
+
+// FeedbackList defines model for FeedbackList.
+type FeedbackList struct {
+	Items []FeedbackEntry `json:"items"`
+}
+
+// Guide defines model for Guide.
+type Guide struct {
+	// Content 原始 Markdown 正文
+	Content string `json:"content"`
+	Name    string `json:"name"`
+	Summary string `json:"summary"`
+	Title   string `json:"title"`
+	When    string `json:"when"`
+}
+
+// GuideList defines model for GuideList.
+type GuideList struct {
+	Guides []GuideMeta `json:"guides"`
+}
+
+// GuideMeta defines model for GuideMeta.
+type GuideMeta struct {
+	// Name 指南短名称，如 mindset、usage、onboard
+	Name string `json:"name"`
+
+	// Summary 简要说明
+	Summary string `json:"summary"`
+
+	// Title 指南标题
+	Title string `json:"title"`
+
+	// When 建议阅读时机
+	When string `json:"when"`
 }
 
 // InitRequest defines model for InitRequest.
@@ -315,6 +532,16 @@ type Status struct {
 	Root       string         `json:"root"`
 }
 
+// UpdateFeedbackRequest defines model for UpdateFeedbackRequest.
+type UpdateFeedbackRequest struct {
+	// Note 可选的处理备注
+	Note   *string                     `json:"note,omitempty"`
+	Status UpdateFeedbackRequestStatus `json:"status"`
+}
+
+// UpdateFeedbackRequestStatus defines model for UpdateFeedbackRequest.Status.
+type UpdateFeedbackRequestStatus string
+
 // VerifyInfo defines model for VerifyInfo.
 type VerifyInfo struct {
 	Commit string           `json:"commit"`
@@ -332,10 +559,28 @@ type SpaceID = string
 // Branch defines model for Branch.
 type Branch = BranchRequest
 
+// ListFeedbackParams defines parameters for ListFeedback.
+type ListFeedbackParams struct {
+	Status *ListFeedbackParamsStatus `form:"status,omitempty" json:"status,omitempty"`
+	Kind   *ListFeedbackParamsKind   `form:"kind,omitempty" json:"kind,omitempty"`
+}
+
+// ListFeedbackParamsStatus defines parameters for ListFeedback.
+type ListFeedbackParamsStatus string
+
+// ListFeedbackParamsKind defines parameters for ListFeedback.
+type ListFeedbackParamsKind string
+
 // GetJobParams defines parameters for GetJob.
 type GetJobParams struct {
 	Wait *int `form:"wait,omitempty" json:"wait,omitempty"`
 }
+
+// AddFeedbackJSONRequestBody defines body for AddFeedback for application/json ContentType.
+type AddFeedbackJSONRequestBody = AddFeedbackRequest
+
+// UpdateFeedbackJSONRequestBody defines body for UpdateFeedback for application/json ContentType.
+type UpdateFeedbackJSONRequestBody = UpdateFeedbackRequest
 
 // ResolveJSONRequestBody defines body for Resolve for application/json ContentType.
 type ResolveJSONRequestBody = PathRequest
@@ -443,6 +688,49 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 
 // The interface specification for the client above.
 type ClientInterface interface {
+
+	// ListFeedback 列出对本开发体系的反馈记录
+	//
+	// Corresponds with GET /v1/feedback (the `ListFeedback` operationId).
+	ListFeedback(ctx context.Context, params *ListFeedbackParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddFeedbackWithBody 提交一条对本开发体系的反馈记录
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/feedback (the `AddFeedback` operationId).
+	AddFeedbackWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddFeedback 提交一条对本开发体系的反馈记录
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/feedback (the `AddFeedback` operationId).
+	AddFeedback(ctx context.Context, body AddFeedbackJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateFeedbackWithBody 更新反馈记录的处理状态与备注
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /v1/feedback/{id} (the `UpdateFeedback` operationId).
+	UpdateFeedbackWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateFeedback 更新反馈记录的处理状态与备注
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /v1/feedback/{id} (the `UpdateFeedback` operationId).
+	UpdateFeedback(ctx context.Context, id string, body UpdateFeedbackJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListGuides 列出服务器内嵌的面向人与 AI 的指南目录
+	//
+	// Corresponds with GET /v1/guides (the `ListGuides` operationId).
+	ListGuides(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetGuide 获取指定指南的原始 Markdown 全文
+	//
+	// Corresponds with GET /v1/guides/{name} (the `GetGuide` operationId).
+	GetGuide(ctx context.Context, name string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetJob 查询作业；wait 大于 0 时最多等待这么多秒，直到作业结束
 	//
@@ -632,6 +920,119 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/spaces/{id}/status (the `SpaceStatus` operationId).
 	SpaceStatus(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+// ListFeedback 列出对本开发体系的反馈记录
+//
+// Corresponds with GET /v1/feedback (the `ListFeedback` operationId).
+func (c *Client) ListFeedback(ctx context.Context, params *ListFeedbackParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListFeedbackRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddFeedbackWithBody 提交一条对本开发体系的反馈记录
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/feedback (the `AddFeedback` operationId).
+func (c *Client) AddFeedbackWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddFeedbackRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddFeedback 提交一条对本开发体系的反馈记录
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/feedback (the `AddFeedback` operationId).
+func (c *Client) AddFeedback(ctx context.Context, body AddFeedbackJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddFeedbackRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateFeedbackWithBody 更新反馈记录的处理状态与备注
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /v1/feedback/{id} (the `UpdateFeedback` operationId).
+func (c *Client) UpdateFeedbackWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateFeedbackRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateFeedback 更新反馈记录的处理状态与备注
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /v1/feedback/{id} (the `UpdateFeedback` operationId).
+func (c *Client) UpdateFeedback(ctx context.Context, id string, body UpdateFeedbackJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateFeedbackRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListGuides 列出服务器内嵌的面向人与 AI 的指南目录
+//
+// Corresponds with GET /v1/guides (the `ListGuides` operationId).
+func (c *Client) ListGuides(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListGuidesRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetGuide 获取指定指南的原始 Markdown 全文
+//
+// Corresponds with GET /v1/guides/{name} (the `GetGuide` operationId).
+func (c *Client) GetGuide(ctx context.Context, name string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetGuideRequest(c.Server, name)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 // GetJob 查询作业；wait 大于 0 时最多等待这么多秒，直到作业结束
@@ -1111,6 +1512,220 @@ func (c *Client) SpaceStatus(ctx context.Context, id SpaceID, reqEditors ...Requ
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// NewListFeedbackRequest constructs an http.Request for the ListFeedback method
+func NewListFeedbackRequest(server string, params *ListFeedbackParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/feedback")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Status != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "status", *params.Status, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Kind != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "kind", *params.Kind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAddFeedbackRequest calls the generic AddFeedback builder with application/json body
+func NewAddFeedbackRequest(server string, body AddFeedbackJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddFeedbackRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewAddFeedbackRequestWithBody constructs an http.Request for the AddFeedback method, with any body, and a specified content type
+func NewAddFeedbackRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/feedback")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewUpdateFeedbackRequest calls the generic UpdateFeedback builder with application/json body
+func NewUpdateFeedbackRequest(server string, id string, body UpdateFeedbackJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateFeedbackRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewUpdateFeedbackRequestWithBody constructs an http.Request for the UpdateFeedback method, with any body, and a specified content type
+func NewUpdateFeedbackRequestWithBody(server string, id string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/feedback/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListGuidesRequest constructs an http.Request for the ListGuides method
+func NewListGuidesRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/guides")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetGuideRequest constructs an http.Request for the GetGuide method
+func NewGetGuideRequest(server string, name string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/guides/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
 }
 
 // NewGetJobRequest constructs an http.Request for the GetJob method
@@ -1904,6 +2519,55 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
+	// ListFeedbackWithResponse 列出对本开发体系的反馈记录
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/feedback (the `ListFeedback` operationId).
+	ListFeedbackWithResponse(ctx context.Context, params *ListFeedbackParams, reqEditors ...RequestEditorFn) (*ListFeedbackResponse, error)
+
+	// AddFeedbackWithBodyWithResponse 提交一条对本开发体系的反馈记录
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/feedback (the `AddFeedback` operationId).
+	AddFeedbackWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddFeedbackResponse, error)
+
+	// AddFeedbackWithResponse 提交一条对本开发体系的反馈记录
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/feedback (the `AddFeedback` operationId).
+	AddFeedbackWithResponse(ctx context.Context, body AddFeedbackJSONRequestBody, reqEditors ...RequestEditorFn) (*AddFeedbackResponse, error)
+
+	// UpdateFeedbackWithBodyWithResponse 更新反馈记录的处理状态与备注
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /v1/feedback/{id} (the `UpdateFeedback` operationId).
+	UpdateFeedbackWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateFeedbackResponse, error)
+
+	// UpdateFeedbackWithResponse 更新反馈记录的处理状态与备注
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /v1/feedback/{id} (the `UpdateFeedback` operationId).
+	UpdateFeedbackWithResponse(ctx context.Context, id string, body UpdateFeedbackJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateFeedbackResponse, error)
+
+	// ListGuidesWithResponse 列出服务器内嵌的面向人与 AI 的指南目录
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/guides (the `ListGuides` operationId).
+	ListGuidesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListGuidesResponse, error)
+
+	// GetGuideWithResponse 获取指定指南的原始 Markdown 全文
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/guides/{name} (the `GetGuide` operationId).
+	GetGuideWithResponse(ctx context.Context, name string, reqEditors ...RequestEditorFn) (*GetGuideResponse, error)
+
 	// GetJobWithResponse 查询作业；wait 大于 0 时最多等待这么多秒，直到作业结束
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -2106,6 +2770,246 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/spaces/{id}/status (the `SpaceStatus` operationId).
 	SpaceStatusWithResponse(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*SpaceStatusResponse, error)
+}
+
+type ListFeedbackResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FeedbackList
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListFeedbackResponse) GetJSON200() *FeedbackList {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r ListFeedbackResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListFeedbackResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListFeedbackResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListFeedbackResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListFeedbackResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AddFeedbackResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *FeedbackEntry
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r AddFeedbackResponse) GetJSON201() *FeedbackEntry {
+	return r.JSON201
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AddFeedbackResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AddFeedbackResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddFeedbackResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddFeedbackResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddFeedbackResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateFeedbackResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FeedbackEntry
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateFeedbackResponse) GetJSON200() *FeedbackEntry {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r UpdateFeedbackResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateFeedbackResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateFeedbackResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateFeedbackResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateFeedbackResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListGuidesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GuideList
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListGuidesResponse) GetJSON200() *GuideList {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r ListGuidesResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListGuidesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListGuidesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListGuidesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListGuidesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetGuideResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Guide
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetGuideResponse) GetJSON200() *Guide {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r GetGuideResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetGuideResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetGuideResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetGuideResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetGuideResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
 }
 
 type GetJobResponse struct {
@@ -2965,6 +3869,97 @@ func (r SpaceStatusResponse) ContentType() string {
 	return ""
 }
 
+// ListFeedbackWithResponse 列出对本开发体系的反馈记录
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/feedback (the `ListFeedback` operationId).
+func (c *ClientWithResponses) ListFeedbackWithResponse(ctx context.Context, params *ListFeedbackParams, reqEditors ...RequestEditorFn) (*ListFeedbackResponse, error) {
+	rsp, err := c.ListFeedback(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListFeedbackResponse(rsp)
+}
+
+// AddFeedbackWithBodyWithResponse 提交一条对本开发体系的反馈记录
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/feedback (the `AddFeedback` operationId).
+func (c *ClientWithResponses) AddFeedbackWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddFeedbackResponse, error) {
+	rsp, err := c.AddFeedbackWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddFeedbackResponse(rsp)
+}
+
+// AddFeedbackWithResponse 提交一条对本开发体系的反馈记录
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/feedback (the `AddFeedback` operationId).
+func (c *ClientWithResponses) AddFeedbackWithResponse(ctx context.Context, body AddFeedbackJSONRequestBody, reqEditors ...RequestEditorFn) (*AddFeedbackResponse, error) {
+	rsp, err := c.AddFeedback(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddFeedbackResponse(rsp)
+}
+
+// UpdateFeedbackWithBodyWithResponse 更新反馈记录的处理状态与备注
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /v1/feedback/{id} (the `UpdateFeedback` operationId).
+func (c *ClientWithResponses) UpdateFeedbackWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateFeedbackResponse, error) {
+	rsp, err := c.UpdateFeedbackWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateFeedbackResponse(rsp)
+}
+
+// UpdateFeedbackWithResponse 更新反馈记录的处理状态与备注
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /v1/feedback/{id} (the `UpdateFeedback` operationId).
+func (c *ClientWithResponses) UpdateFeedbackWithResponse(ctx context.Context, id string, body UpdateFeedbackJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateFeedbackResponse, error) {
+	rsp, err := c.UpdateFeedback(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateFeedbackResponse(rsp)
+}
+
+// ListGuidesWithResponse 列出服务器内嵌的面向人与 AI 的指南目录
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/guides (the `ListGuides` operationId).
+func (c *ClientWithResponses) ListGuidesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListGuidesResponse, error) {
+	rsp, err := c.ListGuides(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListGuidesResponse(rsp)
+}
+
+// GetGuideWithResponse 获取指定指南的原始 Markdown 全文
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/guides/{name} (the `GetGuide` operationId).
+func (c *ClientWithResponses) GetGuideWithResponse(ctx context.Context, name string, reqEditors ...RequestEditorFn) (*GetGuideResponse, error) {
+	rsp, err := c.GetGuide(ctx, name, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetGuideResponse(rsp)
+}
+
 // GetJobWithResponse 查询作业；wait 大于 0 时最多等待这么多秒，直到作业结束
 //
 // Returns a wrapper object for the known response body format(s).
@@ -3340,6 +4335,171 @@ func (c *ClientWithResponses) SpaceStatusWithResponse(ctx context.Context, id Sp
 		return nil, err
 	}
 	return ParseSpaceStatusResponse(rsp)
+}
+
+// ParseListFeedbackResponse parses an HTTP response from a ListFeedbackWithResponse call
+func ParseListFeedbackResponse(rsp *http.Response) (*ListFeedbackResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListFeedbackResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FeedbackList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddFeedbackResponse parses an HTTP response from a AddFeedbackWithResponse call
+func ParseAddFeedbackResponse(rsp *http.Response) (*AddFeedbackResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddFeedbackResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest FeedbackEntry
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateFeedbackResponse parses an HTTP response from a UpdateFeedbackWithResponse call
+func ParseUpdateFeedbackResponse(rsp *http.Response) (*UpdateFeedbackResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateFeedbackResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FeedbackEntry
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListGuidesResponse parses an HTTP response from a ListGuidesWithResponse call
+func ParseListGuidesResponse(rsp *http.Response) (*ListGuidesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListGuidesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GuideList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetGuideResponse parses an HTTP response from a GetGuideWithResponse call
+func ParseGetGuideResponse(rsp *http.Response) (*GetGuideResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetGuideResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Guide
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
 }
 
 // ParseGetJobResponse parses an HTTP response from a GetJobWithResponse call
@@ -3934,6 +5094,21 @@ func ParseSpaceStatusResponse(rsp *http.Response) (*SpaceStatusResponse, error) 
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// ListFeedback 列出对本开发体系的反馈记录
+	// (GET /v1/feedback)
+	ListFeedback(w http.ResponseWriter, r *http.Request, params ListFeedbackParams)
+	// AddFeedback 提交一条对本开发体系的反馈记录
+	// (POST /v1/feedback)
+	AddFeedback(w http.ResponseWriter, r *http.Request)
+	// UpdateFeedback 更新反馈记录的处理状态与备注
+	// (PATCH /v1/feedback/{id})
+	UpdateFeedback(w http.ResponseWriter, r *http.Request, id string)
+	// ListGuides 列出服务器内嵌的面向人与 AI 的指南目录
+	// (GET /v1/guides)
+	ListGuides(w http.ResponseWriter, r *http.Request)
+	// GetGuide 获取指定指南的原始 Markdown 全文
+	// (GET /v1/guides/{name})
+	GetGuide(w http.ResponseWriter, r *http.Request, name string)
 	// GetJob 查询作业；wait 大于 0 时最多等待这么多秒，直到作业结束
 	// (GET /v1/jobs/{id})
 	GetJob(w http.ResponseWriter, r *http.Request, id string, params GetJobParams)
@@ -3998,6 +5173,132 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// ListFeedback operation middleware
+func (siw *ServerInterfaceWrapper) ListFeedback(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListFeedbackParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "kind" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "kind", r.URL.Query(), &params.Kind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "kind"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListFeedback(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddFeedback operation middleware
+func (siw *ServerInterfaceWrapper) AddFeedback(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddFeedback(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateFeedback operation middleware
+func (siw *ServerInterfaceWrapper) UpdateFeedback(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateFeedback(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListGuides operation middleware
+func (siw *ServerInterfaceWrapper) ListGuides(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListGuides(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetGuide operation middleware
+func (siw *ServerInterfaceWrapper) GetGuide(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "name" -------------
+	var name string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", r.PathValue("name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetGuide(w, r, name)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // GetJob operation middleware
 func (siw *ServerInterfaceWrapper) GetJob(w http.ResponseWriter, r *http.Request) {
@@ -4561,6 +5862,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/queue", wrapper.EnqueueBranch)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/queue/run", wrapper.RunRound)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/jobs/{id}", wrapper.GetJob)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/guides", wrapper.ListGuides)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/guides/{name}", wrapper.GetGuide)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/feedback", wrapper.ListFeedback)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/feedback", wrapper.AddFeedback)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/feedback/{id}", wrapper.UpdateFeedback)
 
 	return m
 }
@@ -4568,6 +5874,201 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 type ErrorJSONResponse Error
 
 type JobJSONResponse Job
+
+type ListFeedbackRequestObject struct {
+	Params ListFeedbackParams
+}
+
+type ListFeedbackResponseObject interface {
+	VisitListFeedbackResponse(w http.ResponseWriter) error
+}
+
+type ListFeedback200JSONResponse FeedbackList
+
+func (response ListFeedback200JSONResponse) VisitListFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFeedbackdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListFeedbackdefaultJSONResponse) VisitListFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddFeedbackRequestObject struct {
+	Body *AddFeedbackJSONRequestBody
+}
+
+type AddFeedbackResponseObject interface {
+	VisitAddFeedbackResponse(w http.ResponseWriter) error
+}
+
+type AddFeedback201JSONResponse FeedbackEntry
+
+func (response AddFeedback201JSONResponse) VisitAddFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddFeedbackdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AddFeedbackdefaultJSONResponse) VisitAddFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateFeedbackRequestObject struct {
+	Id   string `json:"id"`
+	Body *UpdateFeedbackJSONRequestBody
+}
+
+type UpdateFeedbackResponseObject interface {
+	VisitUpdateFeedbackResponse(w http.ResponseWriter) error
+}
+
+type UpdateFeedback200JSONResponse FeedbackEntry
+
+func (response UpdateFeedback200JSONResponse) VisitUpdateFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateFeedbackdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response UpdateFeedbackdefaultJSONResponse) VisitUpdateFeedbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGuidesRequestObject struct {
+}
+
+type ListGuidesResponseObject interface {
+	VisitListGuidesResponse(w http.ResponseWriter) error
+}
+
+type ListGuides200JSONResponse GuideList
+
+func (response ListGuides200JSONResponse) VisitListGuidesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGuidesdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListGuidesdefaultJSONResponse) VisitListGuidesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGuideRequestObject struct {
+	Name string `json:"name"`
+}
+
+type GetGuideResponseObject interface {
+	VisitGetGuideResponse(w http.ResponseWriter) error
+}
+
+type GetGuide200JSONResponse Guide
+
+func (response GetGuide200JSONResponse) VisitGetGuideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGuidedefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetGuidedefaultJSONResponse) VisitGetGuideResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type GetJobRequestObject struct {
 	Id     string `json:"id"`
@@ -5274,6 +6775,21 @@ func (response SpaceStatusdefaultJSONResponse) VisitSpaceStatusResponse(w http.R
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// ListFeedback 列出对本开发体系的反馈记录
+	// (GET /v1/feedback)
+	ListFeedback(ctx context.Context, request ListFeedbackRequestObject) (ListFeedbackResponseObject, error)
+	// AddFeedback 提交一条对本开发体系的反馈记录
+	// (POST /v1/feedback)
+	AddFeedback(ctx context.Context, request AddFeedbackRequestObject) (AddFeedbackResponseObject, error)
+	// UpdateFeedback 更新反馈记录的处理状态与备注
+	// (PATCH /v1/feedback/{id})
+	UpdateFeedback(ctx context.Context, request UpdateFeedbackRequestObject) (UpdateFeedbackResponseObject, error)
+	// ListGuides 列出服务器内嵌的面向人与 AI 的指南目录
+	// (GET /v1/guides)
+	ListGuides(ctx context.Context, request ListGuidesRequestObject) (ListGuidesResponseObject, error)
+	// GetGuide 获取指定指南的原始 Markdown 全文
+	// (GET /v1/guides/{name})
+	GetGuide(ctx context.Context, request GetGuideRequestObject) (GetGuideResponseObject, error)
 	// GetJob 查询作业；wait 大于 0 时最多等待这么多秒，直到作业结束
 	// (GET /v1/jobs/{id})
 	GetJob(ctx context.Context, request GetJobRequestObject) (GetJobResponseObject, error)
@@ -5367,6 +6883,146 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// ListFeedback operation middleware
+func (sh *strictHandler) ListFeedback(w http.ResponseWriter, r *http.Request, params ListFeedbackParams) {
+	var request ListFeedbackRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListFeedback(ctx, request.(ListFeedbackRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListFeedback")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListFeedbackResponseObject); ok {
+		if err := validResponse.VisitListFeedbackResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddFeedback operation middleware
+func (sh *strictHandler) AddFeedback(w http.ResponseWriter, r *http.Request) {
+	var request AddFeedbackRequestObject
+
+	var body AddFeedbackJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AddFeedback(ctx, request.(AddFeedbackRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddFeedback")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddFeedbackResponseObject); ok {
+		if err := validResponse.VisitAddFeedbackResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateFeedback operation middleware
+func (sh *strictHandler) UpdateFeedback(w http.ResponseWriter, r *http.Request, id string) {
+	var request UpdateFeedbackRequestObject
+
+	request.Id = id
+
+	var body UpdateFeedbackJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateFeedback(ctx, request.(UpdateFeedbackRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateFeedback")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateFeedbackResponseObject); ok {
+		if err := validResponse.VisitUpdateFeedbackResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListGuides operation middleware
+func (sh *strictHandler) ListGuides(w http.ResponseWriter, r *http.Request) {
+	var request ListGuidesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListGuides(ctx, request.(ListGuidesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListGuides")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListGuidesResponseObject); ok {
+		if err := validResponse.VisitListGuidesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetGuide operation middleware
+func (sh *strictHandler) GetGuide(w http.ResponseWriter, r *http.Request, name string) {
+	var request GetGuideRequestObject
+
+	request.Name = name
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetGuide(ctx, request.(GetGuideRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetGuide")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetGuideResponseObject); ok {
+		if err := validResponse.VisitGetGuideResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // GetJob operation middleware

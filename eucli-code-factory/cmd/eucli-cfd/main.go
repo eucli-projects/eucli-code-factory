@@ -19,6 +19,7 @@ import (
 	"time"
 
 	branchapp "eucli-code-factory/internal/branch/app"
+	feedbackapp "eucli-code-factory/internal/feedback/app"
 	"eucli-code-factory/internal/infra/datadir"
 	"eucli-code-factory/internal/infra/git"
 	"eucli-code-factory/internal/infra/httpapi"
@@ -296,8 +297,19 @@ func serve(args []string) error {
 	})
 	scheduler := mergequeueapp.NewScheduler(queue, roundJobs{jobs}, roundDelay.Duration(), logger.Printf)
 	defer scheduler.Close()
+	feedbackSvc := feedbackapp.New(data, version, func(cwd string) (string, string, string) {
+		loc, err := spaces.Resolve(cwd)
+		if err != nil {
+			return "", "", ""
+		}
+		var br string
+		if loc.Area == spaceapp.AreaBranch {
+			br = loc.Task + "/" + loc.Topic
+		}
+		return loc.Registration.ID.String(), loc.Registration.Root, br
+	}, time.Now)
 	handler, err := httpapi.New(httpapi.Deps{Spaces: spaces, Branches: branches, Queue: queue, Scheduler: scheduler,
-		Jobs: jobs}, version, fmt.Sprintf("%s（%s）", gitClient.Path(), gitClient.Version())).Handler(httpapi.HashKey(profile.Key))
+		Jobs: jobs, Feedback: feedbackSvc}, version, fmt.Sprintf("%s（%s）", gitClient.Path(), gitClient.Version())).Handler(httpapi.HashKey(profile.Key))
 	if err != nil {
 		return err
 	}

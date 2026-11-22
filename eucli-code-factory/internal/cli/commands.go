@@ -43,8 +43,16 @@ const usage = `用法：eucli-cf [--config 客户端配置文件] <命令>
   queue run [--space ID]            立即执行一轮（作业）；已有进行中的一轮时返回它
 作业：
   wait <作业号> [--timeout 秒]       等待作业结束，单次最多 300 秒
+指南与体系反馈：
+  guide [list | <名称>] [--json]    从服务器获取指南原文（默认输出原始 Markdown；可用 mindset / usage / onboard）
+  feedback add --kind pain|bug|idea|doc --title <标题> --detail <详情> [--space ID] [--branch 分支]
+                                    记录对本开发体系本身的问题或改进建议
+  feedback list [--status open|resolved|dismissed|all] [--kind pain|bug|idea|doc]
+                                    查看体系反馈列表（默认仅看 open）
+  feedback resolve <编号> [--note 说明]   标记反馈为已处理
+  feedback dismiss <编号> [--note 说明]   标记反馈为暂不采纳
 
-输出为 JSON。退出码：0 成功；1 命令失败；2 作业失败。
+除 guide 默认输出原始 Markdown 外，其余命令均输出 JSON。退出码：0 成功；1 命令失败；2 作业失败。
 作业命令立即返回作业号，用 wait 取得结果。`
 
 // 退出码。
@@ -114,6 +122,10 @@ func (r *runner) run(args []string) (int, error) {
 		return r.exec(rest)
 	case "wait":
 		return r.wait(rest)
+	case "guide":
+		return exitOK, r.guide(rest)
+	case "feedback":
+		return exitOK, r.feedback(rest)
 	case "help":
 		_, err := fmt.Fprintln(r.out, usage)
 		return exitOK, err
