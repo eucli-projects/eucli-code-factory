@@ -16,8 +16,8 @@ type fakeSpaces struct {
 	sp spaceapp.Space
 }
 
-func (f fakeSpaces) Open(space.ID) (spaceapp.Space, error)          { return f.sp, nil }
-func (f fakeSpaces) Serialize(_ space.ID, fn func() error) error    { return fn() }
+func (f fakeSpaces) Open(space.ID) (spaceapp.Space, error)       { return f.sp, nil }
+func (f fakeSpaces) Serialize(_ space.ID, fn func() error) error { return fn() }
 
 type fakeBranches struct {
 	byTask map[string][]string
