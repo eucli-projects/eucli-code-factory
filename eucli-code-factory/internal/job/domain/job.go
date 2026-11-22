@@ -110,6 +110,50 @@ func (j Job) Done() bool {
 	return j.State == StateSucceeded || j.State == StateFailed
 }
 
+// StateFilter 是列出作业时的状态筛选。
+type StateFilter string
+
+const (
+	StateFilterActive StateFilter = "active" // 排队中与运行中
+	StateFilterDone   StateFilter = "done"   // 已成功与已失败
+	StateFilterAll    StateFilter = "all"
+)
+
+// Filter 是列出作业的条件。
+type Filter struct {
+	Space string      // 为空表示不限开发空间
+	State StateFilter // 为空等同 StateFilterAll
+	Limit int         // 最多返回条数，必须在 1～200 之间
+}
+
+// Validate 校验筛选条件。
+func (f Filter) Validate() error {
+	switch f.State {
+	case "", StateFilterActive, StateFilterDone, StateFilterAll:
+	default:
+		return fmt.Errorf("作业状态筛选 %q 不合法：应为 active、done 或 all", f.State)
+	}
+	if f.Limit < 1 || f.Limit > 200 {
+		return fmt.Errorf("作业条数 %d 不合法：应在 1～200 之间", f.Limit)
+	}
+	return nil
+}
+
+// Match 判断作业是否满足筛选条件（不考虑 Limit）。
+func (f Filter) Match(j Job) bool {
+	if f.Space != "" && j.Space != f.Space {
+		return false
+	}
+	switch f.State {
+	case StateFilterActive:
+		return !j.Done()
+	case StateFilterDone:
+		return j.Done()
+	default:
+		return true
+	}
+}
+
 // ConflictError 表示新作业与进行中的作业冲突。
 type ConflictError struct {
 	Active    Job  // 进行中、与新作业冲突的作业

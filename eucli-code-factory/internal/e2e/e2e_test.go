@@ -14,6 +14,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"eucli-code-factory/internal/infra/tomlfile"
 )
 
 func TestMain(m *testing.M) {
@@ -320,6 +322,19 @@ func (h *harness) waitJob(dir string, j map[string]any) map[string]any {
 	}
 	h.t.Fatalf("作业 %s 没有结束：%v", id, j)
 	return nil
+}
+
+// connection 返回测试服务器的地址与 Key（读自 harness 的客户端配置文件）。
+func (h *harness) connection() (server, key string) {
+	h.t.Helper()
+	var c struct {
+		Server string `toml:"server"`
+		Key    string `toml:"key"`
+	}
+	if err := tomlfile.Read(h.clientConf, &c); err != nil {
+		h.t.Fatal(err)
+	}
+	return c.Server, c.Key
 }
 
 // openBranch 开分支并返回它的工作树路径。

@@ -5,6 +5,8 @@ import (
 	"flag"
 	"fmt"
 	"strings"
+
+	"eucli-code-factory/internal/infra/cfdclient"
 )
 
 // guide 从服务器获取内嵌指南文档；默认直接输出原始 Markdown 文本，--json 时输出 JSON。
@@ -41,9 +43,9 @@ func (r *runner) guideList(asJSON bool) error {
 	}
 	resp, err := c.ListGuidesWithResponse(context.Background())
 	if err != nil {
-		return unreachable(cfg.Server, err)
+		return cfdclient.Unreachable(cfg.Server, err)
 	}
-	list, err := expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
+	list, err := cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
 	if err != nil {
 		return err
 	}
@@ -68,9 +70,9 @@ func (r *runner) guideShow(name string, asJSON bool) error {
 	}
 	resp, err := c.GetGuideWithResponse(context.Background(), name)
 	if err != nil {
-		return unreachable(cfg.Server, err)
+		return cfdclient.Unreachable(cfg.Server, err)
 	}
-	g, err := expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
+	g, err := cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
 	if err != nil {
 		return err
 	}

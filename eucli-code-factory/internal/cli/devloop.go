@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"eucli-code-factory/internal/api"
+	"eucli-code-factory/internal/infra/cfdclient"
 )
 
 // data 处理开发期基线数据命令：按当前分支脚本生成干净基线数据。
@@ -38,7 +39,7 @@ func (r *runner) dataSeed(spaceID, branchArg string) error {
 	}
 	resp, err := c.SeedBranchDataWithResponse(context.Background(), id, api.BranchRequest{Branch: name})
 	if err != nil {
-		return unreachable(cfg.Server, err)
+		return cfdclient.Unreachable(cfg.Server, err)
 	}
 	return r.printJob(resp.StatusCode(), resp.Body, resp.JSON202, resp.JSONDefault)
 }
@@ -88,7 +89,7 @@ func (r *runner) instanceStart(spaceID, branchArg string, withSeed bool) error {
 	}
 	resp, err := c.StartBranchInstanceWithResponse(context.Background(), id, body)
 	if err != nil {
-		return unreachable(cfg.Server, err)
+		return cfdclient.Unreachable(cfg.Server, err)
 	}
 	return r.printJob(resp.StatusCode(), resp.Body, resp.JSON202, resp.JSONDefault)
 }
@@ -104,7 +105,7 @@ func (r *runner) instanceStop(spaceID, branchArg string) error {
 	}
 	resp, err := c.StopBranchInstanceWithResponse(context.Background(), id, api.BranchRequest{Branch: name})
 	if err != nil {
-		return unreachable(cfg.Server, err)
+		return cfdclient.Unreachable(cfg.Server, err)
 	}
 	return r.printJob(resp.StatusCode(), resp.Body, resp.JSON202, resp.JSONDefault)
 }

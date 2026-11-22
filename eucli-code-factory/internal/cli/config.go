@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"eucli-code-factory/internal/infra/cfdclient"
 	"eucli-code-factory/internal/infra/tomlfile"
 )
 
@@ -54,14 +54,6 @@ func saveConfig(path string, c ClientConfig) error {
 	return nil
 }
 
-func validateServer(server string) error {
-	u, err := url.Parse(server)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return fmt.Errorf("服务器地址 %q 不合法：应为 http://主机:端口", server)
-	}
-	return nil
-}
-
 // ready 检查连接所需的配置是否齐全。
 func (c ClientConfig) ready(path string) error {
 	var missing []string
@@ -74,12 +66,5 @@ func (c ClientConfig) ready(path string) error {
 	if len(missing) > 0 {
 		return fmt.Errorf("客户端配置 %s 缺少：%s", path, strings.Join(missing, "、"))
 	}
-	return validateServer(c.Server)
-}
-
-func maskKey(key string) string {
-	if len(key) <= 4 {
-		return strings.Repeat("*", len(key))
-	}
-	return key[:4] + strings.Repeat("*", 8)
+	return cfdclient.ValidateServer(c.Server)
 }

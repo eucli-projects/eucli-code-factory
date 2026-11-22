@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"eucli-code-factory/internal/api"
+	"eucli-code-factory/internal/infra/cfdclient"
 )
 
 // task 处理管理区任务目录的轻量生命周期命令：顺延建号、列出与安全归档。
@@ -53,9 +54,9 @@ func (r *runner) taskNew(spaceID, name string) error {
 	}
 	resp, err := c.CreateTaskWithResponse(context.Background(), id, api.CreateTaskRequest{Name: name})
 	if err != nil {
-		return unreachable(cfg.Server, err)
+		return cfdclient.Unreachable(cfg.Server, err)
 	}
-	created, err := expect(resp.StatusCode(), resp.Body, resp.JSON201, resp.JSONDefault)
+	created, err := cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON201, resp.JSONDefault)
 	if err != nil {
 		return err
 	}
@@ -79,9 +80,9 @@ func (r *runner) taskList(spaceID, status string) error {
 	}
 	resp, err := c.ListTasksWithResponse(context.Background(), id, params)
 	if err != nil {
-		return unreachable(cfg.Server, err)
+		return cfdclient.Unreachable(cfg.Server, err)
 	}
-	list, err := expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
+	list, err := cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
 	if err != nil {
 		return err
 	}
@@ -100,9 +101,9 @@ func (r *runner) taskArchive(spaceID, taskName string) error {
 	}
 	resp, err := c.ArchiveTaskWithResponse(context.Background(), id, api.ArchiveTaskRequest{Task: taskName})
 	if err != nil {
-		return unreachable(cfg.Server, err)
+		return cfdclient.Unreachable(cfg.Server, err)
 	}
-	archived, err := expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
+	archived, err := cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
 	if err != nil {
 		return err
 	}

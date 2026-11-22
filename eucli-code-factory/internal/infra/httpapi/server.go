@@ -29,6 +29,9 @@ import (
 // maxWait 是查询作业时单次等待的上限。
 const maxWait = 300 * time.Second
 
+// defaultJobLimit 是列出作业时缺省返回的条数。
+const defaultJobLimit = 50
+
 // Deps 汇集 HTTP 接口转交请求的用例。
 type Deps struct {
 	Spaces    *spaceapp.Service
@@ -328,6 +331,33 @@ func (s *Server) StopBranchInstance(_ context.Context, req api.StopBranchInstanc
 		return nil, err
 	}
 	return api.StopBranchInstance202JSONResponse{JobJSONResponse: j}, nil
+}
+
+// ListJobs 按创建时间倒序列出最近的作业。
+func (s *Server) ListJobs(_ context.Context, req api.ListJobsRequestObject) (api.ListJobsResponseObject, error) {
+	f := job.Filter{Limit: defaultJobLimit}
+	if req.Params.Space != nil {
+		f.Space = *req.Params.Space
+	}
+	if req.Params.State != nil {
+		f.State = job.StateFilter(*req.Params.State)
+	}
+	if req.Params.Limit != nil {
+		f.Limit = *req.Params.Limit
+	}
+	list, err := s.jobs.List(f)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]api.Job, 0, len(list))
+	for _, j := range list {
+		resp, err := jobResponse(j)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, api.Job(resp))
+	}
+	return api.ListJobs200JSONResponse(api.JobList{Items: items}), nil
 }
 
 func (s *Server) GetJob(ctx context.Context, req api.GetJobRequestObject) (api.GetJobResponseObject, error) {

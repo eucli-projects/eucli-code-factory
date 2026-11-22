@@ -52,7 +52,4 @@ func TestClientConfigReady(t *testing.T) {
 	if err := (ClientConfig{Server: "http://127.0.0.1:47100", Key: "k"}).ready("c.toml"); err != nil {
 		t.Error(err)
 	}
-	if got := maskKey("abcdef123456"); got != "abcd********" {
-		t.Errorf("maskKey = %s", got)
-	}
 }

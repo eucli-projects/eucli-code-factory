@@ -186,6 +186,27 @@ func (m *Manager) persistLocked() error {
 	return m.store.SaveJobs(list)
 }
 
+// List 按创建时间倒序列出满足条件的作业，最多 f.Limit 条。
+func (m *Manager) List(f job.Filter) ([]job.Job, error) {
+	if err := f.Validate(); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]job.Job, 0, f.Limit)
+	for i := len(m.order) - 1; i >= 0; i-- {
+		j := m.jobs[m.order[i]].job
+		if !f.Match(j) {
+			continue
+		}
+		out = append(out, j)
+		if len(out) == f.Limit {
+			break
+		}
+	}
+	return out, nil
+}
+
 // Get 查询作业。
 func (m *Manager) Get(id job.ID) (job.Job, error) {
 	m.mu.Lock()

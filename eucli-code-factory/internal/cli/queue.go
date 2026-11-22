@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"eucli-code-factory/internal/api"
+	"eucli-code-factory/internal/infra/cfdclient"
 )
 
 // queue 处理合并队列命令：排队、查看状态、立即执行一轮。
@@ -48,9 +49,9 @@ func (r *runner) enqueue(spaceID, branchArg string) error {
 	}
 	resp, err := c.EnqueueBranchWithResponse(context.Background(), id, api.BranchRequest{Branch: name})
 	if err != nil {
-		return unreachable(cfg.Server, err)
+		return cfdclient.Unreachable(cfg.Server, err)
 	}
-	q, err := expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
+	q, err := cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
 	if err != nil {
 		return err
 	}
@@ -69,9 +70,9 @@ func (r *runner) queueStatus(spaceID string) error {
 	}
 	resp, err := c.QueueStatusWithResponse(context.Background(), id)
 	if err != nil {
-		return unreachable(cfg.Server, err)
+		return cfdclient.Unreachable(cfg.Server, err)
 	}
-	st, err := expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
+	st, err := cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
 	if err != nil {
 		return err
 	}
@@ -90,7 +91,7 @@ func (r *runner) runRound(spaceID string) error {
 	}
 	resp, err := c.RunRoundWithResponse(context.Background(), id)
 	if err != nil {
-		return unreachable(cfg.Server, err)
+		return cfdclient.Unreachable(cfg.Server, err)
 	}
 	return r.printJob(resp.StatusCode(), resp.Body, resp.JSON202, resp.JSONDefault)
 }

@@ -267,6 +267,33 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Task" }
         default: { $ref: "#/components/responses/Error" }
+  /v1/jobs:
+    get:
+      operationId: listJobs
+      summary: 按创建时间倒序列出最近的作业；服务器保留全部未结束的作业与最近 200 个已结束作业
+      parameters:
+        - name: space
+          in: query
+          required: false
+          description: 只看这个开发空间的作业
+          schema: { type: string }
+        - name: state
+          in: query
+          required: false
+          description: active 为排队中与运行中，done 为已成功与已失败，all 为全部（缺省）
+          schema: { type: string, enum: [active, done, all] }
+        - name: limit
+          in: query
+          required: false
+          description: 最多返回条数，缺省 50
+          schema: { type: integer, minimum: 1, maximum: 200 }
+      responses:
+        "200":
+          description: 作业列表
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JobList" }
+        default: { $ref: "#/components/responses/Error" }
   /v1/jobs/{id}:
     get:
       operationId: getJob
@@ -569,6 +596,14 @@ components:
         created: { type: string, format: date-time }
         started: { type: string, format: date-time }
         finished: { type: string, format: date-time }
+    JobList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          description: 作业，按创建时间倒序
+          items: { $ref: "#/components/schemas/Job" }
     GuideMeta:
       type: object
       required: [name, title, summary, when]

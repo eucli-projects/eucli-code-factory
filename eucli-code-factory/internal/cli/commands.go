@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 
 	"eucli-code-factory/internal/api"
+	"eucli-code-factory/internal/infra/cfdclient"
 )
 
 const usage = `用法：eucli-cf [--config 客户端配置文件] <命令>
@@ -176,14 +177,14 @@ func (r *runner) client(args []string) error {
 	}
 	switch {
 	case len(args) == 3 && args[0] == "set" && args[1] == "server":
-		if err := validateServer(args[2]); err != nil {
+		if err := cfdclient.ValidateServer(args[2]); err != nil {
 			return err
 		}
 		cfg.Server = args[2]
 	case len(args) == 3 && args[0] == "set" && args[1] == "key":
 		cfg.Key = args[2]
 	case len(args) == 1 && args[0] == "show":
-		r.print(map[string]string{"config": r.configPath, "server": cfg.Server, "key": maskKey(cfg.Key)})
+		r.print(map[string]string{"config": r.configPath, "server": cfg.Server, "key": cfdclient.MaskKey(cfg.Key)})
 		return nil
 	default:
 		return fmt.Errorf("client 的用法不对\n%s", usage)
@@ -204,7 +205,7 @@ func (r *runner) api() (*api.ClientWithResponses, ClientConfig, error) {
 	if err := cfg.ready(r.configPath); err != nil {
 		return nil, cfg, err
 	}
-	c, err := connect(cfg)
+	c, err := cfdclient.New(cfg.Server, cfg.Key, cfdclient.DefaultTimeout)
 	return c, cfg, err
 }
 
@@ -218,9 +219,9 @@ func (r *runner) ping(args []string) error {
 	}
 	resp, err := c.PingWithResponse(context.Background())
 	if err != nil {
-		return unreachable(cfg.Server, err)
+		return cfdclient.Unreachable(cfg.Server, err)
 	}
-	ping, err := expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
+	ping, err := cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
 	if err != nil {
 		return err
 	}
@@ -243,13 +244,13 @@ func (r *runner) initSpace(args []string) error {
 	}
 	resp, err := c.InitSpaceWithResponse(context.Background(), api.InitRequest{Source: pos[0], Parent: parent})
 	if err != nil {
-		return unreachable(cfg.Server, err)
+		return cfdclient.Unreachable(cfg.Server, err)
 	}
 	return r.printJob(resp.StatusCode(), resp.Body, resp.JSON202, resp.JSONDefault)
 }
 
 func (r *runner) printJob(status int, body []byte, ok *api.Job, failure *api.Error) error {
-	j, err := expect(status, body, ok, failure)
+	j, err := cfdclient.Expect(status, body, ok, failure)
 	if err != nil {
 		return err
 	}
@@ -273,9 +274,9 @@ func (r *runner) space(args []string) error {
 		}
 		resp, err := c.ListSpacesWithResponse(ctx)
 		if err != nil {
-			return unreachable(cfg.Server, err)
+			return cfdclient.Unreachable(cfg.Server, err)
 		}
-		list, err := expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
+		list, err := cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
 		if err != nil {
 			return err
 		}
@@ -291,9 +292,9 @@ func (r *runner) space(args []string) error {
 		}
 		resp, err := c.RegisterSpaceWithResponse(ctx, api.PathRequest{Path: path})
 		if err != nil {
-			return unreachable(cfg.Server, err)
+			return cfdclient.Unreachable(cfg.Server, err)
 		}
-		reg, err := expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
+		reg, err := cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
 		if err != nil {
 			return err
 		}
@@ -311,10 +312,10 @@ func (r *runner) space(args []string) error {
 		}
 		resp, err := c.UnregisterSpaceWithResponse(ctx, id)
 		if err != nil {
-			return unreachable(cfg.Server, err)
+			return cfdclient.Unreachable(cfg.Server, err)
 		}
 		if resp.StatusCode() != http.StatusNoContent {
-			_, err := expect[struct{}](resp.StatusCode(), resp.Body, nil, resp.JSONDefault)
+			_, err := cfdclient.Expect[struct{}](resp.StatusCode(), resp.Body, nil, resp.JSONDefault)
 			return err
 		}
 		r.print(map[string]string{"status": "ok", "unregistered": id})
@@ -346,9 +347,9 @@ func (r *runner) locate(c *api.ClientWithResponses, cfg ClientConfig, spaceID, b
 	}
 	resp, err := c.ResolveWithResponse(context.Background(), api.PathRequest{Path: dir})
 	if err != nil {
-		return "", "", unreachable(cfg.Server, err)
+		return "", "", cfdclient.Unreachable(cfg.Server, err)
 	}
-	loc, err := expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
+	loc, err := cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
 	if err != nil {
 		return "", "", err
 	}
@@ -383,9 +384,9 @@ func (r *runner) status(args []string) error {
 	}
 	resp, err := c.SpaceStatusWithResponse(context.Background(), id)
 	if err != nil {
-		return unreachable(cfg.Server, err)
+		return cfdclient.Unreachable(cfg.Server, err)
 	}
-	st, err := expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
+	st, err := cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
 	if err != nil {
 		return err
 	}
@@ -416,7 +417,7 @@ func (r *runner) branch(args []string) error {
 		}
 		resp, err := c.OpenBranchWithResponse(ctx, id, api.BranchRequest{Branch: pos[0]})
 		if err != nil {
-			return unreachable(cfg.Server, err)
+			return cfdclient.Unreachable(cfg.Server, err)
 		}
 		return r.printJob(resp.StatusCode(), resp.Body, resp.JSON202, resp.JSONDefault)
 	case "retire":
@@ -430,7 +431,7 @@ func (r *runner) branch(args []string) error {
 		}
 		resp, err := c.RetireBranchWithResponse(ctx, id, api.BranchRequest{Branch: name})
 		if err != nil {
-			return unreachable(cfg.Server, err)
+			return cfdclient.Unreachable(cfg.Server, err)
 		}
 		return r.printJob(resp.StatusCode(), resp.Body, resp.JSON202, resp.JSONDefault)
 	default:
@@ -463,7 +464,7 @@ func (r *runner) verify(args []string) error {
 	}
 	resp, err := c.VerifyBranchWithResponse(context.Background(), id, api.BranchRequest{Branch: name})
 	if err != nil {
-		return unreachable(cfg.Server, err)
+		return cfdclient.Unreachable(cfg.Server, err)
 	}
 	return r.printJob(resp.StatusCode(), resp.Body, resp.JSON202, resp.JSONDefault)
 }
@@ -485,9 +486,9 @@ func (r *runner) wait(args []string) (int, error) {
 	}
 	resp, err := c.GetJobWithResponse(context.Background(), pos[0], &api.GetJobParams{Wait: &timeout})
 	if err != nil {
-		return 0, unreachable(cfg.Server, err)
+		return 0, cfdclient.Unreachable(cfg.Server, err)
 	}
-	j, err := expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
+	j, err := cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
 	if err != nil {
 		return 0, err
 	}
@@ -518,9 +519,9 @@ func (r *runner) exec(args []string) (int, error) {
 	}
 	resp, err := c.BranchEnvWithResponse(context.Background(), id, api.BranchRequest{Branch: name})
 	if err != nil {
-		return 0, unreachable(cfg.Server, err)
+		return 0, cfdclient.Unreachable(cfg.Server, err)
 	}
-	env, err := expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
+	env, err := cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
 	if err != nil {
 		return 0, err
 	}

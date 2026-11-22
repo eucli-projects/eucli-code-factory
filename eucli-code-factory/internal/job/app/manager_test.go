@@ -163,6 +163,92 @@ func TestBuildGateLimitsConcurrency(t *testing.T) {
 	r2()
 }
 
+// submitAndFinish 提交一个必定成功的作业并等它结束。
+func submitAndFinish(t *testing.T, m *Manager, kind job.Kind, space, target string) job.Job {
+	t.Helper()
+	j, err := m.Submit(kind, space, target, func(ctx context.Context) (any, error) { return nil, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := m.Await(context.Background(), j.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func TestListOrderAndFilters(t *testing.T) {
+	m := newManager(t, &memStore{}, 2)
+	spaceA, spaceB := "0123456789abcdef", "fedcba9876543210"
+	first := submitAndFinish(t, m, job.KindInit, "", "E:/x")
+	second := submitAndFinish(t, m, job.KindVerify, spaceA, "001-a/x")
+	third := submitAndFinish(t, m, job.KindVerify, spaceB, "002-b/y")
+
+	all, err := m.List(job.Filter{Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) != 3 || all[0].ID != third.ID || all[1].ID != second.ID || all[2].ID != first.ID {
+		t.Fatalf("应按创建时间倒序：%v", all)
+	}
+
+	bySpace, err := m.List(job.Filter{Space: spaceA, Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(bySpace) != 1 || bySpace[0].ID != second.ID {
+		t.Fatalf("空间筛选不对：%+v", bySpace)
+	}
+
+	// 提交一个仍在运行的作业，检查状态筛选。
+	release := make(chan struct{})
+	running, err := m.Submit(job.KindVerify, spaceA, "001-a/z", func(ctx context.Context) (any, error) {
+		<-release
+		return nil, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	active, err := m.List(job.Filter{State: job.StateFilterActive, Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(active) != 1 || active[0].ID != running.ID {
+		t.Fatalf("active 筛选不对：%+v", active)
+	}
+	done, err := m.List(job.Filter{State: job.StateFilterDone, Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(done) != 3 {
+		t.Fatalf("done 应只有已结束的 3 个作业：%+v", done)
+	}
+	close(release)
+	if _, err := m.Await(context.Background(), running.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	limited, err := m.List(job.Filter{Limit: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(limited) != 2 || limited[0].ID != running.ID || limited[1].ID != third.ID {
+		t.Fatalf("条数截断应取最新的 2 条：%+v", limited)
+	}
+
+	empty, err := m.List(job.Filter{Space: "missing", Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if empty == nil || len(empty) != 0 {
+		t.Fatalf("没有匹配的作业时应返回空切片而不是 nil：%v", empty)
+	}
+
+	if _, err := m.List(job.Filter{Limit: 0}); err == nil {
+		t.Error("条数为 0 时应当报错")
+	}
+}
+
 func TestHistoryIsBounded(t *testing.T) {
 	store := &memStore{}
 	m := newManager(t, store, 1)

@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"eucli-code-factory/internal/api"
+	"eucli-code-factory/internal/infra/cfdclient"
 )
 
 // feedback 管理对开发体系本身的反馈记录。
@@ -68,9 +69,9 @@ func (r *runner) feedbackAdd(args []string) error {
 	}
 	resp, err := c.AddFeedbackWithResponse(context.Background(), body)
 	if err != nil {
-		return unreachable(cfg.Server, err)
+		return cfdclient.Unreachable(cfg.Server, err)
 	}
-	entry, err := expect(resp.StatusCode(), resp.Body, resp.JSON201, resp.JSONDefault)
+	entry, err := cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON201, resp.JSONDefault)
 	if err != nil {
 		return err
 	}
@@ -101,9 +102,9 @@ func (r *runner) feedbackList(args []string) error {
 	}
 	resp, err := c.ListFeedbackWithResponse(context.Background(), params)
 	if err != nil {
-		return unreachable(cfg.Server, err)
+		return cfdclient.Unreachable(cfg.Server, err)
 	}
-	list, err := expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
+	list, err := cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
 	if err != nil {
 		return err
 	}
@@ -129,9 +130,9 @@ func (r *runner) feedbackUpdate(args []string, status api.UpdateFeedbackRequestS
 	}
 	resp, err := c.UpdateFeedbackWithResponse(context.Background(), pos[0], body)
 	if err != nil {
-		return unreachable(cfg.Server, err)
+		return cfdclient.Unreachable(cfg.Server, err)
 	}
-	entry, err := expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
+	entry, err := cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
 	if err != nil {
 		return err
 	}

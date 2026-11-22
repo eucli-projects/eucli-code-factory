@@ -1,0 +1,93 @@
+// Package cfdclient 连接 eucli-cfd：携带 Key 与接口版本发起请求，并把响应与连接失败转换为说明清楚的错误。命令行客户端与控制台后台共用。
+package cfdclient
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"eucli-code-factory/internal/api"
+)
+
+// DefaultTimeout 是单次请求的超时；要大于服务器单次等待作业的上限（300 秒）。
+const DefaultTimeout = 6 * time.Minute
+
+// ValidateServer 校验服务器地址：必须是 http 或 https，且带主机。
+func ValidateServer(server string) error {
+	u, err := url.Parse(server)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("服务器地址 %q 不合法：应为 http://主机:端口", server)
+	}
+	return nil
+}
+
+// MaskKey 打码显示 Key：长度 ≤ 4 时全部打成 *；否则保留前 4 位，后接 8 个 *。
+func MaskKey(key string) string {
+	if len(key) <= 4 {
+		return strings.Repeat("*", len(key))
+	}
+	return key[:4] + strings.Repeat("*", 8)
+}
+
+// New 创建调用服务器的客户端：每个请求携带 Authorization: Bearer <key> 与接口版本头。
+func New(server, key string, timeout time.Duration) (*api.ClientWithResponses, error) {
+	if err := ValidateServer(server); err != nil {
+		return nil, err
+	}
+	if key == "" {
+		return nil, errors.New("Key 不能为空")
+	}
+	if timeout <= 0 {
+		return nil, fmt.Errorf("请求超时 %s 不合法：必须大于 0", timeout)
+	}
+	return api.NewClientWithResponses(server,
+		api.WithHTTPClient(&http.Client{Timeout: timeout}),
+		api.WithRequestEditorFn(func(_ context.Context, req *http.Request) error {
+			req.Header.Set("Authorization", "Bearer "+key)
+			req.Header.Set(api.VersionHeader, api.APIVersion)
+			return nil
+		}))
+}
+
+// UnreachableError 表示连不上服务器。
+type UnreachableError struct {
+	Server string
+	Err    error
+}
+
+// Error 说明连不上哪台服务器以及该怎么办。
+func (e *UnreachableError) Error() string {
+	return fmt.Sprintf("无法连接服务器 %s：%v；请确认 eucli-cfd serve 正在运行", e.Server, e.Err)
+}
+
+// Unwrap 返回原始错误。
+func (e *UnreachableError) Unwrap() error { return e.Err }
+
+// ServerError 表示服务器返回了错误响应（含意外响应）。
+type ServerError struct {
+	Status  int    // HTTP 状态码
+	Message string // 给人看的原因
+}
+
+func (e *ServerError) Error() string { return e.Message }
+
+// Unreachable 把连接失败包装为 *UnreachableError。
+func Unreachable(server string, err error) error {
+	return &UnreachableError{Server: server, Err: err}
+}
+
+// Expect 取出期望的响应；服务器返回错误时转换为 *ServerError。
+func Expect[T any](status int, body []byte, ok *T, failure *api.Error) (*T, error) {
+	if ok != nil {
+		return ok, nil
+	}
+	if failure != nil {
+		return nil, &ServerError{Status: status, Message: failure.Error}
+	}
+	return nil, &ServerError{Status: status,
+		Message: fmt.Sprintf("服务器返回了意外的响应（%d）：%s", status, strings.TrimSpace(string(body)))}
+}

@@ -130,3 +130,68 @@ func TestLimits(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestFilterValidate(t *testing.T) {
+	for _, ok := range []Filter{
+		{Limit: 1},
+		{State: StateFilterActive, Limit: 200},
+		{State: StateFilterDone, Limit: 50},
+		{State: StateFilterAll, Limit: 50},
+	} {
+		if err := ok.Validate(); err != nil {
+			t.Errorf("%+v 应当通过：%v", ok, err)
+		}
+	}
+	cases := []struct {
+		label  string
+		filter Filter
+		reason string
+	}{
+		{"状态不合法", Filter{State: "bad", Limit: 50}, `作业状态筛选 "bad" 不合法：应为 active、done 或 all`},
+		{"条数为 0", Filter{Limit: 0}, "作业条数 0 不合法：应在 1～200 之间"},
+		{"条数超过上限", Filter{Limit: 201}, "作业条数 201 不合法：应在 1～200 之间"},
+	}
+	for _, c := range cases {
+		if err := c.filter.Validate(); err == nil {
+			t.Errorf("%s：应当失败", c.label)
+		} else if err.Error() != c.reason {
+			t.Errorf("%s：错误文案 = %q，应为 %q", c.label, err, c.reason)
+		}
+	}
+}
+
+func TestFilterMatch(t *testing.T) {
+	space, other := "0123456789abcdef", "fedcba9876543210"
+	queued := New("j-1", KindVerify, space, "012-a/x", t0)
+	running := New("j-2", KindVerify, space, "012-a/y", t0)
+	running.State = StateRunning
+	succeeded := New("j-3", KindVerify, other, "012-a/x", t0)
+	succeeded.State = StateSucceeded
+	failed := New("j-4", KindVerify, other, "012-a/y", t0)
+	failed.State = StateFailed
+
+	if !(Filter{Space: space, State: StateFilterActive, Limit: 50}).Match(running) {
+		t.Error("同一开发空间的运行中作业应匹配 active")
+	}
+	if (Filter{Space: space, State: StateFilterActive, Limit: 50}).Match(succeeded) {
+		t.Error("不同开发空间的作业不应匹配")
+	}
+	if (Filter{Space: space, State: StateFilterDone, Limit: 50}).Match(running) {
+		t.Error("运行中的作业不应匹配 done")
+	}
+
+	active := Filter{State: StateFilterActive, Limit: 50}
+	if !active.Match(queued) || !active.Match(running) || active.Match(succeeded) || active.Match(failed) {
+		t.Error("active 应只匹配排队中与运行中的作业")
+	}
+	done := Filter{State: StateFilterDone, Limit: 50}
+	if done.Match(queued) || done.Match(running) || !done.Match(succeeded) || !done.Match(failed) {
+		t.Error("done 应只匹配已成功与已失败的作业")
+	}
+	all := Filter{Limit: 50}
+	for _, j := range []Job{queued, running, succeeded, failed} {
+		if !all.Match(j) {
+			t.Errorf("状态为空时应匹配全部作业：%s", j.State)
+		}
+	}
+}
