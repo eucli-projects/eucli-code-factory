@@ -124,11 +124,11 @@ func sourceRepo(t *testing.T, dir string, extra map[string]string) string {
 	writeFile(t, filepath.Join(repo, "README.md"), "mini app\n")
 	writeFile(t, filepath.Join(repo, ".gitignore"), ".cache/\n")
 	var commands strings.Builder
-	for _, c := range []string{"deps", "build", "start", "health", "stop", "test", "schema-version", "migrate", "seed-version", "seed"} {
+	for _, c := range []string{"deps", "build", "start", "health", "stop", "seed", "test"} {
 		fmt.Fprintf(&commands, "%s = \"miniadapter %s\"\n", c, c)
 	}
 	writeFile(t, filepath.Join(repo, ".dev-tools", "adapter.toml"),
-		"contract = 2\n\n[app]\nname = \"miniapp\"\nports = 1\n\n[commands]\n"+commands.String())
+		"contract = 3\n\n[app]\nname = \"miniapp\"\nports = 1\n\n[commands]\n"+commands.String())
 	for path, content := range extra {
 		writeFile(t, filepath.Join(repo, path), content)
 	}

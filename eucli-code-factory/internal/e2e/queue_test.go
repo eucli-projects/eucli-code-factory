@@ -380,7 +380,7 @@ func TestQueueConflict(t *testing.T) {
 	round := h.waitRound(root, 0, roundTimeout)
 
 	assertMerged(t, round, first)
-	reason := assertRejected(t, round, second, "冲突", "shared.txt")
+	reason := assertRejected(t, round, second, "冲突", "shared.txt", first)
 	t.Logf("冲突的分支退回原因：%s", reason)
 
 	// main 中是先排队分支的内容；冲突已中止，integration 没有残留的合并状态。
@@ -392,13 +392,26 @@ func TestQueueConflict(t *testing.T) {
 	}
 	h.assertRetired(root, first, firstWT)
 
-	// 冲突被退回的分支仍在登记表中，可以手动退役。
-	h.assertRegistered(root, second, secondWT)
-	if got := strings.TrimSpace(readFile(t, filepath.Join(secondWT, "shared.txt"))); got != "beta" {
-		t.Fatalf("被退回的分支工作树应保留它的内容，实际 %q", got)
+	// 冲突退回后重排优先置顶：新分支 third 先排队，随后 second 变基解冲突重测后重排应排到第 1 位（priority=true）。
+	third := "001-conflict/gamma"
+	thirdWT := h.openBranch(root, third)
+	h.commitFile(thirdWT, "gamma.txt", "gamma\n")
+	h.verify(thirdWT)
+
+	gitRun(t, secondWT, "rebase", "trunk", "-X", "ours")
+	h.commitFile(secondWT, "shared.txt", "alpha+beta\n")
+	h.verify(secondWT)
+
+	if q3 := h.queued(thirdWT); q3["position"] != float64(1) {
+		t.Fatalf("普通分支 gamma 先排队应为第 1 位：%v", q3)
 	}
-	h.succeeded(root, "branch", "retire", second)
+	if q2 := h.queued(secondWT); q2["position"] != float64(1) || q2["priority"] != true {
+		t.Fatalf("冲突退回后重排的 beta 应优先置顶到第 1 位并标记 priority=true：%v", q2)
+	}
+	round2 := h.waitRound(root, 1, roundTimeout)
+	assertMerged(t, round2, second, third)
 	h.assertRetired(root, second, secondWT)
+	h.assertRetired(root, third, thirdWT)
 }
 
 // TestQueueRetireGuard 覆盖手动退役检查：在合并队列中的分支不能手动退役，并给出原因。
