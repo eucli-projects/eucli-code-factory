@@ -1,0 +1,22 @@
+:root {
+  --cc-primary: #1f5f4f;
+  --cc-primary-strong: #174a3d;
+  --cc-primary-soft: #e3efe9;
+  --cc-accent: #d08a2c;
+  --cc-accent-soft: #f8ecd9;
+  --cc-bad: #b4442f;
+  --cc-bad-soft: #f6e1dc;
+  --cc-bg: #f6f4ef;
+  --cc-surface: #ffffff;
+  --cc-surface-alt: #faf8f3;
+  --cc-border: #e3ded2;
+  --cc-text: #2b2b2b;
+  --cc-text-muted: #6b665a;
+  --cc-radius: 8px;
+  --cc-radius-lg: 12px;
+  --cc-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  --cc-font: "Microsoft YaHei UI", "PingFang SC", "Segoe UI", sans-serif;
+  --cc-font-mono: "Cascadia Mono", Consolas, monospace;
+  --cc-topbar-h: 44px;
+  --cc-sidebar-w: 176px;
+}

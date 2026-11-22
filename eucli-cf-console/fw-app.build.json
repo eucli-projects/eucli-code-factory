@@ -1,0 +1,52 @@
+{
+  "profiles": {
+    "release": {
+      "build": {
+        "command": "pnpm",
+        "args": [
+          "tauri",
+          "build",
+          "--no-bundle"
+        ]
+      },
+      "stageDir": "dist-app/v5-windows",
+      "files": [
+        {
+          "from": "src-tauri/target/release/eucli-code-factory-console.exe",
+          "to": "eucli-code-factory-console.exe"
+        },
+        {
+          "from": "src-tauri/target/release/eucli-code-factory-console-backend.exe",
+          "to": "eucli-code-factory-console-backend.exe"
+        },
+        {
+          "from": "src-tauri/target/resources/assets",
+          "to": "assets"
+        }
+      ]
+    },
+    "dev": {
+      "build": {
+        "command": "pnpm",
+        "args": [
+          "build:exe:dev"
+        ]
+      },
+      "stageDir": "dist-app/v5-windows-dev",
+      "files": [
+        {
+          "from": "src-tauri/target/debug/eucli-code-factory-console.exe",
+          "to": "eucli-code-factory-console.exe"
+        },
+        {
+          "from": "src-tauri/target/debug/eucli-code-factory-console-backend.exe",
+          "to": "eucli-code-factory-console-backend.exe"
+        },
+        {
+          "from": "src-tauri/target/resources/assets",
+          "to": "assets"
+        }
+      ]
+    }
+  }
+}

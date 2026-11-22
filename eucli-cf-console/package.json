@@ -1,0 +1,43 @@
+{
+  "name": "@fast-window/app-eucli-code-factory-console",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build:backend": "node scripts/build-backend.mjs",
+    "build:resources": "node scripts/build-resources.mjs",
+    "build:ui": "pnpm build:backend && vite build && pnpm build:resources",
+    "build:exe:dev": "pnpm tauri build --debug --no-bundle --config src-tauri/tauri.conf.dev.json",
+    "build:exe": "pnpm build:ui && pnpm tauri build",
+    "build:app": "node scripts/stage-app.mjs",
+    "build:app:dev": "node scripts/stage-app.mjs --profile dev",
+    "build:app:exe": "node scripts/sync-app-exe.mjs",
+    "build:app:exe:dev": "node scripts/sync-app-exe.mjs --profile dev",
+    "build:app:package": "node scripts/package-app.mjs",
+    "apps:version:check": "node scripts/bump-app-version.mjs --check",
+    "apps:bump:dry": "node scripts/bump-app-version.mjs --dry-run",
+    "apps:bump": "node scripts/bump-app-version.mjs",
+    "dev": "vite --host 127.0.0.1 --port 1443",
+    "tauri": "tauri",
+    "gen:api": "openapi-typescript ../eucli-code-factory/api/openapi.yaml -o src/api/schema.gen.ts",
+    "check:api": "node scripts/check-api-types.mjs",
+    "test": "pnpm check:api && node --test \"scripts/tests/**/*.test.mjs\" \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.11.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "react-markdown": "^9",
+    "remark-gfm": "^4"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.11.0",
+    "@types/node": "^24.19.2",
+    "@types/react": "^18.2.0",
+    "@types/react-dom": "^18.2.0",
+    "@vitejs/plugin-react": "^4.2.0",
+    "openapi-typescript": "^7",
+    "typescript": "^5.3.0",
+    "vite": "^5.0.0"
+  }
+}

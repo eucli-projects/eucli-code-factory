@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="代码工厂控制台">
+  <rect x="0" y="0" width="64" height="64" rx="14" fill="#1f5f4f"/>
+  <g fill="none" stroke="#ffffff" stroke-linecap="round" stroke-linejoin="round" stroke-width="3">
+    <path d="M17 44V26l7 7 7-7v18"/>
+    <path d="M41 26v18l7-5"/>
+  </g>
+  <g fill="none" stroke="#ffffff" stroke-linecap="round" stroke-width="3">
+    <circle cx="45" cy="20" r="4.5"/>
+    <path d="M45 12.5v3M45 24.5v3M37.5 20h3M49.5 20h3M39.7 14.7l2.1 2.1M48.2 23.2l2.1 2.1M50.3 14.7l-2.1 2.1M41.8 23.2l-2.1 2.1"/>
+  </g>
+</svg>

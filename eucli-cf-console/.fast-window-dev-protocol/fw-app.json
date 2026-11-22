@@ -1,0 +1,16 @@
+{
+  "type": "desktop-app",
+  "id": "eucli-code-factory-console",
+  "name": "代码工厂控制台",
+  "description": "eucli-cfd 的可视化客户端：观测与操作开发空间、分支、合并队列与作业",
+  "versionSource": "src-tauri/tauri.conf.json",
+  "package": {
+    "windowsExecutable": "eucli-code-factory-console.exe",
+    "icon": "assets/icon.svg"
+  },
+  "commands": [
+    { "id": "open-console", "title": "打开代码工厂控制台" },
+    { "id": "open-jobs", "title": "查看作业中心" },
+    { "id": "open-connection", "title": "设置服务器连接" }
+  ]
+}

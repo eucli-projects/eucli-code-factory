@@ -1,0 +1,47 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "代码工厂控制台 Dev",
+  "version": "0.1.0",
+  "identifier": "com.fastwindow.euclicodefactoryconsole.dev",
+  "build": {
+    "beforeDevCommand": "pnpm build:backend && pnpm build:resources && pnpm dev",
+    "devUrl": "http://127.0.0.1:1443",
+    "beforeBuildCommand": "pnpm build:ui",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "代码工厂控制台 Dev",
+        "width": 1180,
+        "height": 760,
+        "decorations": false,
+        "resizable": true,
+        "visible": false,
+        "skipTaskbar": false,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=10065"
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "externalBin": [
+      "binaries/eucli-code-factory-console-backend"
+    ],
+    "resources": {
+      "../assets/": "assets"
+    },
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico",
+      "icons/icon.png"
+    ]
+  }
+}

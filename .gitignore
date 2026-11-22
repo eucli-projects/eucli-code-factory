@@ -5,3 +5,12 @@
 
 # fast-window 接入点：商店包产出区
 .fast-window-dev-protocol/dist/
+
+# 代码工厂控制台：依赖与构建产物
+eucli-cf-console/node_modules/
+eucli-cf-console/dist/
+eucli-cf-console/dist-app/
+eucli-cf-console/src-tauri/target/
+eucli-cf-console/src-tauri/binaries/
+eucli-cf-console/.fast-window-dev-protocol/dist/
+eucli-cf-console/.tmp/
