@@ -32,7 +32,7 @@ var (
 	buildErr  error
 )
 
-// binaries 编译三个程序并缓存结果，整个测试包只编译一次，返回程序所在目录；目录在测试结束时删除。
+// binaries 编译四个程序并缓存结果，整个测试包只编译一次，返回程序所在目录；目录在测试结束时删除。
 func binaries(t *testing.T) string {
 	t.Helper()
 	buildOnce.Do(func() {
@@ -50,16 +50,17 @@ func binaries(t *testing.T) string {
 	return binaryDir
 }
 
-// compile 编译三个程序到 bin 目录。
+// compile 编译四个程序到 bin 目录。
 func compile(bin string) error {
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		return err
 	}
 	targets := map[string]string{
-		"eucli-cfd":   "./cmd/eucli-cfd",
-		"eucli-cf":    "./cmd/eucli-cf",
-		"miniadapter": "./internal/e2e/testdata/miniadapter",
+		"eucli-cfd":        "./cmd/eucli-cfd",
+		"eucli-cf":         "./cmd/eucli-cf",
+		"eucli-cf-console": "./cmd/eucli-cf-console",
+		"miniadapter":      "./internal/e2e/testdata/miniadapter",
 	}
 	for name, pkg := range targets {
 		cmd := exec.Command("go", "build", "-o", filepath.Join(bin, exe(name)), pkg)
