@@ -89,8 +89,21 @@ func TestServerData(t *testing.T) {
 	if err := d.SaveServerConfig(cfg); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := d.LoadServerConfig(); err != nil || got != cfg {
+	// 已废弃的 round-delay 不再写入，读回时为零值。
+	if got, err := d.LoadServerConfig(); err != nil || got != (ServerConfig{MaxBuilds: 2}) {
 		t.Fatalf("服务器配置读回不一致：%+v，%v", got, err)
+	}
+	raw, err := os.ReadFile(d.configPath())
+	if err != nil || strings.Contains(string(raw), "round-delay") {
+		t.Fatalf("写入时不应输出 round-delay：%q，%v", raw, err)
+	}
+
+	// 旧版 server.toml 的 round-delay 仍能宽容读取，不报错。
+	if err := os.WriteFile(d.configPath(), []byte("max-builds = 3\nround-delay = 30\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := d.LoadServerConfig(); err != nil || got != (ServerConfig{MaxBuilds: 3, RoundDelay: 30}) {
+		t.Fatalf("旧配置应能宽容读取：%+v，%v", got, err)
 	}
 
 	if list, err := d.LoadSpaces(); err != nil || len(list) != 0 {

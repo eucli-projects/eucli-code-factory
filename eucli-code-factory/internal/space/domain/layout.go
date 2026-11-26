@@ -20,7 +20,7 @@ const (
 // DirName 返回开发空间文件夹名：<仓库名>-dev-space。
 func DirName(repo string) string { return repo + "-dev-space" }
 
-// Cell 标识工作树与运行区中的一格：main、integration 或 <任务>/<主题>。
+// Cell 标识工作树与运行区中的一格：main 或 <任务>/<主题>。
 // 只能通过构造函数取得，零值不可用。
 type Cell struct {
 	parts []string
@@ -28,9 +28,6 @@ type Cell struct {
 
 // MainCell 返回 main 的格子。
 func MainCell() Cell { return Cell{parts: []string{"main"}} }
-
-// IntegrationCell 返回 integration 的格子。
-func IntegrationCell() Cell { return Cell{parts: []string{"integration"}} }
 
 // TaskCell 返回分支对应的格子。分支命名规则由分支模块负责，这里只保证路径安全。
 func TaskCell(task, topic string) (Cell, error) {

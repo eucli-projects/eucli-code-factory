@@ -89,9 +89,6 @@ func TestLayout(t *testing.T) {
 	if got := l.Worktree(MainCell()); got != l.SourceRepo() {
 		t.Errorf("main 的工作树应为源码仓库，实际：%s", got)
 	}
-	if got, want := l.Worktree(IntegrationCell()), filepath.Join(root, "worktrees", "integration"); got != want {
-		t.Errorf("integration 工作树 = %s，应为 %s", got, want)
-	}
 
 	cell, err := TaskCell("012-sync-engine", "storage")
 	if err != nil {

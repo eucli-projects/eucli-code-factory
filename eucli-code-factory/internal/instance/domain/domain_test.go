@@ -8,7 +8,7 @@ import (
 )
 
 func TestParseSuffix(t *testing.T) {
-	for _, ok := range []string{"main", "integration", "012-storage", "a1-b2-c3"} {
+	for _, ok := range []string{"main", "012-storage", "a1-b2-c3"} {
 		if _, err := ParseSuffix(ok); err != nil {
 			t.Errorf("ParseSuffix(%q) 应成功：%v", ok, err)
 		}

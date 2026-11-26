@@ -13,8 +13,8 @@ type PortConfig struct {
 	Slots int
 }
 
-// MinSlots 是槽位数下限：main、integration 各占一个，至少还要留一个给分支。
-const MinSlots = 3
+// MinSlots 是槽位数下限：main 占一个，至少还要留一个给分支。
+const MinSlots = 2
 
 const maxPort = 65535
 
@@ -89,7 +89,7 @@ func (c Config) Validate() error {
 		add("ports.step", "应不小于 1")
 	}
 	if !slotsOK {
-		add("ports.slots", fmt.Sprintf("应不小于 %d（main、integration 各占一个，至少留一个给分支）", MinSlots))
+		add("ports.slots", fmt.Sprintf("应不小于 %d（main 占一个，至少留一个给分支）", MinSlots))
 	}
 	if baseOK && stepOK && slotsOK {
 		if last := p.Base + p.Slots*p.Step - 1; last > maxPort {

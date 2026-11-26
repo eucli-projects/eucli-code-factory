@@ -13,7 +13,7 @@ import (
 // 3) task archive 归档前拦截仍有活跃分支的任务，收尾后安全移动至 archive\ 且不删除文档；
 // 4) 归档后再新建任务仍顺延递增编号，不与已归档任务撞号。
 func TestManagementTaskLifecycle(t *testing.T) {
-	h := newHarness(t, roundDelaySeconds)
+	h := newHarness(t)
 	root, _ := h.newSpace("taskflow", nil)
 
 	mgmt := filepath.Join(root, "management")

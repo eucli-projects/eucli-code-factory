@@ -10,11 +10,10 @@ import (
 	space "eucli-code-factory/internal/space/domain"
 )
 
-// 固定槽位：main 与 integration 各占一个，分支从 2 号起分配。
+// 固定槽位：main 占 0 号，分支从 1 号起分配。
 const (
 	MainSlot        = 0
-	IntegrationSlot = 1
-	FirstBranchSlot = 2
+	FirstBranchSlot = 1
 )
 
 // VerifyResult 是自测结果。
@@ -216,8 +215,8 @@ func (r *Registry) SetDebugRunning(name Name, running bool) error {
 	return nil
 }
 
-// CheckQueueable 检查分支能否排队：当前提交必须有自测通过的记录。
-func (r *Registry) CheckQueueable(name Name, head string) error {
+// CheckSubmittable 检查分支能否提交 PR：当前提交必须有自测通过的记录。
+func (r *Registry) CheckSubmittable(name Name, head string) error {
 	b, ok := r.branches[name.String()]
 	if !ok {
 		return fmt.Errorf("分支 %s 未登记", name)
@@ -253,7 +252,7 @@ type SlotsExhaustedError struct {
 }
 
 func (e *SlotsExhaustedError) Error() string {
-	return fmt.Sprintf("槽位已用完：共 %d 个，main 与 integration 占 2 个；占用槽位的分支：%s",
+	return fmt.Sprintf("槽位已用完：共 %d 个，main 占 1 个；占用槽位的分支：%s",
 		e.Slots, joinEntries(e.Occupants))
 }
 

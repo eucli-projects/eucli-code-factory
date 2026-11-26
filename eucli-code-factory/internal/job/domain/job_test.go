@@ -79,30 +79,6 @@ func TestAdmit(t *testing.T) {
 	}
 }
 
-func TestAdmitRound(t *testing.T) {
-	space, other := "0123456789abcdef", "fedcba9876543210"
-	round := New("j-1", KindRound, space, "", t0)
-	round.State = StateRunning
-	active := []Job{round}
-
-	if err := Admit(New("j-2", KindRound, space, "", t0), active); err == nil {
-		t.Error("同一开发空间同时只允许一个 round 作业")
-	}
-	if err := Admit(New("j-3", KindRound, other, "", t0), active); err != nil {
-		t.Errorf("不同开发空间的 round 作业可以并行：%v", err)
-	}
-	for _, kind := range []Kind{KindOpen, KindDataSeed, KindInstanceStart, KindInstanceStop, KindVerify, KindRetire} {
-		if err := Admit(New("j-4", kind, space, "012-a/x", t0), active); err != nil {
-			t.Errorf("round 作业不阻挡 %s 作业：%v", kind, err)
-		}
-	}
-	finished := round
-	finished.State = StateFailed
-	if err := Admit(New("j-5", KindRound, space, "", t0), []Job{finished}); err != nil {
-		t.Errorf("已结束的 round 作业不应阻挡新的一轮：%v", err)
-	}
-}
-
 func TestAdmitBranchDevKindsConflict(t *testing.T) {
 	space := "0123456789abcdef"
 	branchKinds := []Kind{KindOpen, KindDataSeed, KindInstanceStart, KindInstanceStop, KindVerify, KindRetire}

@@ -10,7 +10,7 @@ import (
 
 // TestListJobs 覆盖 GET /v1/jobs：按创建时间倒序、状态筛选、空间筛选与条数截断。
 func TestListJobs(t *testing.T) {
-	h := newHarness(t, 0)
+	h := newHarness(t)
 	root, _ := h.newSpace("listjobs", nil)
 	h.openBranch(root, "001-a/x")
 

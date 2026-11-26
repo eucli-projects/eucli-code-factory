@@ -1,4 +1,4 @@
-// Package app 实现分支的用例：开分支、自测、排队检查、退役、取得执行环境、查看状态。
+// Package app 实现分支的用例：开分支、自测、提交检查、退役、取得执行环境、查看状态。
 package app
 
 import (
@@ -67,12 +67,6 @@ type Tester interface {
 	StopDebug(ctx context.Context, m adapter.Manifest, c adapter.Context) error
 }
 
-// RetireGuard 检查分支能否手动退役，例如参加集成轮的分支不能手动退役。
-// 在开发空间的串行化内调用，实现不得再次进入串行化。
-type RetireGuard interface {
-	CheckRetire(ctx context.Context, id space.ID, name branch.Name) error
-}
-
 // Deps 汇集分支用例依赖的外部能力。
 type Deps struct {
 	Spaces      Spaces
@@ -81,7 +75,6 @@ type Deps struct {
 	Adapter     Adapter
 	Tester      Tester
 	Dirs        Dirs
-	RetireGuard RetireGuard
 	Now         func() time.Time
 	DepsTimeout time.Duration
 }
@@ -457,7 +450,7 @@ func (s *Service) snapshot(ctx context.Context, wt string, name branch.Name) (st
 		return "", err
 	}
 	if len(changes) > 0 {
-		return "", fmt.Errorf("工作树有未提交的改动：%s；测试与排队的内容必须与某个提交完全一致，请先提交或丢弃这些改动",
+		return "", fmt.Errorf("工作树有未提交的改动：%s；测试与提交的内容必须与某个提交完全一致，请先提交或丢弃这些改动",
 			summarize(changes))
 	}
 	return s.d.Git.Head(ctx, wt)
@@ -502,7 +495,7 @@ func summarize(items []string) string {
 	return strings.Join(items[:limit], "、") + fmt.Sprintf(" 等 %d 项", len(items))
 }
 
-// CheckSubmittable 检查分支能否提交为 PR（或排队），返回可提交的提交号。依次检查：分支已登记；
+// CheckSubmittable 检查分支能否提交为 PR，返回可提交的提交号。依次检查：分支已登记；
 // 工作树在该分支上且没有未提交的改动；工作树中没有未登记的例外；当前提交有自测通过记录。只读取，不修改登记表。
 func (s *Service) CheckSubmittable(ctx context.Context, id space.ID, raw string) (string, error) {
 	name, err := branch.ParseName(raw)
@@ -532,15 +525,10 @@ func (s *Service) CheckSubmittable(ctx context.Context, id space.ID, raw string)
 	if err := s.checkExceptions(ctx, wt, m); err != nil {
 		return "", err
 	}
-	if err := reg.CheckQueueable(name, head); err != nil {
-		return "", fmt.Errorf("%w；请先自测通过后再排队", err)
+	if err := reg.CheckSubmittable(name, head); err != nil {
+		return "", fmt.Errorf("%w；请先自测通过后再提交 PR", err)
 	}
 	return head, nil
-}
-
-// CheckQueueable 是 CheckSubmittable 的旧名，仅为合并队列保留；阶段 6 移除。
-func (s *Service) CheckQueueable(ctx context.Context, id space.ID, raw string) (string, error) {
-	return s.CheckSubmittable(ctx, id, raw)
 }
 
 // BranchSnapshot 是分支在某一时刻的只读快照，供 PR 的实时动态视图使用。
@@ -578,20 +566,8 @@ func (s *Service) Snapshot(ctx context.Context, id space.ID, raw string) (Branch
 	return snap, nil
 }
 
-// Retire 手动退役分支：先经 RetireGuard 检查，再删除工作树、分支与运行区，释放槽位。工作树已不存在时照常完成退役。
+// Retire 手动退役分支：删除工作树、分支与运行区，释放槽位。工作树已不存在时照常完成退役。
 func (s *Service) Retire(ctx context.Context, id space.ID, raw string) error {
-	return s.retire(ctx, id, raw, func(name branch.Name) error {
-		return s.d.RetireGuard.CheckRetire(ctx, id, name)
-	})
-}
-
-// RetireMerged 退役已进入 main 的分支，供合并队列在一轮中调用：流程与 Retire 相同，不做手动退役检查。
-func (s *Service) RetireMerged(ctx context.Context, id space.ID, raw string) error {
-	return s.retire(ctx, id, raw, func(branch.Name) error { return nil })
-}
-
-// retire 在开发空间串行化内退役分支；check 在确认分支已登记后、动手前调用，返回错误时不做任何改动。
-func (s *Service) retire(ctx context.Context, id space.ID, raw string, check func(branch.Name) error) error {
 	name, err := branch.ParseName(raw)
 	if err != nil {
 		return err
@@ -611,9 +587,6 @@ func (s *Service) retire(ctx context.Context, id space.ID, raw string, check fun
 		entry, ok := reg.Entry(name)
 		if !ok {
 			return fmt.Errorf("分支 %s 未登记", name)
-		}
-		if err := check(name); err != nil {
-			return err
 		}
 		if exists, err := s.d.Dirs.Exists(wt); err != nil {
 			return err
@@ -760,46 +733,30 @@ func (s *Service) checkConsistency(ctx context.Context, sp spaceapp.Space, reg *
 	return nil
 }
 
-// problems 比对 git 登记的工作树与登记表，并检查端口参数，返回发现的问题。
+// problems 检查端口参数与登记表一致，并确认每个已登记分支的工作树存在且仍在该分支上。
+// 源码仓库的位置与外部自建的工作树/分支都由外部自由管理，不在此校验。
 func (s *Service) problems(ctx context.Context, sp spaceapp.Space, reg *branch.Registry) ([]string, error) {
 	var problems []string
 	if err := reg.CheckPorts(sp.Config.Ports); err != nil {
 		problems = append(problems, err.Error())
 	}
 
-	expected := map[string]string{
-		space.PathKey(sp.Layout.SourceRepo()):                      sp.Config.MainBranch,
-		space.PathKey(sp.Layout.Worktree(space.IntegrationCell())): space.IntegrationBranch,
-	}
-	paths := map[string]string{}
-	for _, key := range []string{sp.Layout.SourceRepo(), sp.Layout.Worktree(space.IntegrationCell())} {
-		paths[space.PathKey(key)] = key
-	}
-	for _, e := range reg.Entries() {
-		wt := sp.Layout.Worktree(e.Name.Cell())
-		expected[space.PathKey(wt)] = e.Name.String()
-		paths[space.PathKey(wt)] = wt
-	}
-
-	actual, err := s.d.Git.WorktreeBranches(ctx, sp.Layout.SourceRepo())
+	registered, err := s.d.Git.WorktreeBranches(ctx, sp.Layout.SourceRepo())
 	if err != nil {
 		return nil, err
 	}
-	seen := map[string]bool{}
-	for path, b := range actual {
-		key := space.PathKey(path)
-		seen[key] = true
-		want, ok := expected[key]
+	actual := make(map[string]string, len(registered))
+	for path, b := range registered {
+		actual[space.PathKey(path)] = b
+	}
+	for _, e := range reg.Entries() {
+		wt := sp.Layout.Worktree(e.Name.Cell())
+		b, ok := actual[space.PathKey(wt)]
 		switch {
 		case !ok:
-			problems = append(problems, fmt.Sprintf("未登记的工作树 %s（分支 %s）", path, b))
-		case b != want:
-			problems = append(problems, fmt.Sprintf("工作树 %s 应在分支 %s 上，实际在 %q", path, want, b))
-		}
-	}
-	for key, want := range expected {
-		if !seen[key] {
-			problems = append(problems, fmt.Sprintf("登记的工作树 %s（分支 %s）不存在", paths[key], want))
+			problems = append(problems, fmt.Sprintf("登记的工作树 %s（分支 %s）不存在", wt, e.Name))
+		case b != e.Name.String():
+			problems = append(problems, fmt.Sprintf("工作树 %s 应在分支 %s 上，实际在 %q", wt, e.Name, b))
 		}
 	}
 	sort.Strings(problems)

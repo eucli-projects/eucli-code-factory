@@ -4,6 +4,7 @@ package e2e
 import (
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"net"
 	"os"
 	"os/exec"
@@ -157,14 +158,9 @@ type harness struct {
 	env        []string
 }
 
-// roundDelaySeconds 是过渡期占位值：合并队列移除后服务器不再有凑批时间，
-// newHarness 的第二个参数已不生效，待 T12 统一简化签名时一并删除。
-const roundDelaySeconds = 3
-
 // newHarness 编译程序、初始化并启动服务器，返回配置好的 harness。
-// 第二个参数是过渡期占位，仅为保持现有调用方签名；服务器已没有凑批时间可配置。
 // 服务器在测试结束时被结束；测试失败时打印服务器日志。
-func newHarness(t *testing.T, _ int) *harness {
+func newHarness(t *testing.T) *harness {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("端到端测试需要编译程序并运行真实的服务器")
@@ -236,7 +232,106 @@ func (h *harness) newSpace(name string, extra map[string]string) (root, repo str
 		h.t.Fatalf("创建开发空间失败：%v", j)
 	}
 	root = j["result"].(map[string]any)["root"].(string)
+	h.useFreePortBlock(root)
+	assertNoLegacyIntegrationDirs(h.t, root)
 	return root, filepath.Join(root, filepath.Base(src))
+}
+
+// 端口块探测范围与规模：每个开发空间独占 step×slots 个端口的整块，
+// 避免并发运行的 e2e 争抢默认端口 20020 那一块。
+const (
+	portBlockMin  = 31000
+	portBlockMax  = 58000
+	portBlockStep = 200
+	slotStep      = 10
+	slotCount     = 20
+)
+
+// spaceConfigTOML 是开发空间配置的本地映射，用于改写端口参数后写回。
+type spaceConfigTOML struct {
+	ID         string `toml:"id"`
+	Repo       string `toml:"repo"`
+	MainBranch string `toml:"main-branch"`
+	Ports      struct {
+		Base  int `toml:"base"`
+		Step  int `toml:"step"`
+		Slots int `toml:"slots"`
+	} `toml:"ports"`
+}
+
+// useFreePortBlock 为开发空间换一段本机空闲的端口块。
+func (h *harness) useFreePortBlock(root string) {
+	h.t.Helper()
+	path := filepath.Join(root, ".eucli-dev-space", "eucli-dev-space.toml")
+	var cfg spaceConfigTOML
+	if err := tomlfile.Read(path, &cfg); err != nil {
+		h.t.Fatal(err)
+	}
+	base, ok := freePortBlock()
+	if !ok {
+		h.t.Fatalf("在 %d..%d 之间找不到空闲的端口块", portBlockMin, portBlockMax)
+	}
+	cfg.Ports.Base, cfg.Ports.Step, cfg.Ports.Slots = base, slotStep, slotCount
+	data, err := tomlfile.Encode(cfg)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+// assertNoLegacyIntegrationDirs 确认开发空间没有生成 integration 工作树与运行区。
+func assertNoLegacyIntegrationDirs(t *testing.T, root string) {
+	t.Helper()
+	for _, p := range []string{filepath.Join(root, "worktrees", "integration"), filepath.Join(root, "runtime", "integration")} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Fatalf("开发空间不应生成 %s：%v", p, err)
+		}
+	}
+}
+
+// claimedPortBlocks 记录本进程已分配的端口块，避免同一进程内的多个开发空间重叠。
+var claimedPortBlocks = struct {
+	sync.Mutex
+	used map[int]bool
+}{used: map[int]bool{}}
+
+// freePortBlock 随机挑选一段整块都能在 127.0.0.1 上监听的端口块并登记占用；找不到时报告 false。
+func freePortBlock() (int, bool) {
+	claimedPortBlocks.Lock()
+	defer claimedPortBlocks.Unlock()
+	candidates := (portBlockMax-portBlockMin)/portBlockStep + 1
+	offset := rand.IntN(candidates)
+	for i := 0; i < candidates; i++ {
+		base := portBlockMin + ((offset+i)%candidates)*portBlockStep
+		if base+slotStep*slotCount > portBlockMax || claimedPortBlocks.used[base] {
+			continue
+		}
+		if listenableBlock(base, base+slotStep*slotCount) {
+			claimedPortBlocks.used[base] = true
+			return base, true
+		}
+	}
+	return 0, false
+}
+
+// listenableBlock 判断 [from, to) 内的端口能否逐个在 127.0.0.1 上监听。
+func listenableBlock(from, to int) bool {
+	var listeners []net.Listener
+	defer func() {
+		for _, l := range listeners {
+			_ = l.Close()
+		}
+	}()
+	for p := from; p < to; p++ {
+		l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", p))
+		if err != nil {
+			return false
+		}
+		listeners = append(listeners, l)
+	}
+	return true
 }
 
 // cli 在 dir 下执行 eucli-cf，返回退出码与解析后的 JSON 输出。
@@ -374,7 +469,7 @@ func TestMainline(t *testing.T) {
 	if testing.Short() {
 		t.Skip("端到端测试需要编译程序并运行真实的服务器")
 	}
-	h := newHarness(t, 0)
+	h := newHarness(t)
 
 	// 创建开发空间。
 	root, _ := h.newSpace("mainline", nil)

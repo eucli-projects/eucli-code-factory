@@ -137,7 +137,7 @@ func TestCheckPorts(t *testing.T) {
 	}
 }
 
-func TestVerifyRecordsAndQueueGate(t *testing.T) {
+func TestVerifyRecordsAndSubmitGate(t *testing.T) {
 	r := NewRegistry()
 	n := mustName(t, "012-sync-engine/storage")
 	if _, err := r.Open(n, defaultPorts); err != nil {
@@ -145,16 +145,16 @@ func TestVerifyRecordsAndQueueGate(t *testing.T) {
 	}
 	now := time.Date(2026, 11, 19, 21, 30, 0, 0, time.UTC)
 
-	if err := r.CheckQueueable(n, commit('a')); err == nil {
-		t.Error("没有自测记录时不应允许排队")
+	if err := r.CheckSubmittable(n, commit('a')); err == nil {
+		t.Error("没有自测记录时不应允许提交")
 	}
 	if err := r.RecordVerify(n, VerifyRecord{Commit: commit('a'), Result: VerifyPassed, Time: now}); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.CheckQueueable(n, commit('a')); err != nil {
-		t.Errorf("当前提交已通过自测，应允许排队：%v", err)
+	if err := r.CheckSubmittable(n, commit('a')); err != nil {
+		t.Errorf("当前提交已通过自测，应允许提交：%v", err)
 	}
-	err := r.CheckQueueable(n, commit('b'))
+	err := r.CheckSubmittable(n, commit('b'))
 	if err == nil || !strings.Contains(err.Error(), "aaaaaaa") {
 		t.Errorf("新提交没有自测记录时应拒绝，并提示最近一次通过的提交，实际：%v", err)
 	}

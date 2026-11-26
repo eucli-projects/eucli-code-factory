@@ -17,7 +17,6 @@ import (
 	"time"
 
 	branchapp "eucli-code-factory/internal/branch/app"
-	branch "eucli-code-factory/internal/branch/domain"
 	feedbackapp "eucli-code-factory/internal/feedback/app"
 	"eucli-code-factory/internal/infra/datadir"
 	"eucli-code-factory/internal/infra/git"
@@ -161,10 +160,8 @@ func serve(args []string) error {
 	tester := instanceapp.NewTester(steps)
 	branches := branchapp.New(branchapp.Deps{
 		Spaces: spaces, Registries: files, Git: gitClient, Adapter: runner,
-		Tester:      tester,
-		Dirs:        dirs,
-		RetireGuard: noopRetireGuard{},
-		Now:         time.Now, DepsTimeout: timeouts.Deps,
+		Tester: tester, Dirs: dirs,
+		Now: time.Now, DepsTimeout: timeouts.Deps,
 	})
 	feedbackSvc := feedbackapp.New(data, version, func(cwd string) (string, string, string) {
 		loc, err := spaces.Resolve(cwd)
@@ -227,15 +224,6 @@ func newJobID() (job.ID, error) {
 	}
 	return job.NewID(b), nil
 }
-
-// noopRetireGuard 是分支退役检查的空实现：取消自动合并队列后，任何已登记分支都可随时手动退役。
-// 留作分支用例 RetireGuard 接口的占位，待阶段 6 彻底删除该接口。
-type noopRetireGuard struct{}
-
-var _ branchapp.RetireGuard = noopRetireGuard{}
-
-// CheckRetire 不拦截任何退役。
-func (noopRetireGuard) CheckRetire(context.Context, space.ID, branch.Name) error { return nil }
 
 // branchPRAdapter 把分支用例适配为 PR 用例所需的分支侧能力。
 type branchPRAdapter struct {
