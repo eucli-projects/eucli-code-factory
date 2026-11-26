@@ -457,6 +457,15 @@ func TestUnknownMethod(t *testing.T) {
 	}
 }
 
+func TestQueueMethodsRemoved(t *testing.T) {
+	s := newTestService(t)
+	for _, method := range []string{"queue.status", "queue.add", "queue.run"} {
+		if _, err := s.Call(context.Background(), method, nil); ErrorCode(err) != "unknown-method" {
+			t.Errorf("已移除的 %s 应为 unknown-method，实际 %s：%v", method, ErrorCode(err), err)
+		}
+	}
+}
+
 func TestBadParams(t *testing.T) {
 	s := newTestService(t)
 	for _, raw := range []string{`{"space":"a","x":1}`, `{}`, `{"space":1}`} {

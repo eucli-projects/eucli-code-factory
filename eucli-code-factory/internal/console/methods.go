@@ -347,57 +347,6 @@ var methods = map[string]handler{
 		}
 		return cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
 	},
-	"queue.status": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
-		p, err := decode[spaceParams](raw)
-		if err != nil {
-			return nil, err
-		}
-		if err := required("space", p.Space); err != nil {
-			return nil, err
-		}
-		c, server, err := s.connected()
-		if err != nil {
-			return nil, err
-		}
-		resp, err := c.QueueStatusWithResponse(ctx, p.Space)
-		if err != nil {
-			return nil, cfdclient.Unreachable(server, err)
-		}
-		return cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
-	},
-	"queue.add": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
-		p, err := branchParamsOf(raw)
-		if err != nil {
-			return nil, err
-		}
-		c, server, err := s.connected()
-		if err != nil {
-			return nil, err
-		}
-		resp, err := c.EnqueueBranchWithResponse(ctx, p.Space, api.BranchRequest{Branch: p.Branch})
-		if err != nil {
-			return nil, cfdclient.Unreachable(server, err)
-		}
-		return cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
-	},
-	"queue.run": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
-		p, err := decode[spaceParams](raw)
-		if err != nil {
-			return nil, err
-		}
-		if err := required("space", p.Space); err != nil {
-			return nil, err
-		}
-		c, server, err := s.connected()
-		if err != nil {
-			return nil, err
-		}
-		resp, err := c.RunRoundWithResponse(ctx, p.Space)
-		if err != nil {
-			return nil, cfdclient.Unreachable(server, err)
-		}
-		return cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON202, resp.JSONDefault)
-	},
 	"tasks.list": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
 		p, err := decode[listTasksParams](raw)
 		if err != nil {
