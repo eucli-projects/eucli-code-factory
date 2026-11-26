@@ -502,9 +502,9 @@ func summarize(items []string) string {
 	return strings.Join(items[:limit], "、") + fmt.Sprintf(" 等 %d 项", len(items))
 }
 
-// CheckQueueable 检查分支能否排队，返回可排队的提交号。依次检查：分支已登记；工作树在该分支上且没有未提交的改动；
-// 工作树中没有未登记的例外；当前提交有自测通过记录。只读取，不修改登记表。
-func (s *Service) CheckQueueable(ctx context.Context, id space.ID, raw string) (string, error) {
+// CheckSubmittable 检查分支能否提交为 PR（或排队），返回可提交的提交号。依次检查：分支已登记；
+// 工作树在该分支上且没有未提交的改动；工作树中没有未登记的例外；当前提交有自测通过记录。只读取，不修改登记表。
+func (s *Service) CheckSubmittable(ctx context.Context, id space.ID, raw string) (string, error) {
 	name, err := branch.ParseName(raw)
 	if err != nil {
 		return "", err
@@ -536,6 +536,46 @@ func (s *Service) CheckQueueable(ctx context.Context, id space.ID, raw string) (
 		return "", fmt.Errorf("%w；请先自测通过后再排队", err)
 	}
 	return head, nil
+}
+
+// CheckQueueable 是 CheckSubmittable 的旧名，仅为合并队列保留；阶段 6 移除。
+func (s *Service) CheckQueueable(ctx context.Context, id space.ID, raw string) (string, error) {
+	return s.CheckSubmittable(ctx, id, raw)
+}
+
+// BranchSnapshot 是分支在某一时刻的只读快照，供 PR 的实时动态视图使用。
+type BranchSnapshot struct {
+	Exists      bool
+	Worktree    string
+	CurrentHead string
+	LastVerify  *VerifyInfo
+}
+
+// Snapshot 读取分支的只读快照：工作树路径、当前 HEAD 与最近一次自测记录。
+// 分支不在登记表中时 Exists 为 false；读取 HEAD 失败时 CurrentHead 留空而不报错，
+// 以免异常工作树阻断 PR 列表。
+func (s *Service) Snapshot(ctx context.Context, id space.ID, raw string) (BranchSnapshot, error) {
+	name, err := branch.ParseName(raw)
+	if err != nil {
+		return BranchSnapshot{}, err
+	}
+	sp, err := s.d.Spaces.Open(id)
+	if err != nil {
+		return BranchSnapshot{}, err
+	}
+	reg, err := s.d.Registries.LoadRegistry(sp.Layout.Root())
+	if err != nil {
+		return BranchSnapshot{}, err
+	}
+	if _, ok := reg.Entry(name); !ok {
+		return BranchSnapshot{Exists: false}, nil
+	}
+	wt := sp.Layout.Worktree(name.Cell())
+	snap := BranchSnapshot{Exists: true, Worktree: wt, LastVerify: lastVerifyInfo(reg, name)}
+	if head, err := s.d.Git.Head(ctx, wt); err == nil {
+		snap.CurrentHead = head
+	}
+	return snap, nil
 }
 
 // Retire 手动退役分支：先经 RetireGuard 检查，再删除工作树、分支与运行区，释放槽位。工作树已不存在时照常完成退役。
@@ -664,8 +704,19 @@ type Status struct {
 	ID         string         `json:"id"`
 	Root       string         `json:"root"`
 	MainBranch string         `json:"mainBranch"`
+	MainCommit string         `json:"mainCommit,omitempty"`
 	Branches   []BranchStatus `json:"branches"`
 	Problems   []string       `json:"problems"`
+}
+
+// lastVerifyInfo 返回分支最近一次自测记录，没有记录时返回 nil。
+func lastVerifyInfo(reg *branch.Registry, name branch.Name) *VerifyInfo {
+	records, err := reg.Verifications(name)
+	if err != nil || len(records) == 0 {
+		return nil
+	}
+	last := records[len(records)-1]
+	return &VerifyInfo{Commit: last.Commit, Result: string(last.Result), Reason: last.Reason, Time: last.Time}
 }
 
 // Status 返回开发空间的状态，包括一致性检查发现的问题。
@@ -684,14 +735,15 @@ func (s *Service) Status(ctx context.Context, id space.ID) (Status, error) {
 	}
 	st := Status{ID: sp.Config.ID.String(), Root: sp.Layout.Root(), MainBranch: sp.Config.MainBranch,
 		Branches: []BranchStatus{}, Problems: problems}
+	// 主分支 HEAD 仅供展示，读取失败不阻断状态查询。
+	if head, err := s.d.Git.Head(ctx, sp.Layout.SourceRepo()); err == nil {
+		st.MainCommit = head
+	}
 	for _, e := range reg.Entries() {
 		base, _ := instance.PortsFor(sp.Config.Ports, e.Slot, 0)
 		bs := BranchStatus{Name: e.Name.String(), Slot: e.Slot, Suffix: e.Name.InstanceSuffix().String(),
-			PortBase: base.Base, Worktree: sp.Layout.Worktree(e.Name.Cell()), DebugRunning: reg.DebugRunning(e.Name)}
-		if records, err := reg.Verifications(e.Name); err == nil && len(records) > 0 {
-			last := records[len(records)-1]
-			bs.LastVerify = &VerifyInfo{Commit: last.Commit, Result: string(last.Result), Reason: last.Reason, Time: last.Time}
-		}
+			PortBase: base.Base, Worktree: sp.Layout.Worktree(e.Name.Cell()), DebugRunning: reg.DebugRunning(e.Name),
+			LastVerify: lastVerifyInfo(reg, e.Name)}
 		st.Branches = append(st.Branches, bs)
 	}
 	return st, nil

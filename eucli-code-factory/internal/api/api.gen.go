@@ -173,6 +173,27 @@ func (e LocationArea) Valid() bool {
 	}
 }
 
+// Defines values for PullRequestStatus.
+const (
+	PullRequestStatusClosed PullRequestStatus = "closed"
+	PullRequestStatusMerged PullRequestStatus = "merged"
+	PullRequestStatusOpen   PullRequestStatus = "open"
+)
+
+// Valid indicates whether the value is a known member of the PullRequestStatus enum.
+func (e PullRequestStatus) Valid() bool {
+	switch e {
+	case PullRequestStatusClosed:
+		return true
+	case PullRequestStatusMerged:
+		return true
+	case PullRequestStatusOpen:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TaskStatus.
 const (
 	TaskStatusActive   TaskStatus = "active"
@@ -206,6 +227,27 @@ func (e UpdateFeedbackRequestStatus) Valid() bool {
 	case UpdateFeedbackRequestStatusOpen:
 		return true
 	case UpdateFeedbackRequestStatusResolved:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpdatePRRequestStatus.
+const (
+	UpdatePRRequestStatusClosed UpdatePRRequestStatus = "closed"
+	UpdatePRRequestStatusMerged UpdatePRRequestStatus = "merged"
+	UpdatePRRequestStatusOpen   UpdatePRRequestStatus = "open"
+)
+
+// Valid indicates whether the value is a known member of the UpdatePRRequestStatus enum.
+func (e UpdatePRRequestStatus) Valid() bool {
+	switch e {
+	case UpdatePRRequestStatusClosed:
+		return true
+	case UpdatePRRequestStatusMerged:
+		return true
+	case UpdatePRRequestStatusOpen:
 		return true
 	default:
 		return false
@@ -299,6 +341,30 @@ func (e ListJobsParamsState) Valid() bool {
 	}
 }
 
+// Defines values for ListPRsParamsStatus.
+const (
+	ListPRsParamsStatusAll    ListPRsParamsStatus = "all"
+	ListPRsParamsStatusClosed ListPRsParamsStatus = "closed"
+	ListPRsParamsStatusMerged ListPRsParamsStatus = "merged"
+	ListPRsParamsStatusOpen   ListPRsParamsStatus = "open"
+)
+
+// Valid indicates whether the value is a known member of the ListPRsParamsStatus enum.
+func (e ListPRsParamsStatus) Valid() bool {
+	switch e {
+	case ListPRsParamsStatusAll:
+		return true
+	case ListPRsParamsStatusClosed:
+		return true
+	case ListPRsParamsStatusMerged:
+		return true
+	case ListPRsParamsStatusOpen:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListTasksParamsStatus.
 const (
 	ListTasksParamsStatusActive   ListTasksParamsStatus = "active"
@@ -369,6 +435,18 @@ type BranchStatus struct {
 	Slot         int         `json:"slot"`
 	Suffix       string      `json:"suffix"`
 	Worktree     string      `json:"worktree"`
+}
+
+// CreatePRRequest defines model for CreatePRRequest.
+type CreatePRRequest struct {
+	// Branch 分支名，如 012-sync-engine/storage
+	Branch string `json:"branch"`
+
+	// Description 改动说明（支持 Markdown）
+	Description string `json:"description"`
+
+	// Title 简短标题
+	Title string `json:"title"`
 }
 
 // CreateTaskRequest defines model for CreateTaskRequest.
@@ -516,6 +594,46 @@ type Ping struct {
 	Version string `json:"version"`
 }
 
+// PullRequest defines model for PullRequest.
+type PullRequest struct {
+	Branch string `json:"branch"`
+
+	// BranchExists 对应分支当前是否仍在登记表中
+	BranchExists bool       `json:"branchExists"`
+	ClosedAt     *time.Time `json:"closedAt,omitempty"`
+
+	// Commit 提交或同步 PR 时已通过自测的提交号
+	Commit    string    `json:"commit"`
+	CreatedAt time.Time `json:"createdAt"`
+
+	// CurrentHead 分支当前 HEAD 提交号（分支仍存在时有值）
+	CurrentHead *string `json:"currentHead,omitempty"`
+	Description string  `json:"description"`
+
+	// HeadMatchesPR 分支当前 HEAD 是否与 PR 记录的 commit 一致
+	HeadMatchesPR bool `json:"headMatchesPR"`
+
+	// Id PR 编号，如 pr-001
+	Id         string            `json:"id"`
+	LastVerify *VerifyInfo       `json:"lastVerify,omitempty"`
+	Note       *string           `json:"note,omitempty"`
+	Status     PullRequestStatus `json:"status"`
+	Title      string            `json:"title"`
+	UpdatedAt  time.Time         `json:"updatedAt"`
+
+	// Worktree 分支工作树路径（分支仍存在时有值）
+	Worktree *string `json:"worktree,omitempty"`
+}
+
+// PullRequestStatus defines model for PullRequest.Status.
+type PullRequestStatus string
+
+// PullRequestList defines model for PullRequestList.
+type PullRequestList struct {
+	// Items PR 列表，按编号倒序
+	Items []PullRequest `json:"items"`
+}
+
 // QueueItem defines model for QueueItem.
 type QueueItem struct {
 	Branch string `json:"branch"`
@@ -606,8 +724,11 @@ type Status struct {
 	Branches   []BranchStatus `json:"branches"`
 	Id         string         `json:"id"`
 	MainBranch string         `json:"mainBranch"`
-	Problems   []string       `json:"problems"`
-	Root       string         `json:"root"`
+
+	// MainCommit 主分支当前 HEAD 提交号
+	MainCommit *string  `json:"mainCommit,omitempty"`
+	Problems   []string `json:"problems"`
+	Root       string   `json:"root"`
 }
 
 // Task defines model for Task.
@@ -643,6 +764,27 @@ type UpdateFeedbackRequest struct {
 
 // UpdateFeedbackRequestStatus defines model for UpdateFeedbackRequest.Status.
 type UpdateFeedbackRequestStatus string
+
+// UpdatePRRequest defines model for UpdatePRRequest.
+type UpdatePRRequest struct {
+	// Description 新改动说明（支持 Markdown）
+	Description *string `json:"description,omitempty"`
+
+	// Note 合并或关闭备注
+	Note *string `json:"note,omitempty"`
+
+	// Status 目标状态
+	Status *UpdatePRRequestStatus `json:"status,omitempty"`
+
+	// Sync 为 true 时校验当前分支新 HEAD 已通过自测并同步 commit
+	Sync *bool `json:"sync,omitempty"`
+
+	// Title 新标题
+	Title *string `json:"title,omitempty"`
+}
+
+// UpdatePRRequestStatus 目标状态
+type UpdatePRRequestStatus string
 
 // VerifyInfo defines model for VerifyInfo.
 type VerifyInfo struct {
@@ -693,6 +835,18 @@ type GetJobParams struct {
 	Wait *int `form:"wait,omitempty" json:"wait,omitempty"`
 }
 
+// ListPRsParams defines parameters for ListPRs.
+type ListPRsParams struct {
+	// Status open（缺省）、merged、closed 或 all
+	Status *ListPRsParamsStatus `form:"status,omitempty" json:"status,omitempty"`
+
+	// Branch 可选，只看指定分支的 PR
+	Branch *string `form:"branch,omitempty" json:"branch,omitempty"`
+}
+
+// ListPRsParamsStatus defines parameters for ListPRs.
+type ListPRsParamsStatus string
+
 // ListTasksParams defines parameters for ListTasks.
 type ListTasksParams struct {
 	Status *ListTasksParamsStatus `form:"status,omitempty" json:"status,omitempty"`
@@ -736,6 +890,12 @@ type RetireBranchJSONRequestBody = BranchRequest
 
 // VerifyBranchJSONRequestBody defines body for VerifyBranch for application/json ContentType.
 type VerifyBranchJSONRequestBody = BranchRequest
+
+// CreatePRJSONRequestBody defines body for CreatePR for application/json ContentType.
+type CreatePRJSONRequestBody = CreatePRRequest
+
+// UpdatePRJSONRequestBody defines body for UpdatePR for application/json ContentType.
+type UpdatePRJSONRequestBody = UpdatePRRequest
 
 // EnqueueBranchJSONRequestBody defines body for EnqueueBranch for application/json ContentType.
 type EnqueueBranchJSONRequestBody = BranchRequest
@@ -1027,6 +1187,44 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/spaces/{id}/branches/verify (the `VerifyBranch` operationId).
 	VerifyBranch(ctx context.Context, id SpaceID, body VerifyBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListPRs 列出开发空间的 PR（按编号倒序）
+	//
+	// Corresponds with GET /v1/spaces/{id}/prs (the `ListPRs` operationId).
+	ListPRs(ctx context.Context, id SpaceID, params *ListPRsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreatePRWithBody 为已通过自测的分支创建 PR（不触发合并）
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/spaces/{id}/prs (the `CreatePR` operationId).
+	CreatePRWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreatePR 为已通过自测的分支创建 PR（不触发合并）
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/spaces/{id}/prs (the `CreatePR` operationId).
+	CreatePR(ctx context.Context, id SpaceID, body CreatePRJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPR 查看单个 PR 详情（prId 支持 PR 编号如 pr-001，也支持按分支名定位）
+	//
+	// Corresponds with GET /v1/spaces/{id}/prs/{prId} (the `GetPR` operationId).
+	GetPR(ctx context.Context, id SpaceID, prId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdatePRWithBody 更新 PR 的标题、描述、同步已自测的新提交或变更状态（merged/closed/open）
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /v1/spaces/{id}/prs/{prId} (the `UpdatePR` operationId).
+	UpdatePRWithBody(ctx context.Context, id SpaceID, prId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdatePR 更新 PR 的标题、描述、同步已自测的新提交或变更状态（merged/closed/open）
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /v1/spaces/{id}/prs/{prId} (the `UpdatePR` operationId).
+	UpdatePR(ctx context.Context, id SpaceID, prId string, body UpdatePRJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// QueueStatus 合并队列的状态
 	//
@@ -1609,6 +1807,104 @@ func (c *Client) VerifyBranchWithBody(ctx context.Context, id SpaceID, contentTy
 // Corresponds with POST /v1/spaces/{id}/branches/verify (the `VerifyBranch` operationId).
 func (c *Client) VerifyBranch(ctx context.Context, id SpaceID, body VerifyBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewVerifyBranchRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListPRs 列出开发空间的 PR（按编号倒序）
+//
+// Corresponds with GET /v1/spaces/{id}/prs (the `ListPRs` operationId).
+func (c *Client) ListPRs(ctx context.Context, id SpaceID, params *ListPRsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListPRsRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreatePRWithBody 为已通过自测的分支创建 PR（不触发合并）
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/spaces/{id}/prs (the `CreatePR` operationId).
+func (c *Client) CreatePRWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePRRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreatePR 为已通过自测的分支创建 PR（不触发合并）
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/spaces/{id}/prs (the `CreatePR` operationId).
+func (c *Client) CreatePR(ctx context.Context, id SpaceID, body CreatePRJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePRRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPR 查看单个 PR 详情（prId 支持 PR 编号如 pr-001，也支持按分支名定位）
+//
+// Corresponds with GET /v1/spaces/{id}/prs/{prId} (the `GetPR` operationId).
+func (c *Client) GetPR(ctx context.Context, id SpaceID, prId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPRRequest(c.Server, id, prId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdatePRWithBody 更新 PR 的标题、描述、同步已自测的新提交或变更状态（merged/closed/open）
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /v1/spaces/{id}/prs/{prId} (the `UpdatePR` operationId).
+func (c *Client) UpdatePRWithBody(ctx context.Context, id SpaceID, prId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdatePRRequestWithBody(c.Server, id, prId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdatePR 更新 PR 的标题、描述、同步已自测的新提交或变更状态（merged/closed/open）
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /v1/spaces/{id}/prs/{prId} (the `UpdatePR` operationId).
+func (c *Client) UpdatePR(ctx context.Context, id SpaceID, prId string, body UpdatePRJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdatePRRequest(c.Server, id, prId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2671,6 +2967,221 @@ func NewVerifyBranchRequestWithBody(server string, id SpaceID, contentType strin
 	return req, nil
 }
 
+// NewListPRsRequest constructs an http.Request for the ListPRs method
+func NewListPRsRequest(server string, id SpaceID, params *ListPRsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/spaces/%s/prs", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Status != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "status", *params.Status, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Branch != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "branch", *params.Branch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreatePRRequest calls the generic CreatePR builder with application/json body
+func NewCreatePRRequest(server string, id SpaceID, body CreatePRJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreatePRRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewCreatePRRequestWithBody constructs an http.Request for the CreatePR method, with any body, and a specified content type
+func NewCreatePRRequestWithBody(server string, id SpaceID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/spaces/%s/prs", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetPRRequest constructs an http.Request for the GetPR method
+func NewGetPRRequest(server string, id SpaceID, prId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "prId", prId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/spaces/%s/prs/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdatePRRequest calls the generic UpdatePR builder with application/json body
+func NewUpdatePRRequest(server string, id SpaceID, prId string, body UpdatePRJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdatePRRequestWithBody(server, id, prId, "application/json", bodyReader)
+}
+
+// NewUpdatePRRequestWithBody constructs an http.Request for the UpdatePR method, with any body, and a specified content type
+func NewUpdatePRRequestWithBody(server string, id SpaceID, prId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "prId", prId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/spaces/%s/prs/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewQueueStatusRequest constructs an http.Request for the QueueStatus method
 func NewQueueStatusRequest(server string, id SpaceID) (*http.Request, error) {
 	var err error
@@ -3242,6 +3753,48 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/spaces/{id}/branches/verify (the `VerifyBranch` operationId).
 	VerifyBranchWithResponse(ctx context.Context, id SpaceID, body VerifyBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*VerifyBranchResponse, error)
+
+	// ListPRsWithResponse 列出开发空间的 PR（按编号倒序）
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/spaces/{id}/prs (the `ListPRs` operationId).
+	ListPRsWithResponse(ctx context.Context, id SpaceID, params *ListPRsParams, reqEditors ...RequestEditorFn) (*ListPRsResponse, error)
+
+	// CreatePRWithBodyWithResponse 为已通过自测的分支创建 PR（不触发合并）
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/spaces/{id}/prs (the `CreatePR` operationId).
+	CreatePRWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePRResponse, error)
+
+	// CreatePRWithResponse 为已通过自测的分支创建 PR（不触发合并）
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/spaces/{id}/prs (the `CreatePR` operationId).
+	CreatePRWithResponse(ctx context.Context, id SpaceID, body CreatePRJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePRResponse, error)
+
+	// GetPRWithResponse 查看单个 PR 详情（prId 支持 PR 编号如 pr-001，也支持按分支名定位）
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/spaces/{id}/prs/{prId} (the `GetPR` operationId).
+	GetPRWithResponse(ctx context.Context, id SpaceID, prId string, reqEditors ...RequestEditorFn) (*GetPRResponse, error)
+
+	// UpdatePRWithBodyWithResponse 更新 PR 的标题、描述、同步已自测的新提交或变更状态（merged/closed/open）
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /v1/spaces/{id}/prs/{prId} (the `UpdatePR` operationId).
+	UpdatePRWithBodyWithResponse(ctx context.Context, id SpaceID, prId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePRResponse, error)
+
+	// UpdatePRWithResponse 更新 PR 的标题、描述、同步已自测的新提交或变更状态（merged/closed/open）
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /v1/spaces/{id}/prs/{prId} (the `UpdatePR` operationId).
+	UpdatePRWithResponse(ctx context.Context, id SpaceID, prId string, body UpdatePRJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePRResponse, error)
 
 	// QueueStatusWithResponse 合并队列的状态
 	//
@@ -4267,6 +4820,198 @@ func (r VerifyBranchResponse) ContentType() string {
 	return ""
 }
 
+type ListPRsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PullRequestList
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListPRsResponse) GetJSON200() *PullRequestList {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r ListPRsResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListPRsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListPRsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListPRsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListPRsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreatePRResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *PullRequest
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreatePRResponse) GetJSON201() *PullRequest {
+	return r.JSON201
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r CreatePRResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreatePRResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreatePRResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreatePRResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreatePRResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPRResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PullRequest
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPRResponse) GetJSON200() *PullRequest {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r GetPRResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPRResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPRResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPRResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPRResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdatePRResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PullRequest
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdatePRResponse) GetJSON200() *PullRequest {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r UpdatePRResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdatePRResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdatePRResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdatePRResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdatePRResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type QueueStatusResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -5017,6 +5762,84 @@ func (c *ClientWithResponses) VerifyBranchWithResponse(ctx context.Context, id S
 		return nil, err
 	}
 	return ParseVerifyBranchResponse(rsp)
+}
+
+// ListPRsWithResponse 列出开发空间的 PR（按编号倒序）
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/spaces/{id}/prs (the `ListPRs` operationId).
+func (c *ClientWithResponses) ListPRsWithResponse(ctx context.Context, id SpaceID, params *ListPRsParams, reqEditors ...RequestEditorFn) (*ListPRsResponse, error) {
+	rsp, err := c.ListPRs(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListPRsResponse(rsp)
+}
+
+// CreatePRWithBodyWithResponse 为已通过自测的分支创建 PR（不触发合并）
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/spaces/{id}/prs (the `CreatePR` operationId).
+func (c *ClientWithResponses) CreatePRWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePRResponse, error) {
+	rsp, err := c.CreatePRWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreatePRResponse(rsp)
+}
+
+// CreatePRWithResponse 为已通过自测的分支创建 PR（不触发合并）
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/spaces/{id}/prs (the `CreatePR` operationId).
+func (c *ClientWithResponses) CreatePRWithResponse(ctx context.Context, id SpaceID, body CreatePRJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePRResponse, error) {
+	rsp, err := c.CreatePR(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreatePRResponse(rsp)
+}
+
+// GetPRWithResponse 查看单个 PR 详情（prId 支持 PR 编号如 pr-001，也支持按分支名定位）
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/spaces/{id}/prs/{prId} (the `GetPR` operationId).
+func (c *ClientWithResponses) GetPRWithResponse(ctx context.Context, id SpaceID, prId string, reqEditors ...RequestEditorFn) (*GetPRResponse, error) {
+	rsp, err := c.GetPR(ctx, id, prId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPRResponse(rsp)
+}
+
+// UpdatePRWithBodyWithResponse 更新 PR 的标题、描述、同步已自测的新提交或变更状态（merged/closed/open）
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /v1/spaces/{id}/prs/{prId} (the `UpdatePR` operationId).
+func (c *ClientWithResponses) UpdatePRWithBodyWithResponse(ctx context.Context, id SpaceID, prId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePRResponse, error) {
+	rsp, err := c.UpdatePRWithBody(ctx, id, prId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdatePRResponse(rsp)
+}
+
+// UpdatePRWithResponse 更新 PR 的标题、描述、同步已自测的新提交或变更状态（merged/closed/open）
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /v1/spaces/{id}/prs/{prId} (the `UpdatePR` operationId).
+func (c *ClientWithResponses) UpdatePRWithResponse(ctx context.Context, id SpaceID, prId string, body UpdatePRJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePRResponse, error) {
+	rsp, err := c.UpdatePR(ctx, id, prId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdatePRResponse(rsp)
 }
 
 // QueueStatusWithResponse 合并队列的状态
@@ -5805,6 +6628,138 @@ func ParseVerifyBranchResponse(rsp *http.Response) (*VerifyBranchResponse, error
 	return response, nil
 }
 
+// ParseListPRsResponse parses an HTTP response from a ListPRsWithResponse call
+func ParseListPRsResponse(rsp *http.Response) (*ListPRsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListPRsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PullRequestList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreatePRResponse parses an HTTP response from a CreatePRWithResponse call
+func ParseCreatePRResponse(rsp *http.Response) (*CreatePRResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreatePRResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest PullRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPRResponse parses an HTTP response from a GetPRWithResponse call
+func ParseGetPRResponse(rsp *http.Response) (*GetPRResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPRResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PullRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdatePRResponse parses an HTTP response from a UpdatePRWithResponse call
+func ParseUpdatePRResponse(rsp *http.Response) (*UpdatePRResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdatePRResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PullRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseQueueStatusResponse parses an HTTP response from a QueueStatusWithResponse call
 func ParseQueueStatusResponse(rsp *http.Response) (*QueueStatusResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -6098,6 +7053,18 @@ type ServerInterface interface {
 	// VerifyBranch 自测（作业）
 	// (POST /v1/spaces/{id}/branches/verify)
 	VerifyBranch(w http.ResponseWriter, r *http.Request, id SpaceID)
+	// ListPRs 列出开发空间的 PR（按编号倒序）
+	// (GET /v1/spaces/{id}/prs)
+	ListPRs(w http.ResponseWriter, r *http.Request, id SpaceID, params ListPRsParams)
+	// CreatePR 为已通过自测的分支创建 PR（不触发合并）
+	// (POST /v1/spaces/{id}/prs)
+	CreatePR(w http.ResponseWriter, r *http.Request, id SpaceID)
+	// GetPR 查看单个 PR 详情（prId 支持 PR 编号如 pr-001，也支持按分支名定位）
+	// (GET /v1/spaces/{id}/prs/{prId})
+	GetPR(w http.ResponseWriter, r *http.Request, id SpaceID, prId string)
+	// UpdatePR 更新 PR 的标题、描述、同步已自测的新提交或变更状态（merged/closed/open）
+	// (PATCH /v1/spaces/{id}/prs/{prId})
+	UpdatePR(w http.ResponseWriter, r *http.Request, id SpaceID, prId string)
 	// QueueStatus 合并队列的状态
 	// (GET /v1/spaces/{id}/queue)
 	QueueStatus(w http.ResponseWriter, r *http.Request, id SpaceID)
@@ -6635,6 +7602,157 @@ func (siw *ServerInterfaceWrapper) VerifyBranch(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// ListPRs operation middleware
+func (siw *ServerInterfaceWrapper) ListPRs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SpaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListPRsParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "branch" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "branch", r.URL.Query(), &params.Branch, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "branch"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "branch", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPRs(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreatePR operation middleware
+func (siw *ServerInterfaceWrapper) CreatePR(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SpaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreatePR(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPR operation middleware
+func (siw *ServerInterfaceWrapper) GetPR(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SpaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "prId" -------------
+	var prId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "prId", r.PathValue("prId"), &prId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "prId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPR(w, r, id, prId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdatePR operation middleware
+func (siw *ServerInterfaceWrapper) UpdatePR(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SpaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "prId" -------------
+	var prId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "prId", r.PathValue("prId"), &prId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "prId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdatePR(w, r, id, prId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // QueueStatus operation middleware
 func (siw *ServerInterfaceWrapper) QueueStatus(w http.ResponseWriter, r *http.Request) {
 
@@ -6967,6 +8085,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/branches/data/seed", wrapper.SeedBranchData)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/branches/instance/start", wrapper.StartBranchInstance)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/branches/instance/stop", wrapper.StopBranchInstance)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/prs", wrapper.ListPRs)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/prs", wrapper.CreatePR)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/prs/{prId}", wrapper.GetPR)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/spaces/{id}/prs/{prId}", wrapper.UpdatePR)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/queue", wrapper.QueueStatus)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/queue", wrapper.EnqueueBranch)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/queue/run", wrapper.RunRound)
@@ -7768,6 +8890,167 @@ func (response VerifyBranchdefaultJSONResponse) VisitVerifyBranchResponse(w http
 	return err
 }
 
+type ListPRsRequestObject struct {
+	Id     SpaceID `json:"id"`
+	Params ListPRsParams
+}
+
+type ListPRsResponseObject interface {
+	VisitListPRsResponse(w http.ResponseWriter) error
+}
+
+type ListPRs200JSONResponse PullRequestList
+
+func (response ListPRs200JSONResponse) VisitListPRsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPRsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListPRsdefaultJSONResponse) VisitListPRsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePRRequestObject struct {
+	Id   SpaceID `json:"id"`
+	Body *CreatePRJSONRequestBody
+}
+
+type CreatePRResponseObject interface {
+	VisitCreatePRResponse(w http.ResponseWriter) error
+}
+
+type CreatePR201JSONResponse PullRequest
+
+func (response CreatePR201JSONResponse) VisitCreatePRResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePRdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response CreatePRdefaultJSONResponse) VisitCreatePRResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPRRequestObject struct {
+	Id   SpaceID `json:"id"`
+	PrId string  `json:"prId"`
+}
+
+type GetPRResponseObject interface {
+	VisitGetPRResponse(w http.ResponseWriter) error
+}
+
+type GetPR200JSONResponse PullRequest
+
+func (response GetPR200JSONResponse) VisitGetPRResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPRdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetPRdefaultJSONResponse) VisitGetPRResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdatePRRequestObject struct {
+	Id   SpaceID `json:"id"`
+	PrId string  `json:"prId"`
+	Body *UpdatePRJSONRequestBody
+}
+
+type UpdatePRResponseObject interface {
+	VisitUpdatePRResponse(w http.ResponseWriter) error
+}
+
+type UpdatePR200JSONResponse PullRequest
+
+func (response UpdatePR200JSONResponse) VisitUpdatePRResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdatePRdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response UpdatePRdefaultJSONResponse) VisitUpdatePRResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type QueueStatusRequestObject struct {
 	Id SpaceID `json:"id"`
 }
@@ -8107,6 +9390,18 @@ type StrictServerInterface interface {
 	// VerifyBranch 自测（作业）
 	// (POST /v1/spaces/{id}/branches/verify)
 	VerifyBranch(ctx context.Context, request VerifyBranchRequestObject) (VerifyBranchResponseObject, error)
+	// ListPRs 列出开发空间的 PR（按编号倒序）
+	// (GET /v1/spaces/{id}/prs)
+	ListPRs(ctx context.Context, request ListPRsRequestObject) (ListPRsResponseObject, error)
+	// CreatePR 为已通过自测的分支创建 PR（不触发合并）
+	// (POST /v1/spaces/{id}/prs)
+	CreatePR(ctx context.Context, request CreatePRRequestObject) (CreatePRResponseObject, error)
+	// GetPR 查看单个 PR 详情（prId 支持 PR 编号如 pr-001，也支持按分支名定位）
+	// (GET /v1/spaces/{id}/prs/{prId})
+	GetPR(ctx context.Context, request GetPRRequestObject) (GetPRResponseObject, error)
+	// UpdatePR 更新 PR 的标题、描述、同步已自测的新提交或变更状态（merged/closed/open）
+	// (PATCH /v1/spaces/{id}/prs/{prId})
+	UpdatePR(ctx context.Context, request UpdatePRRequestObject) (UpdatePRResponseObject, error)
 	// QueueStatus 合并队列的状态
 	// (GET /v1/spaces/{id}/queue)
 	QueueStatus(ctx context.Context, request QueueStatusRequestObject) (QueueStatusResponseObject, error)
@@ -8753,6 +10048,127 @@ func (sh *strictHandler) VerifyBranch(w http.ResponseWriter, r *http.Request, id
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(VerifyBranchResponseObject); ok {
 		if err := validResponse.VisitVerifyBranchResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPRs operation middleware
+func (sh *strictHandler) ListPRs(w http.ResponseWriter, r *http.Request, id SpaceID, params ListPRsParams) {
+	var request ListPRsRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListPRs(ctx, request.(ListPRsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPRs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPRsResponseObject); ok {
+		if err := validResponse.VisitListPRsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreatePR operation middleware
+func (sh *strictHandler) CreatePR(w http.ResponseWriter, r *http.Request, id SpaceID) {
+	var request CreatePRRequestObject
+
+	request.Id = id
+
+	var body CreatePRJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreatePR(ctx, request.(CreatePRRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreatePR")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreatePRResponseObject); ok {
+		if err := validResponse.VisitCreatePRResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPR operation middleware
+func (sh *strictHandler) GetPR(w http.ResponseWriter, r *http.Request, id SpaceID, prId string) {
+	var request GetPRRequestObject
+
+	request.Id = id
+	request.PrId = prId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetPR(ctx, request.(GetPRRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPR")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPRResponseObject); ok {
+		if err := validResponse.VisitGetPRResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdatePR operation middleware
+func (sh *strictHandler) UpdatePR(w http.ResponseWriter, r *http.Request, id SpaceID, prId string) {
+	var request UpdatePRRequestObject
+
+	request.Id = id
+	request.PrId = prId
+
+	var body UpdatePRJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdatePR(ctx, request.(UpdatePRRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdatePR")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdatePRResponseObject); ok {
+		if err := validResponse.VisitUpdatePRResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
