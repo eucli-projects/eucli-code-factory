@@ -497,7 +497,7 @@ type GuideList struct {
 
 // GuideMeta defines model for GuideMeta.
 type GuideMeta struct {
-	// Name 指南短名称，如 mindset、usage、onboard
+	// Name 指南短名称，如 mindset、usage、adapter、perf
 	Name string `json:"name"`
 
 	// Summary 简要说明

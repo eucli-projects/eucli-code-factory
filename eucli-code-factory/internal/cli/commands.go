@@ -58,7 +58,7 @@ PR 看板（提交、查看与状态流转；不指定时为当前目录所在�
 作业：
   wait <作业号> [--timeout 秒]       等待作业结束，单次最多 300 秒
 指南与体系反馈：
-  guide [list | <名称>] [--json]    从服务器获取指南原文（默认输出原始 Markdown；可用 mindset / usage / onboard）
+  guide [list | <名称>] [--json]    从服务器获取指南原文（默认输出原始 Markdown；可用 mindset / usage / adapter / perf）
   feedback add --kind pain|bug|idea|doc --title <标题> --detail <详情> [--space ID] [--branch 分支]
                                     记录对本开发体系本身的问题或改进建议
   feedback list [--status open|resolved|dismissed|all] [--kind pain|bug|idea|doc]

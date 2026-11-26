@@ -10,8 +10,8 @@ import (
 
 func TestListAndGet(t *testing.T) {
 	list := List()
-	if len(list) != 3 {
-		t.Fatalf("期望 3 篇指南，实际 %d", len(list))
+	if len(list) != 4 {
+		t.Fatalf("期望 4 篇指南，实际 %d", len(list))
 	}
 	for _, m := range list {
 		g, err := Get(strings.ToUpper(m.Name))
@@ -38,7 +38,8 @@ func TestEmbeddedMatchesRepoGuides(t *testing.T) {
 	}{
 		{name: "mindset", src: "体系心智与原理解析.md"},
 		{name: "usage", src: "AI使用指南.md"},
-		{name: "onboard", src: "仓库接入指南.md"},
+		{name: "adapter", src: "仓库接入与适配器维护指南.md"},
+		{name: "perf", src: "多分支效率与构建提速指南.md"},
 	}
 	for _, p := range pairs {
 		wantRaw, err := os.ReadFile(filepath.Join(repoDir, p.src))

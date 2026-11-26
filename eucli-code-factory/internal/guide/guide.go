@@ -45,19 +45,28 @@ var catalog = []entry{
 		meta: Meta{
 			Name:    "usage",
 			Title:   "AI 使用指南",
-			Summary: "日常开发红线与角色边界、开发调试与交卷门禁边界、分支开发与合并集成两套工作流、PR 更新、急救表与反馈用法（How）",
+			Summary: "日常业务开发红线与角色边界、单元测试端口纪律、开发调试与交卷门禁、PR 协作工作流、急救表与反馈用法（How）",
 			When:    "日常在开发空间内进行业务开发时必读",
 		},
 		file: "docs/usage.md",
 	},
 	{
 		meta: Meta{
-			Name:    "onboard",
-			Title:   "仓库接入指南",
-			Summary: "新仓库接入体系、编写 adapter.toml 与 7 条契约命令及基线脚本的实操手册（How）",
-			When:    "接入新仓库、修改 .dev-tools\\adapter.toml 或编写基线数据脚本时按需查阅",
+			Name:    "adapter",
+			Title:   "仓库接入与适配器维护指南",
+			Summary: "新仓库接入与老仓库维护 .dev-tools\\adapter.toml、7 条契约命令、两类端口边界与基线脚本的实操手册（How）",
+			When:    "接入新仓库、维护 .dev-tools\\ 适配器或编写基线数据脚本时必读（与 perf 配套阅读）",
 		},
-		file: "docs/onboard.md",
+		file: "docs/adapter.md",
+	},
+	{
+		meta: Meta{
+			Name:    "perf",
+			Title:   "多分支效率与构建提速指南",
+			Summary: "纯粹聚焦多分支并行提速：耗时定位、依赖共享缓存、编译缓存共享与成品隔离、verify 门禁轻重分层（How）",
+			When:    "接入新仓库或维护 .dev-tools\\ 适配器时必读（与 adapter 配套）；老仓库排查开分支、构建或自测变慢时查阅",
+		},
+		file: "docs/perf.md",
 	},
 }
 

@@ -69,7 +69,7 @@ func TestGuidesAndFeedbackEndpoints(t *testing.T) {
 		t.Fatalf("GET /v1/guides 状态码 %d：%s", rec.Code, rec.Body.String())
 	}
 	var list api.GuideList
-	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || len(list.Guides) != 3 {
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || len(list.Guides) != 4 {
 		t.Fatalf("解析指南列表失败：%v %+v", err, list)
 	}
 
@@ -80,6 +80,15 @@ func TestGuidesAndFeedbackEndpoints(t *testing.T) {
 	var g api.Guide
 	if err := json.Unmarshal(rec.Body.Bytes(), &g); err != nil || !strings.Contains(g.Content, "体系心智与原理解析") {
 		t.Fatalf("指南正文异常：%v %q", err, g.Title)
+	}
+
+	rec = do(http.MethodGet, "/v1/guides/perf", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /v1/guides/perf 状态码 %d：%s", rec.Code, rec.Body.String())
+	}
+	var perfGuide api.Guide
+	if err := json.Unmarshal(rec.Body.Bytes(), &perfGuide); err != nil || !strings.Contains(perfGuide.Content, "多分支效率与构建提速指南") {
+		t.Fatalf("perf 指南正文异常：%v %q", err, perfGuide.Title)
 	}
 
 	rec = do(http.MethodGet, "/v1/guides/missing", nil)
