@@ -57,7 +57,7 @@
 ## 五、管理区
 
 - AI 可以直接提交自己负责的任务的文档。
-- 只暂存明确的路径（如 `git add task-management/012-sync-engine/`），不使用 `git add .`，避免提交其他人或 AI 正在修改的文件。
+- 只暂存明确的路径（如 `git add tasks/012-sync-engine/`），不使用 `git add .`，避免提交其他人或 AI 正在修改的文件。
 - 修改全局文档（如宪章）前须经人同意。
 - 多个 AI 同时执行 Git 时，后执行的一方可能遇到 `index.lock` 报错，稍后重试即可。
 
