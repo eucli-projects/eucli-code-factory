@@ -245,6 +245,108 @@ var methods = map[string]handler{
 		}
 		return cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON202, resp.JSONDefault)
 	},
+	"prs.list": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
+		p, err := decode[listPRsParams](raw)
+		if err != nil {
+			return nil, err
+		}
+		if err := required("space", p.Space); err != nil {
+			return nil, err
+		}
+		params := &api.ListPRsParams{}
+		if p.Status != "" {
+			status := api.ListPRsParamsStatus(p.Status)
+			params.Status = &status
+		}
+		if p.Branch != "" {
+			branch := p.Branch
+			params.Branch = &branch
+		}
+		c, server, err := s.connected()
+		if err != nil {
+			return nil, err
+		}
+		resp, err := c.ListPRsWithResponse(ctx, p.Space, params)
+		if err != nil {
+			return nil, cfdclient.Unreachable(server, err)
+		}
+		return cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
+	},
+	"prs.create": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
+		p, err := decode[createPRParams](raw)
+		if err != nil {
+			return nil, err
+		}
+		if err := required("space", p.Space); err != nil {
+			return nil, err
+		}
+		if err := required("branch", p.Branch); err != nil {
+			return nil, err
+		}
+		if err := required("title", p.Title); err != nil {
+			return nil, err
+		}
+		if err := required("description", p.Description); err != nil {
+			return nil, err
+		}
+		c, server, err := s.connected()
+		if err != nil {
+			return nil, err
+		}
+		resp, err := c.CreatePRWithResponse(ctx, p.Space,
+			api.CreatePRRequest{Branch: p.Branch, Title: p.Title, Description: p.Description})
+		if err != nil {
+			return nil, cfdclient.Unreachable(server, err)
+		}
+		return cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON201, resp.JSONDefault)
+	},
+	"prs.get": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
+		p, err := decode[getPRParams](raw)
+		if err != nil {
+			return nil, err
+		}
+		if err := required("space", p.Space); err != nil {
+			return nil, err
+		}
+		if err := required("prId", p.PRID); err != nil {
+			return nil, err
+		}
+		c, server, err := s.connected()
+		if err != nil {
+			return nil, err
+		}
+		resp, err := c.GetPRWithResponse(ctx, p.Space, p.PRID)
+		if err != nil {
+			return nil, cfdclient.Unreachable(server, err)
+		}
+		return cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
+	},
+	"prs.update": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
+		p, err := decode[updatePRParams](raw)
+		if err != nil {
+			return nil, err
+		}
+		if err := required("space", p.Space); err != nil {
+			return nil, err
+		}
+		if err := required("prId", p.PRID); err != nil {
+			return nil, err
+		}
+		body := api.UpdatePRRequest{Title: p.Title, Description: p.Description, Sync: p.Sync, Note: p.Note}
+		if p.Status != nil {
+			status := api.UpdatePRRequestStatus(*p.Status)
+			body.Status = &status
+		}
+		c, server, err := s.connected()
+		if err != nil {
+			return nil, err
+		}
+		resp, err := c.UpdatePRWithResponse(ctx, p.Space, p.PRID, body)
+		if err != nil {
+			return nil, cfdclient.Unreachable(server, err)
+		}
+		return cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
+	},
 	"queue.status": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
 		p, err := decode[spaceParams](raw)
 		if err != nil {
@@ -513,6 +615,38 @@ type startInstanceParams struct {
 	Space  string `json:"space"`
 	Branch string `json:"branch"`
 	Seed   bool   `json:"seed"`
+}
+
+// listPRsParams 是 prs.list 的参数。
+type listPRsParams struct {
+	Space  string `json:"space"`
+	Status string `json:"status"`
+	Branch string `json:"branch"`
+}
+
+// createPRParams 是 prs.create 的参数。
+type createPRParams struct {
+	Space       string `json:"space"`
+	Branch      string `json:"branch"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+}
+
+// getPRParams 是 prs.get 的参数。
+type getPRParams struct {
+	Space string `json:"space"`
+	PRID  string `json:"prId"`
+}
+
+// updatePRParams 是 prs.update 的参数。
+type updatePRParams struct {
+	Space       string  `json:"space"`
+	PRID        string  `json:"prId"`
+	Title       *string `json:"title"`
+	Description *string `json:"description"`
+	Sync        *bool   `json:"sync"`
+	Status      *string `json:"status"`
+	Note        *string `json:"note"`
 }
 
 // listTasksParams 是 tasks.list 的参数。
