@@ -125,23 +125,38 @@ func TestDevLoopDataSeedAndDebugInstance(t *testing.T) {
 	}
 }
 
-// TestBaselineScriptInVerifyAndMerge 覆盖分支基线脚本（无中心化种子库）：
-// 两个分支各自演进基线脚本，自测与集成测试均直接运行当前分支自己的 seed 脚本，合入 main 后后续分支立刻拿到最新脚本。
-func TestBaselineScriptInVerifyAndMerge(t *testing.T) {
-	h := newHarness(t, roundDelaySeconds)
+// TestBaselineScriptInVerifyAndPR 覆盖分支基线脚本（无中心化种子库）与 PR 协作：
+// 分支演进基线脚本并自测，提交 PR 后由外部在源码仓库手动合入主分支，再标记 PR 为 merged 并退役分支；
+// 全程不使用合并队列，且不创建中心化的 shared/seeds 目录。
+func TestBaselineScriptInVerifyAndPR(t *testing.T) {
+	h := newHarness(t, 0)
 	root, src := h.newSpace("baseline", map[string]string{"seed-spec.txt": "user=alice\n"})
 
 	name := "001-base/enrich"
 	wt := h.openBranch(root, name)
 	h.commitFile(wt, "seed-spec.txt", "user=alice-v2\nitem=pen\n")
 	h.verify(wt)
-	h.queued(wt)
+	created := prCommand[prView](t, h, wt, "pr", "create", "--title", "更新基线脚本", "--desc", "**基线脚本**新增 `item=pen`")
+	if created.ID != "pr-001" || created.Status != "open" || created.Branch != name || !created.HeadMatchesPR {
+		t.Fatalf("创建 PR 的结果不对：%+v", created)
+	}
 
-	round := h.waitRound(root, 0, roundTimeout)
-	assertMerged(t, round, name)
+	// 外部的合并者在源码仓库手动合入分支：eucli-cfd 不参与任何自动合并。
+	gitRun(t, src, "merge", "--no-ff", name, "-m", "manual merge")
 	if got := strings.TrimSpace(readFile(t, filepath.Join(src, "seed-spec.txt"))); !strings.Contains(got, "item=pen") {
 		t.Fatalf("main 应已包含更新后的基线脚本：%q", got)
 	}
+
+	merged := prCommand[prView](t, h, root, "pr", "merge", "pr-001", "--note", "已在源码仓库手动合并")
+	if merged.Status != "merged" {
+		t.Fatalf("标记合并后的 PR 状态不对：%+v", merged)
+	}
+	h.succeeded(root, "branch", "retire", name)
+	retired := prCommand[prView](t, h, root, "pr", "show", "pr-001")
+	if retired.Status != "merged" || retired.BranchExists {
+		t.Fatalf("退役后历史 PR 应保留并标记分支不存在：%+v", retired)
+	}
+
 	// 确认共享区不再创建 seeds 目录。
 	if _, err := os.Stat(filepath.Join(root, "shared", "seeds")); !os.IsNotExist(err) {
 		t.Fatalf("取消中心化种子库后不应存在 shared/seeds 目录：%v", err)

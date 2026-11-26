@@ -12,14 +12,12 @@ import (
 	"eucli-code-factory/internal/infra/serviceprofile"
 	"eucli-code-factory/internal/infra/store"
 	job "eucli-code-factory/internal/job/domain"
-	mergequeue "eucli-code-factory/internal/mergequeue/domain"
 )
 
 // 首次自动初始化使用的默认口径，与 setup 的默认参数一致。
 const (
-	defaultListen     = "127.0.0.1:9371"
-	defaultMaxBuilds  = 2
-	defaultRoundDelay = 0
+	defaultListen    = "127.0.0.1:9371"
+	defaultMaxBuilds = 2
 )
 
 // listenPort 从监听地址取出端口：端口与钥匙一起进服务画像，是运行期的唯一权威。
@@ -40,7 +38,6 @@ func setup(args []string) error {
 	dir := dataFlag(fs)
 	listen := fs.String("listen", defaultListen, "监听地址，只能是本机地址")
 	maxBuilds := fs.Int("max-builds", defaultMaxBuilds, "同时运行的构建数量上限")
-	roundDelay := fs.Int("round-delay", defaultRoundDelay, "合并队列的凑批时间（秒）")
 	if err := parse(fs, args); err != nil {
 		return err
 	}
@@ -51,7 +48,7 @@ func setup(args []string) error {
 	if store.NewServerData(resolved).Initialized() {
 		return fmt.Errorf("服务器已在 %s 初始化；需要更换 Key 时使用 eucli-cfd reset-key", resolved)
 	}
-	initialized, err := initialize(resolved, initialization{Listen: *listen, MaxBuilds: *maxBuilds, RoundDelay: *roundDelay})
+	initialized, err := initialize(resolved, initialization{Listen: *listen, MaxBuilds: *maxBuilds})
 	if err != nil {
 		return err
 	}
@@ -66,9 +63,8 @@ func setup(args []string) error {
 
 // initialization 是一次初始化的输入；Listen 只取端口，监听地址固定本机回环。
 type initialization struct {
-	Listen     string
-	MaxBuilds  int
-	RoundDelay int
+	Listen    string
+	MaxBuilds int
 }
 
 // initialized 是一次初始化的结果。
@@ -87,9 +83,6 @@ func initialize(dir string, in initialization) (initialized, error) {
 	if err := (job.Limits{MaxBuilds: in.MaxBuilds}).Validate(); err != nil {
 		return initialized{}, err
 	}
-	if err := mergequeue.RoundDelay(in.RoundDelay).Validate(); err != nil {
-		return initialized{}, err
-	}
 	port := listenPort(in.Listen)
 	if err := serviceprofile.ValidatePort(port); err != nil {
 		return initialized{}, fmt.Errorf("监听地址 %q 的端口不合法：%w", in.Listen, err)
@@ -101,7 +94,7 @@ func initialize(dir string, in initialization) (initialized, error) {
 	if err := serviceprofile.Save(dir, serviceprofile.Profile{Port: port, Key: key}); err != nil {
 		return initialized{}, err
 	}
-	if err := store.NewServerData(dir).SaveServerConfig(store.ServerConfig{MaxBuilds: in.MaxBuilds, RoundDelay: in.RoundDelay}); err != nil {
+	if err := store.NewServerData(dir).SaveServerConfig(store.ServerConfig{MaxBuilds: in.MaxBuilds}); err != nil {
 		return initialized{}, err
 	}
 	return initialized{Listen: fmt.Sprintf("127.0.0.1:%d", port), Key: key}, nil

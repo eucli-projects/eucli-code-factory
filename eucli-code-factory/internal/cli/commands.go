@@ -42,11 +42,8 @@ const usage = `用法：eucli-cf [--config 客户端配置文件] <命令>
   data seed [<分支>]                用当前分支的基线脚本生成干净基线数据（作业，允许未提交改动）
   instance start [--seed] [<分支>]  构建并启动分支后台调试实例（作业，允许未提交改动）
   instance stop [<分支>]            停止分支后台调试实例（作业）
-交卷门禁与合并队列：
+自测与 PR 协作：
   verify [<分支>]                   提交干净后的单分支正式验货（作业）
-  queue add [<分支>]                排队（不指定时为当前目录所在的分支），服务器随后自动执行一轮
-  queue status [--space ID]         合并队列的状态：排队项、最近的轮次、各分支最近一次退回结果
-  queue run [--space ID]            立即执行一轮（作业）；已有进行中的一轮时返回它
 PR 看板（提交、查看与状态流转；不指定时为当前目录所在的分支）：
   pr create --title <标题> (--desc <正文> | --desc-file <路径>) [<分支>] [--space ID]
                                     为已自测通过的分支提交 PR（不触发合并）
@@ -131,8 +128,6 @@ func (r *runner) run(args []string) (int, error) {
 		return exitOK, r.branch(rest)
 	case "verify":
 		return exitOK, r.verify(rest)
-	case "queue":
-		return exitOK, r.queue(rest)
 	case "pr":
 		return exitOK, r.pr(rest)
 	case "data":

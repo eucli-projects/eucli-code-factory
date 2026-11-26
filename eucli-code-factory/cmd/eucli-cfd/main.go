@@ -17,6 +17,7 @@ import (
 	"time"
 
 	branchapp "eucli-code-factory/internal/branch/app"
+	branch "eucli-code-factory/internal/branch/domain"
 	feedbackapp "eucli-code-factory/internal/feedback/app"
 	"eucli-code-factory/internal/infra/datadir"
 	"eucli-code-factory/internal/infra/git"
@@ -28,8 +29,6 @@ import (
 	instanceapp "eucli-code-factory/internal/instance/app"
 	jobapp "eucli-code-factory/internal/job/app"
 	job "eucli-code-factory/internal/job/domain"
-	mergequeueapp "eucli-code-factory/internal/mergequeue/app"
-	mergequeue "eucli-code-factory/internal/mergequeue/domain"
 	prapp "eucli-code-factory/internal/pr/app"
 	spaceapp "eucli-code-factory/internal/space/app"
 	space "eucli-code-factory/internal/space/domain"
@@ -40,7 +39,7 @@ import (
 var version = "0.1.0-dev"
 
 const usage = `用法：
-  eucli-cfd setup     [--data 目录] [--listen 127.0.0.1:9371] [--max-builds 2] [--round-delay 0]
+  eucli-cfd setup     [--data 目录] [--listen 127.0.0.1:9371] [--max-builds 2]
                       初始化服务器，生成 Key；数据目录默认是程序目录下的 data
   eucli-cfd serve     [--data 目录]   运行服务器；尚未初始化时自动初始化并显示一次 Key
   eucli-cfd reset-key [--data 目录]   重新生成 Key
@@ -109,7 +108,7 @@ func serve(args []string) error {
 	// 首次启动：自动初始化并显示一次 Key，让「装了就能启动」。此后 Key 的权威是服务画像，
 	// 平台连接信息面板可查看；换 Key 用 reset-key。
 	if !store.NewServerData(resolved).Initialized() {
-		created, err := initialize(resolved, initialization{Listen: defaultListen, MaxBuilds: defaultMaxBuilds, RoundDelay: defaultRoundDelay})
+		created, err := initialize(resolved, initialization{Listen: defaultListen, MaxBuilds: defaultMaxBuilds})
 		if err != nil {
 			return fmt.Errorf("首次启动自动初始化失败：%w", err)
 		}
@@ -135,10 +134,6 @@ func serve(args []string) error {
 	if err := httpapi.ValidateListen(listen); err != nil {
 		return err
 	}
-	roundDelay := mergequeue.RoundDelay(cfg.RoundDelay)
-	if err := roundDelay.Validate(); err != nil {
-		return fmt.Errorf("%w；请修改数据目录 %s 中服务器配置的 round-delay", err, data.Dir())
-	}
 
 	ctx := context.Background()
 	gitClient, err := git.New(ctx)
@@ -159,7 +154,6 @@ func serve(args []string) error {
 		Canonical: store.Canonical,
 		Initializers: []spaceapp.Initializer{
 			branchapp.RegistryInitializer{Registries: files},
-			mergequeueapp.QueueInitializer{Queues: files, Git: gitClient},
 		},
 	})
 	timeouts := instanceapp.DefaultTimeouts()
@@ -169,15 +163,9 @@ func serve(args []string) error {
 		Spaces: spaces, Registries: files, Git: gitClient, Adapter: runner,
 		Tester:      tester,
 		Dirs:        dirs,
-		RetireGuard: mergequeueapp.RetireGuard{Spaces: spaces, Queues: files},
+		RetireGuard: noopRetireGuard{},
 		Now:         time.Now, DepsTimeout: timeouts.Deps,
 	})
-	queue := mergequeueapp.New(mergequeueapp.Deps{
-		Spaces: spaces, Queues: files, Git: queueGit{gitClient}, Branches: branches,
-		Manifests: runner, Tester: tester, Now: time.Now,
-	})
-	scheduler := mergequeueapp.NewScheduler(queue, roundJobs{jobs}, roundDelay.Duration(), logger.Printf)
-	defer scheduler.Close()
 	feedbackSvc := feedbackapp.New(data, version, func(cwd string) (string, string, string) {
 		loc, err := spaces.Resolve(cwd)
 		if err != nil {
@@ -191,26 +179,17 @@ func serve(args []string) error {
 	}, time.Now)
 	tasks := taskapp.New(taskapp.Deps{Spaces: spaces, Branches: branches, Dirs: dirs})
 	prs := prapp.New(prapp.Deps{Spaces: spaces, Store: files, Branches: branchPRAdapter{branches}, Now: time.Now})
-	handler, err := httpapi.New(httpapi.Deps{Spaces: spaces, Branches: branches, Tasks: tasks, Queue: queue, Scheduler: scheduler,
+	handler, err := httpapi.New(httpapi.Deps{Spaces: spaces, Branches: branches, Tasks: tasks,
 		Jobs: jobs, Feedback: feedbackSvc, PRs: prs}, version, fmt.Sprintf("%s（%s）", gitClient.Path(), gitClient.Version())).Handler(httpapi.HashKey(profile.Key))
 	if err != nil {
 		return err
-	}
-	registered, err := spaces.List()
-	if err != nil {
-		return err
-	}
-	ids := make([]space.ID, 0, len(registered))
-	for _, reg := range registered {
-		ids = append(ids, reg.ID)
 	}
 
 	server := &http.Server{Addr: listen, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	errc := make(chan error, 1)
 	go func() { errc <- server.ListenAndServe() }()
-	logger.Printf("版本 %s，监听 %s，数据目录 %s，git %s %s，凑批时间 %d 秒", version, listen, resolved,
-		gitClient.Path(), gitClient.Version(), cfg.RoundDelay)
-	scheduler.Resume(ids)
+	logger.Printf("版本 %s，监听 %s，数据目录 %s，git %s %s", version, listen, resolved,
+		gitClient.Path(), gitClient.Version())
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
@@ -248,6 +227,15 @@ func newJobID() (job.ID, error) {
 	}
 	return job.NewID(b), nil
 }
+
+// noopRetireGuard 是分支退役检查的空实现：取消自动合并队列后，任何已登记分支都可随时手动退役。
+// 留作分支用例 RetireGuard 接口的占位，待阶段 6 彻底删除该接口。
+type noopRetireGuard struct{}
+
+var _ branchapp.RetireGuard = noopRetireGuard{}
+
+// CheckRetire 不拦截任何退役。
+func (noopRetireGuard) CheckRetire(context.Context, space.ID, branch.Name) error { return nil }
 
 // branchPRAdapter 把分支用例适配为 PR 用例所需的分支侧能力。
 type branchPRAdapter struct {
