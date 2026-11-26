@@ -25,12 +25,8 @@ func (g *fakeGit) Clone(_ context.Context, _, dest string) error {
 func (g *fakeGit) InitRepo(_ context.Context, dir, _ string) error {
 	return os.MkdirAll(filepath.Join(dir, ".git"), 0o755)
 }
-func (g *fakeGit) CurrentBranch(context.Context, string) (string, error)      { return "trunk", nil }
-func (g *fakeGit) SetConfig(context.Context, string, string, string) error    { return nil }
-func (g *fakeGit) BranchExists(context.Context, string, string) (bool, error) { return false, nil }
-func (g *fakeGit) AddWorktree(_ context.Context, _, path, _, _ string) error {
-	return os.MkdirAll(path, 0o755)
-}
+func (g *fakeGit) CurrentBranch(context.Context, string) (string, error)   { return "trunk", nil }
+func (g *fakeGit) SetConfig(context.Context, string, string, string) error { return nil }
 
 type memFiles struct {
 	mu sync.Mutex
@@ -151,10 +147,15 @@ func TestInitCreatesLayoutAndRegisters(t *testing.T) {
 		t.Fatalf("登记不对：%+v", reg)
 	}
 	l := space.NewLayout(root, "my-app")
-	for _, p := range []string{l.SourceRepo(), l.RegistryDir(), l.Worktree(space.IntegrationCell()),
-		l.Runtime(space.MainCell()).QuickBuild, l.Runtime(space.IntegrationCell()).Tools, l.Shared().Deps, l.Management()} {
+	for _, p := range []string{l.SourceRepo(), l.RegistryDir(), l.Worktree(space.MainCell()),
+		l.Runtime(space.MainCell()).QuickBuild, l.Runtime(space.MainCell()).Tools, l.Shared().Deps, l.Management()} {
 		if ok, _ := (osDirs{}).Exists(p); !ok {
 			t.Errorf("缺少 %s", p)
+		}
+	}
+	for _, p := range []string{filepath.Join(root, "worktrees", "integration"), filepath.Join(root, "runtime", "integration")} {
+		if ok, _ := (osDirs{}).Exists(p); ok {
+			t.Errorf("新建开发空间不应生成 %s", p)
 		}
 	}
 	cfg, err := e.files.LoadConfig(root)
@@ -257,7 +258,6 @@ func TestResolve(t *testing.T) {
 	}
 	cases := map[string]Area{
 		filepath.Join(reg.Root, "my-app", "src"):                         AreaSourceRepo,
-		filepath.Join(reg.Root, "worktrees", "integration"):              AreaIntegration,
 		filepath.Join(reg.Root, "worktrees", "012-a", "x", "pkg", "sub"): AreaBranch,
 		filepath.Join(reg.Root, "runtime"):                               AreaOther,
 		reg.Root:                                                         AreaOther,

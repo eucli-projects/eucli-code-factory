@@ -7,7 +7,7 @@ import (
 
 // TestGuideAndFeedback 覆盖服务器内嵌指南获取（默认原始 Markdown 与 --json）以及体系反馈闭环（提交、自动带上下文、筛选、标记已处理/已忽略）。
 func TestGuideAndFeedback(t *testing.T) {
-	h := newHarness(t, roundDelaySeconds)
+	h := newHarness(t)
 	root, _ := h.newSpace("guidefb", nil)
 	branchName := "001-ux/trial"
 	wt := h.openBranch(root, branchName)

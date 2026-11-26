@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -43,7 +44,7 @@ func prCommand[T any](t *testing.T, h *harness, dir string, args ...string) T {
 // TestPRCreateAndQuery 覆盖开发侧门禁与查询：未自测通过不能创建 PR，
 // 创建结果带分支动态信息，同一分支不能重复创建，列表与详情按编号或当前分支返回同一条 PR。
 func TestPRCreateAndQuery(t *testing.T) {
-	h := newHarness(t, 0)
+	h := newHarness(t)
 	root, _ := h.newSpace("prcreate", nil)
 	const name = "001-pr/feat"
 	wt := h.openBranch(root, name)
@@ -90,7 +91,7 @@ func TestPRCreateAndQuery(t *testing.T) {
 // TestPRUpdateAndSync 覆盖分支变更后 PR 落后于分支 HEAD、未重新自测不能同步、
 // 只改标题不刷新提交号，以及重新自测后 --sync 刷新提交号并更新描述。
 func TestPRUpdateAndSync(t *testing.T) {
-	h := newHarness(t, 0)
+	h := newHarness(t)
 	root, _ := h.newSpace("prupdate", nil)
 	const name = "001-pr/feat"
 	wt := h.openBranch(root, name)
@@ -135,7 +136,7 @@ func TestPRUpdateAndSync(t *testing.T) {
 
 // TestPRLifecycleAndRetire 覆盖关闭、重开、外部手动合入后标记合并，以及退役分支后历史 PR 仍可查阅。
 func TestPRLifecycleAndRetire(t *testing.T) {
-	h := newHarness(t, 0)
+	h := newHarness(t)
 	root, src := h.newSpace("prlifecycle", nil)
 	const name = "001-pr/feat"
 	wt := h.openBranch(root, name)
@@ -182,5 +183,96 @@ func TestPRLifecycleAndRetire(t *testing.T) {
 	retired := prCommand[prView](t, h, root, "pr", "show", "pr-001")
 	if retired.Status != "merged" || retired.Commit != commit || retired.BranchExists || retired.HeadMatchesPR {
 		t.Fatalf("退役后应保留历史 PR 且标记分支不存在：%+v", retired)
+	}
+}
+
+// spaceStatus 是 eucli-cf status 输出中测试关心的字段。
+type spaceStatus struct {
+	MainCommit string   `json:"mainCommit"`
+	Problems   []string `json:"problems"`
+	Branches   []struct {
+		Name string `json:"name"`
+	} `json:"branches"`
+}
+
+// requireNoProblems 执行 eucli-cf status 并要求没有任何一致性问题，返回状态。
+func requireNoProblems(t *testing.T, h *harness, dir string) spaceStatus {
+	t.Helper()
+	st := prCommand[spaceStatus](t, h, dir, "status")
+	if len(st.Problems) != 0 {
+		t.Fatalf("开发空间的 problems 应为空：%v", st.Problems)
+	}
+	return st
+}
+
+// TestExternalFreeEditAndManualMerge 覆盖外部合并者的自由操作：直接改分支工作树、
+// 自建未登记的工作树与分支、在源码仓库手动合并推进主分支，全程 status 无问题；
+// 最后标记 PR 合并并退役分支，历史 PR 仍可查阅。
+func TestExternalFreeEditAndManualMerge(t *testing.T) {
+	h := newHarness(t)
+	root, src := h.newSpace("extmerge", nil)
+	const branchA, branchB = "001-ext/a", "001-ext/b"
+
+	wtA := h.openBranch(root, branchA)
+	h.commitFile(wtA, "a.txt", "a\n")
+	commitA := h.verify(wtA)
+	wtB := h.openBranch(root, branchB)
+	h.commitFile(wtB, "b.txt", "b\n")
+	commitB := h.verify(wtB)
+	for _, in := range []struct{ wt, title string }{{wtA, "分支 A"}, {wtB, "分支 B"}} {
+		if created := prCommand[prView](t, h, in.wt, "pr", "create", "--title", in.title, "--desc", "外部合并测试"); created.Status != "open" {
+			t.Fatalf("创建 PR 的结果不对：%+v", created)
+		}
+	}
+
+	// 1. 外部直接修改分支 A 的工作树并提交：PR 落后于分支 HEAD，但状态没有问题。
+	h.commitFile(wtA, "a.txt", "a-external\n")
+	headA := gitOut(t, wtA, "rev-parse", "HEAD")
+	shown := prCommand[prView](t, h, root, "pr", "show", "pr-001")
+	if shown.Commit != commitA || shown.CurrentHead != headA || shown.HeadMatchesPR {
+		t.Fatalf("外部提交后 pr-001 应落后于分支 HEAD：%+v", shown)
+	}
+	requireNoProblems(t, h, root)
+
+	// 2. 外部自建未登记的工作树与分支：不报问题，也不妨碍新开分支与自测。
+	externalWT := filepath.Join(root, "worktrees", "external", "tmp")
+	gitRun(t, src, "worktree", "add", "-b", "external/tmp", externalWT, "trunk")
+	requireNoProblems(t, h, root)
+	const branchC = "001-ext/c"
+	wtC := h.openBranch(root, branchC)
+	h.commitFile(wtC, "c.txt", "c\n")
+	h.verify(wtC)
+	h.succeeded(root, "branch", "retire", branchC)
+
+	// 3. 外部在源码仓库手动合并两个分支推进主分支：status 无问题，mainCommit 为最新提交。
+	gitRun(t, src, "merge", "--no-ff", branchA, "-m", "manual merge a")
+	gitRun(t, src, "merge", "--no-ff", branchB, "-m", "manual merge b")
+	mainHead := gitOut(t, src, "rev-parse", "HEAD")
+	st := requireNoProblems(t, h, root)
+	if st.MainCommit != mainHead {
+		t.Fatalf("mainCommit 应为最新提交 %s，实际 %q", mainHead, st.MainCommit)
+	}
+
+	// 4. 标记两条 PR 合并并退役两个分支，全空间仍无异常，历史 PR 仍可查阅。
+	for _, id := range []string{"pr-001", "pr-002"} {
+		if merged := prCommand[prView](t, h, root, "pr", "merge", id, "--note", "已手动合并"); merged.Status != "merged" {
+			t.Fatalf("标记合并的结果不对：%+v", merged)
+		}
+	}
+	h.succeeded(root, "branch", "retire", branchA)
+	h.succeeded(root, "branch", "retire", branchB)
+	st = requireNoProblems(t, h, root)
+	if len(st.Branches) != 0 {
+		t.Fatalf("退役后不应再有登记的分支：%+v", st.Branches)
+	}
+	for id, commit := range map[string]string{"pr-001": commitA, "pr-002": commitB} {
+		got := prCommand[prView](t, h, root, "pr", "show", id)
+		if got.Status != "merged" || got.Commit != commit || got.BranchExists || got.HeadMatchesPR {
+			t.Fatalf("退役后 %s 应保留并使用为空的分支动态信息：%+v", id, got)
+		}
+	}
+	// 外部自建的工作树仍然存在，且其中可直接继续工作。
+	if _, err := os.Stat(filepath.Join(externalWT, "README.md")); err != nil {
+		t.Fatalf("外部自建工作树应保持可用：%v", err)
 	}
 }

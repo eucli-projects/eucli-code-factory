@@ -185,11 +185,13 @@ func (s *Service) Update(ctx context.Context, id space.ID, selector string, in U
 		return View{}, err
 	}
 	update := pr.UpdateInput{Title: in.Title, Description: in.Description, Status: in.Status, Note: in.Note}
+	target := selector
 	if in.Sync {
-		commit, err := s.syncedCommit(ctx, id, sp, selector)
+		prID, commit, err := s.syncedCommit(ctx, id, sp, selector)
 		if err != nil {
 			return View{}, err
 		}
+		target = prID
 		update.Commit = &commit
 	}
 	var updated pr.PR
@@ -198,7 +200,7 @@ func (s *Service) Update(ctx context.Context, id space.ID, selector string, in U
 		if err != nil {
 			return err
 		}
-		if updated, err = board.Update(selector, update, s.d.Now()); err != nil {
+		if updated, err = board.Update(target, update, s.d.Now()); err != nil {
 			return err
 		}
 		return s.d.Store.SavePRs(sp.Layout.Root(), board)
@@ -209,20 +211,25 @@ func (s *Service) Update(ctx context.Context, id space.ID, selector string, in U
 	return s.view(ctx, id, updated)
 }
 
-// syncedCommit 在进入串行化前取得同步所需的提交号：只允许对 open 的 PR 同步，且当前 HEAD 必须已自测通过。
-func (s *Service) syncedCommit(ctx context.Context, id space.ID, sp spaceapp.Space, selector string) (string, error) {
+// syncedCommit 在进入串行化前取得同步所需的目标 PR 规范编号与提交号：只允许对 open 的 PR 同步，
+// 且当前 HEAD 必须已自测通过。返回编号后，锁内直接按编号更新，不再按 selector 二次解析。
+func (s *Service) syncedCommit(ctx context.Context, id space.ID, sp spaceapp.Space, selector string) (string, string, error) {
 	board, err := s.d.Store.LoadPRs(sp.Layout.Root())
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	target, err := board.Find(selector)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if target.Status != pr.StatusOpen {
-		return "", fmt.Errorf("PR %s 当前为 %s 状态，只有 open 的 PR 才能同步提交", target.ID, target.Status)
+		return "", "", fmt.Errorf("PR %s 当前为 %s 状态，只有 open 的 PR 才能同步提交", target.ID, target.Status)
 	}
-	return s.d.Branches.CheckSubmittable(ctx, id, target.Branch)
+	commit, err := s.d.Branches.CheckSubmittable(ctx, id, target.Branch)
+	if err != nil {
+		return "", "", err
+	}
+	return target.ID, commit, nil
 }
 
 // view 补充一条 PR 的动态信息。

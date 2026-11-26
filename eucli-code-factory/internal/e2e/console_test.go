@@ -18,7 +18,7 @@ import (
 
 // TestConsoleBackend 覆盖控制台后台小进程：就绪行、令牌、连接保存、转交服务器与错误归类。
 func TestConsoleBackend(t *testing.T) {
-	h := newHarness(t, 0)
+	h := newHarness(t)
 	root, _ := h.newSpace("console", nil)
 
 	cmd := exec.Command(filepath.Join(h.bin, exe("eucli-cf-console")))

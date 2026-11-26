@@ -36,11 +36,8 @@ type fakeGit struct {
 
 func newFakeGit(sp spaceapp.Space) *fakeGit {
 	return &fakeGit{
-		worktrees: map[string]string{
-			sp.Layout.SourceRepo():                      sp.Config.MainBranch,
-			sp.Layout.Worktree(space.IntegrationCell()): space.IntegrationBranch,
-		},
-		heads: map[string]string{}, headErrs: map[string]error{},
+		worktrees: map[string]string{sp.Layout.SourceRepo(): sp.Config.MainBranch},
+		heads:     map[string]string{}, headErrs: map[string]error{},
 		changes: map[string][]string{}, ignored: map[string][]string{},
 		branches: map[string]bool{},
 	}
@@ -212,23 +209,12 @@ func (osDirs) Exists(p string) (bool, error) {
 	return err == nil, nil
 }
 
-// fakeGuard 拒绝 blocked 中的分支手动退役。
-type fakeGuard struct{ blocked map[string]bool }
-
-func (g *fakeGuard) CheckRetire(_ context.Context, _ space.ID, name branch.Name) error {
-	if g.blocked[name.String()] {
-		return fmt.Errorf("分支 %s 在合并队列中", name)
-	}
-	return nil
-}
-
 type fixture struct {
 	svc     *Service
 	git     *fakeGit
 	regs    *memRegistries
 	adapter *fakeAdapter
 	tester  *fakeTester
-	guard   *fakeGuard
 	sp      spaceapp.Space
 }
 
@@ -240,11 +226,10 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	sp := spaceapp.Space{Config: cfg, Layout: space.NewLayout(root, "my-app")}
-	f := &fixture{git: newFakeGit(sp), regs: &memRegistries{}, adapter: &fakeAdapter{}, tester: &fakeTester{},
-		guard: &fakeGuard{blocked: map[string]bool{}}, sp: sp}
+	f := &fixture{git: newFakeGit(sp), regs: &memRegistries{}, adapter: &fakeAdapter{}, tester: &fakeTester{}, sp: sp}
 	f.svc = New(Deps{
 		Spaces: &fakeSpaces{sp: sp}, Registries: f.regs, Git: f.git, Adapter: f.adapter, Tester: f.tester,
-		Dirs: osDirs{}, RetireGuard: f.guard, Now: func() time.Time { return time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC) },
+		Dirs: osDirs{}, Now: func() time.Time { return time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC) },
 		DepsTimeout: time.Minute,
 	})
 	if err := (RegistryInitializer{Registries: f.regs}).InitSpace(context.Background(), sp); err != nil {
@@ -270,7 +255,7 @@ func TestOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if opened.Slot != branch.FirstBranchSlot || opened.Suffix != "012-storage" || opened.PortBase != 20020 ||
+	if opened.Slot != branch.FirstBranchSlot || opened.Suffix != "012-storage" || opened.PortBase != 20010 ||
 		opened.DepsStatus != "ok" {
 		t.Fatalf("开分支结果不对：%+v", opened)
 	}
@@ -398,58 +383,6 @@ func TestRetireFreesSlotAndCleansUp(t *testing.T) {
 	}
 }
 
-func TestRetireGuardBlocksManualRetireOnly(t *testing.T) {
-	f := newFixture(t)
-	ctx := context.Background()
-	opened, _ := f.svc.Open(ctx, spaceID, "012-a/x")
-	f.guard.blocked["012-a/x"] = true
-	if err := f.svc.Retire(ctx, spaceID, "012-a/x"); err == nil || !strings.Contains(err.Error(), "合并队列") {
-		t.Fatalf("被检查拒绝时应不能手动退役，实际：%v", err)
-	}
-	if ok, _ := (osDirs{}).Exists(opened.Worktree); !ok {
-		t.Fatal("被拒绝的退役不应删除工作树")
-	}
-	if err := f.svc.RetireMerged(ctx, spaceID, "012-a/x"); err != nil {
-		t.Fatalf("合并队列的退役不受手动退役检查限制：%v", err)
-	}
-	if st, _ := f.svc.Status(ctx, spaceID); len(st.Branches) != 0 {
-		t.Fatal("退役后应注销分支")
-	}
-}
-
-func TestCheckQueueable(t *testing.T) {
-	f := newFixture(t)
-	ctx := context.Background()
-	if _, err := f.svc.CheckQueueable(ctx, spaceID, "012-a/x"); err == nil || !strings.Contains(err.Error(), "未登记") {
-		t.Fatalf("未登记的分支不能排队，实际：%v", err)
-	}
-	opened, _ := f.svc.Open(ctx, spaceID, "012-a/x")
-	if _, err := f.svc.CheckQueueable(ctx, spaceID, "012-a/x"); err == nil || !strings.Contains(err.Error(), "没有自测通过记录") {
-		t.Fatalf("没有自测通过记录时不能排队，实际：%v", err)
-	}
-	if _, err := f.svc.Verify(ctx, spaceID, "012-a/x"); err != nil {
-		t.Fatal(err)
-	}
-	if commit, err := f.svc.CheckQueueable(ctx, spaceID, "012-a/x"); err != nil || commit != headA {
-		t.Fatalf("自测通过后应能排队：%s，%v", commit, err)
-	}
-
-	f.git.ignored[opened.Worktree] = []string{".cache/"}
-	if _, err := f.svc.CheckQueueable(ctx, spaceID, "012-a/x"); err == nil || !strings.Contains(err.Error(), "未登记的例外") {
-		t.Fatalf("有未登记的例外时不能排队，实际：%v", err)
-	}
-	f.git.ignored[opened.Worktree] = nil
-	f.git.changes[opened.Worktree] = []string{" M a.go"}
-	if _, err := f.svc.CheckQueueable(ctx, spaceID, "012-a/x"); err == nil || !strings.Contains(err.Error(), "未提交的改动") {
-		t.Fatalf("有未提交的改动时不能排队，实际：%v", err)
-	}
-	f.git.changes[opened.Worktree] = nil
-	f.git.worktrees[opened.Worktree] = "other"
-	if _, err := f.svc.CheckQueueable(ctx, spaceID, "012-a/x"); err == nil || !strings.Contains(err.Error(), "应在分支") {
-		t.Fatalf("工作树不在该分支上时不能排队，实际：%v", err)
-	}
-}
-
 func TestCheckSubmittable(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
@@ -460,20 +393,29 @@ func TestCheckSubmittable(t *testing.T) {
 	if _, err := f.svc.CheckSubmittable(ctx, spaceID, "012-a/x"); err == nil || !strings.Contains(err.Error(), "没有自测通过记录") {
 		t.Fatalf("没有自测通过记录时不能提交，实际：%v", err)
 	}
+	if _, err := f.svc.CheckSubmittable(ctx, spaceID, "012-a/x"); err == nil || !strings.Contains(err.Error(), "请先自测通过后再提交 PR") {
+		t.Fatalf("未通过自测时应提示先自测再提交 PR，实际：%v", err)
+	}
 	if _, err := f.svc.Verify(ctx, spaceID, "012-a/x"); err != nil {
 		t.Fatal(err)
 	}
 	if commit, err := f.svc.CheckSubmittable(ctx, spaceID, "012-a/x"); err != nil || commit != headA {
 		t.Fatalf("自测通过后应能提交：%s，%v", commit, err)
 	}
+
+	f.git.ignored[opened.Worktree] = []string{".cache/"}
+	if _, err := f.svc.CheckSubmittable(ctx, spaceID, "012-a/x"); err == nil || !strings.Contains(err.Error(), "未登记的例外") {
+		t.Fatalf("有未登记的例外时不能提交，实际：%v", err)
+	}
+	f.git.ignored[opened.Worktree] = nil
 	f.git.changes[opened.Worktree] = []string{" M a.go"}
 	if _, err := f.svc.CheckSubmittable(ctx, spaceID, "012-a/x"); err == nil || !strings.Contains(err.Error(), "未提交的改动") {
 		t.Fatalf("有未提交的改动时不能提交，实际：%v", err)
 	}
-	// 旧的 CheckQueueable 直接委托 CheckSubmittable，行为完全一致。
 	f.git.changes[opened.Worktree] = nil
-	if commit, err := f.svc.CheckQueueable(ctx, spaceID, "012-a/x"); err != nil || commit != headA {
-		t.Fatalf("CheckQueueable 应与 CheckSubmittable 一致：%s，%v", commit, err)
+	f.git.worktrees[opened.Worktree] = "other"
+	if _, err := f.svc.CheckSubmittable(ctx, spaceID, "012-a/x"); err == nil || !strings.Contains(err.Error(), "应在分支") {
+		t.Fatalf("工作树不在该分支上时不能提交，实际：%v", err)
 	}
 }
 
@@ -528,18 +470,43 @@ func TestSnapshot(t *testing.T) {
 	}
 }
 
-func TestStatusReportsUnregisteredWorktree(t *testing.T) {
+// 外部自由修改：外部自建的工作树与分支、源码仓库移出 main，都不再视为问题；
+// 只有已登记分支的工作树缺失或不在该分支上才是问题。
+func TestStatusAllowsExternalWorktreesAndChecksRegisteredOnes(t *testing.T) {
 	f := newFixture(t)
-	f.git.worktrees[filepath.Join(f.sp.Layout.Root(), "worktrees", "stray")] = "stray"
-	st, err := f.svc.Status(context.Background(), spaceID)
+	ctx := context.Background()
+	opened, err := f.svc.Open(ctx, spaceID, "012-a/x")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(st.Problems) != 1 || !strings.Contains(st.Problems[0], "未登记的工作树") {
-		t.Fatalf("应报告未登记的工作树：%v", st.Problems)
+
+	// 外部新建分支与工作树、把源码仓库切到别的分支：都不应报问题。
+	f.git.worktrees[filepath.Join(f.sp.Layout.Root(), "worktrees", "external", "tmp")] = "external/tmp"
+	f.git.worktrees[f.sp.Layout.SourceRepo()] = "external-main"
+	st, err := f.svc.Status(ctx, spaceID)
+	if err != nil || len(st.Problems) != 0 {
+		t.Fatalf("外部自建工作树与源码仓库移出 main 不应报问题：%v，%v", st.Problems, err)
 	}
-	if _, err := f.svc.Open(context.Background(), spaceID, "012-a/x"); err == nil {
-		t.Fatal("开发空间不一致时应拒绝开分支")
+	if _, err := f.svc.Open(ctx, spaceID, "012-a/y"); err != nil {
+		t.Fatalf("外部存在自建工作树时可以正常开分支：%v", err)
+	}
+
+	// 已登记分支的工作树切到别的分支：报问题，并拒绝开分支。
+	f.git.worktrees[opened.Worktree] = "elsewhere"
+	st, err = f.svc.Status(ctx, spaceID)
+	if err != nil || len(st.Problems) != 1 || !strings.Contains(st.Problems[0], "应在分支") {
+		t.Fatalf("登记的工作树切换分支应报问题：%v，%v", st.Problems, err)
+	}
+	if _, err := f.svc.Open(ctx, spaceID, "012-a/z"); err == nil {
+		t.Fatal("登记的工作树不在位时应拒绝开分支")
+	}
+	f.git.worktrees[opened.Worktree] = opened.Branch
+
+	// 已登记分支的工作树被移走：报问题。
+	delete(f.git.worktrees, opened.Worktree)
+	st, err = f.svc.Status(ctx, spaceID)
+	if err != nil || len(st.Problems) != 1 || !strings.Contains(st.Problems[0], "不存在") {
+		t.Fatalf("登记的工作树缺失应报问题：%v，%v", st.Problems, err)
 	}
 }
 

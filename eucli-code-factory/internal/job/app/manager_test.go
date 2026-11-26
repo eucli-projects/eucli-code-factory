@@ -116,9 +116,9 @@ func TestWaitReturnsCurrentStateOnTimeout(t *testing.T) {
 func TestAwaitReturnsFinishedJob(t *testing.T) {
 	m := newManager(t, &memStore{}, 1)
 	release := make(chan struct{})
-	j, _ := m.Submit(job.KindRound, "s", "", func(ctx context.Context) (any, error) {
+	j, _ := m.Submit(job.KindRetire, "s", "012-a/x", func(ctx context.Context) (any, error) {
 		<-release
-		return nil, errors.New("main 被移动")
+		return nil, errors.New("分支退役失败")
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
@@ -127,7 +127,7 @@ func TestAwaitReturnsFinishedJob(t *testing.T) {
 	}
 	close(release)
 	got, err := m.Await(context.Background(), j.ID)
-	if err != nil || got.State != job.StateFailed || got.Reason != "main 被移动" {
+	if err != nil || got.State != job.StateFailed || got.Reason != "分支退役失败" {
 		t.Fatalf("应返回结束时的作业：%+v，%v", got, err)
 	}
 	if _, err := m.Await(context.Background(), "j-missing"); err == nil {

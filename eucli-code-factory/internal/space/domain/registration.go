@@ -6,9 +6,6 @@ import (
 	"strings"
 )
 
-// IntegrationBranch 是合并测试分支的名称。
-const IntegrationBranch = "integration"
-
 // LockFile 是服务器接管开发空间时持有的锁文件，位于 .eucli-dev-space/。
 const LockFile = "lock"
 

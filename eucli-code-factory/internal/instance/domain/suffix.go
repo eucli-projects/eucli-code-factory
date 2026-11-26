@@ -8,11 +8,8 @@ import (
 // Suffix 是实例身份后缀，注入给应用以区分开发实例。
 type Suffix string
 
-// 固定角色的身份后缀。
-const (
-	MainSuffix        Suffix = "main"
-	IntegrationSuffix Suffix = "integration"
-)
+// MainSuffix 是 main 的身份后缀。
+const MainSuffix Suffix = "main"
 
 const maxSuffixLen = 32
 

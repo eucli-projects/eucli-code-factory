@@ -47,7 +47,7 @@ func httpPostJSON(t *testing.T, url string, payload any) {
 // 2) instance start --seed 启动后保持后台运行，可直接访问端口并读写数据，不带 --seed 重启时保留调试数据；
 // 3) verify 与 branch retire 执行前自动停掉运行中的调试实例，不抢端口、不留僵尸进程。
 func TestDevLoopDataSeedAndDebugInstance(t *testing.T) {
-	h := newHarness(t, roundDelaySeconds)
+	h := newHarness(t)
 	root, _ := h.newSpace("devloop", map[string]string{
 		"seed-spec.txt": "user=alice\n",
 		"greeting.txt":  "v1\n",
@@ -129,7 +129,7 @@ func TestDevLoopDataSeedAndDebugInstance(t *testing.T) {
 // 分支演进基线脚本并自测，提交 PR 后由外部在源码仓库手动合入主分支，再标记 PR 为 merged 并退役分支；
 // 全程不使用合并队列，且不创建中心化的 shared/seeds 目录。
 func TestBaselineScriptInVerifyAndPR(t *testing.T) {
-	h := newHarness(t, 0)
+	h := newHarness(t)
 	root, src := h.newSpace("baseline", map[string]string{"seed-spec.txt": "user=alice\n"})
 
 	name := "001-base/enrich"

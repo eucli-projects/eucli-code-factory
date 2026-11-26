@@ -19,8 +19,6 @@ type Git interface {
 	InitRepo(ctx context.Context, dir, branch string) error
 	CurrentBranch(ctx context.Context, dir string) (string, error)
 	SetConfig(ctx context.Context, repo, key, value string) error
-	BranchExists(ctx context.Context, repo, branch string) (bool, error)
-	AddWorktree(ctx context.Context, repo, path, branch, startPoint string) error
 }
 
 // Files 读写开发空间配置。
@@ -42,7 +40,7 @@ type Directory interface {
 	SaveSpaces([]space.Registration) error
 }
 
-// Initializer 在创建开发空间时初始化其他模块负责的部分，例如登记表与合并队列状态。
+// Initializer 在创建开发空间时初始化其他模块负责的部分，例如登记表。
 // 调用时源码仓库已克隆、配置已写入。
 type Initializer interface {
 	InitSpace(ctx context.Context, sp Space) error
@@ -140,10 +138,8 @@ func (s *Service) create(ctx context.Context, source, root, repo string) (space.
 	shared := layout.Shared()
 	dirs := []string{layout.RegistryDir(), filepath.Join(root, space.WorktreesDir),
 		shared.Credentials, shared.Deps, layout.Management(), layout.ManagementTasks(), layout.ManagementArchive()}
-	for _, c := range []space.Cell{space.MainCell(), space.IntegrationCell()} {
-		rt := layout.Runtime(c)
-		dirs = append(dirs, rt.Build, rt.Instance, rt.Deps, rt.QuickBuild, rt.Tools)
-	}
+	rt := layout.Runtime(space.MainCell())
+	dirs = append(dirs, rt.Build, rt.Instance, rt.Deps, rt.QuickBuild, rt.Tools)
 	if err := s.d.Dirs.Ensure(dirs...); err != nil {
 		return space.Registration{}, err
 	}
@@ -161,15 +157,6 @@ func (s *Service) create(ctx context.Context, source, root, repo string) (space.
 	}
 
 	if err := s.d.Git.SetConfig(ctx, repoDir, "worktree.useRelativePaths", "true"); err != nil {
-		return space.Registration{}, err
-	}
-	if exists, err := s.d.Git.BranchExists(ctx, repoDir, space.IntegrationBranch); err != nil {
-		return space.Registration{}, err
-	} else if exists {
-		return space.Registration{}, fmt.Errorf("源码仓库已有名为 %s 的分支，与合并测试分支同名", space.IntegrationBranch)
-	}
-	if err := s.d.Git.AddWorktree(ctx, repoDir, layout.Worktree(space.IntegrationCell()),
-		space.IntegrationBranch, mainBranch); err != nil {
 		return space.Registration{}, err
 	}
 
@@ -325,10 +312,9 @@ func (s *Service) releaseLocked(id space.ID) {
 type Area string
 
 const (
-	AreaSourceRepo  Area = "source-repo" // 源码仓库，即 main
-	AreaIntegration Area = "integration" // integration 工作树
-	AreaBranch      Area = "branch"      // 分支工作树
-	AreaOther       Area = "other"       // 开发空间内的其他位置
+	AreaSourceRepo Area = "source-repo" // 源码仓库，即 main
+	AreaBranch     Area = "branch"      // 分支工作树
+	AreaOther      Area = "other"       // 开发空间内的其他位置
 )
 
 // Location 是一个目录所在的开发空间与位置。
@@ -368,8 +354,6 @@ func (s *Service) Resolve(dir string) (Location, error) {
 		switch {
 		case rel != "." && strings.EqualFold(segs[0], sp.Config.Repo):
 			loc.Area = AreaSourceRepo
-		case len(segs) >= 2 && strings.EqualFold(segs[0], space.WorktreesDir) && segs[1] == space.IntegrationBranch:
-			loc.Area = AreaIntegration
 		case len(segs) >= 3 && strings.EqualFold(segs[0], space.WorktreesDir):
 			loc.Area, loc.Task, loc.Topic = AreaBranch, segs[1], segs[2]
 		}

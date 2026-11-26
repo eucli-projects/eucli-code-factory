@@ -30,7 +30,6 @@ const (
 	KindInstanceStop  Kind = "instance-stop"  // 开发期停止调试实例；对象为分支名
 	KindVerify        Kind = "verify"         // 自测；对象为分支名
 	KindRetire        Kind = "retire"         // 退役分支；对象为分支名
-	KindRound         Kind = "round"          // 合并队列执行一轮；对象为空，独占开发空间
 )
 
 // branchKinds 是作用于分支的作业类型，同一分支上这些作业互相冲突。
@@ -39,11 +38,8 @@ var branchKinds = map[Kind]bool{
 	KindVerify: true, KindRetire: true,
 }
 
-// spaceKinds 是独占开发空间的作业类型，同一开发空间上这些作业互相冲突。
-var spaceKinds = map[Kind]bool{KindRound: true}
-
 func conflicts(a, b Kind) bool {
-	return a == b || (branchKinds[a] && branchKinds[b]) || (spaceKinds[a] && spaceKinds[b])
+	return a == b || (branchKinds[a] && branchKinds[b])
 }
 
 // State 是作业状态。

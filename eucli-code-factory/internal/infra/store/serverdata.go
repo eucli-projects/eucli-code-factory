@@ -33,8 +33,10 @@ func (d ServerData) jobsPath() string   { return filepath.Join(d.dir, "jobs.json
 // 监听端口与访问钥匙不在其中：它们由数据目录根下的服务画像（service-profile.json）唯一承载，
 // 见 internal/infra/serviceprofile。同一件事只存一处，平台改画像、服务器读画像，不会分家。
 type ServerConfig struct {
-	MaxBuilds  int `toml:"max-builds"`
-	RoundDelay int `toml:"round-delay"` // 合并队列的凑批时间，单位秒
+	MaxBuilds int `toml:"max-builds"`
+	// RoundDelay 是已废弃字段，仅用于宽容读取旧版 server.toml 的 round-delay 而不报错；
+	// 写入时不再输出该键，值也不会被使用。
+	RoundDelay int `toml:"round-delay,omitempty"`
 }
 
 // ErrNoServerConfig 表示服务器尚未初始化。
@@ -56,8 +58,9 @@ func (d ServerData) LoadServerConfig() (ServerConfig, error) {
 	return c, err
 }
 
-// SaveServerConfig 写入服务器配置。
+// SaveServerConfig 写入服务器配置；已废弃的 RoundDelay 一律清零，不写入该键。
 func (d ServerData) SaveServerConfig(c ServerConfig) error {
+	c.RoundDelay = 0
 	return writeTOML(d.configPath(), c)
 }
 
