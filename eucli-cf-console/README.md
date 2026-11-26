@@ -1,6 +1,6 @@
 # eucli-cf-console（eucli-code-factory-console）
 
-`eucli-cfd` 的 fast-window 桌面客户端：填好服务器地址与钥匙后，可视化观测并操作开发空间、分支、合并队列、任务、作业、体系反馈与指南。
+`eucli-cfd` 的 fast-window 桌面客户端：填好服务器地址与钥匙后，可视化观测并操作开发空间、分支、PR 看板、任务、作业、体系反馈与指南。
 
 ## 结构
 
@@ -23,7 +23,8 @@
 | `src/jobs/` | 作业跟踪：纯逻辑 `jobState.ts` 与浮层 `JobTracker.tsx` |
 | `src/ui/` | 通用组件：按钮、徽标、错误条、对话框、提示、表单字段、标签页、菜单等 |
 | `src/app/` | 外框：路由 `route.ts`、`App.tsx`、`Sidebar.tsx`、`Topbar.tsx`、`ConnectionPill.tsx` |
-| `src/pages/` | 页面；连接设置页已实现，其余由 T5 填充 |
+| `src/pages/` | 页面：总览 `OverviewPage.tsx`、开发空间 `SpacePage.tsx`（分支 / PR / 任务三个标签页，位于 `space/`）、作业 `JobsPage.tsx`（详情在 `jobs/`）、体系反馈 `FeedbackPage.tsx`、指南 `GuidesPage.tsx`、连接设置 `ConnectionPage.tsx`；表单对话框在 `dialogs/` |
+| `src/format.ts`、`src/pages/branchRules.ts` | 纯函数：时间、时长、提交号与各类标签文案的格式化；分支操作可用性的判断 |
 | `src/styles/` | `tokens.css`（色彩与尺寸变量）、`base.css`（重置与外框）、`components.css`、`pages.css` |
 
 导入写法：相对导入写全扩展名（`./format.ts`），只导入类型时用 `import type`。
@@ -55,9 +56,9 @@
 | `pnpm build:ui` | 编译后台小进程、构建前端、复制资源 |
 | `pnpm build:app` | 完整生成本地 release app 容器 `dist-app/v5-windows/` |
 | `pnpm build:app:dev` | 完整生成本地 dev app 容器 `dist-app/v5-windows-dev/` |
-| `pnpm test` | 运行应用内脚本测试 |
-| `pnpm gen:api` | 由 `../eucli-code-factory/api/openapi.yaml` 生成界面用的接口类型（T4 加入） |
-| `pnpm check:api` | 校验生成的接口类型无漂移（T4 加入） |
+| `pnpm test` | 运行应用内脚本测试（含 `check:api`） |
+| `pnpm gen:api` | 由 `../eucli-code-factory/api/openapi.yaml` 生成界面用的接口类型 `src/api/schema.gen.ts` |
+| `pnpm check:api` | 校验生成的接口类型与 `openapi.yaml` 无漂移 |
 
 ## 连接配置
 
