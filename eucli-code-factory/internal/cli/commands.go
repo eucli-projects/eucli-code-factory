@@ -47,6 +47,17 @@ const usage = `用法：eucli-cf [--config 客户端配置文件] <命令>
   queue add [<分支>]                排队（不指定时为当前目录所在的分支），服务器随后自动执行一轮
   queue status [--space ID]         合并队列的状态：排队项、最近的轮次、各分支最近一次退回结果
   queue run [--space ID]            立即执行一轮（作业）；已有进行中的一轮时返回它
+PR 看板（提交、查看与状态流转；不指定时为当前目录所在的分支）：
+  pr create --title <标题> (--desc <正文> | --desc-file <路径>) [<分支>] [--space ID]
+                                    为已自测通过的分支提交 PR（不触发合并）
+  pr list [--status open|merged|closed|all] [--branch <分支>] [--space ID]
+                                    列出 PR（默认仅看 open）
+  pr show [<编号|分支>] [--space ID] 查看 PR 详情
+  pr update [<编号|分支>] [--title <标题>] [--desc <正文> | --desc-file <路径>] [--sync] [--space ID]
+                                    更新标题或描述，或用 --sync 刷新已自测的提交号
+  pr merge <编号|分支> [--note <说明>] [--space ID]   人工合并完成后标记 PR 为 merged
+  pr close <编号|分支> [--note <说明>] [--space ID]   放弃并标记 PR 为 closed
+  pr reopen <编号|分支> [--space ID] 把 closed 的 PR 重新打开为 open
 作业：
   wait <作业号> [--timeout 秒]       等待作业结束，单次最多 300 秒
 指南与体系反馈：
@@ -122,6 +133,8 @@ func (r *runner) run(args []string) (int, error) {
 		return exitOK, r.verify(rest)
 	case "queue":
 		return exitOK, r.queue(rest)
+	case "pr":
+		return exitOK, r.pr(rest)
 	case "data":
 		return exitOK, r.data(rest)
 	case "instance":
