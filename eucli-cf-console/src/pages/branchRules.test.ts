@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import type { BranchStatus, Job, QueueStatus, VerifyInfo } from '../api/types.ts'
-import { busyJob, canEnqueue, lastRejection, queueEntry } from './branchRules.ts'
+import type { BranchStatus, Job, PullRequest, PullRequestStatus, QueueStatus, VerifyInfo } from '../api/types.ts'
+import { busyJob, canCreatePR, canEnqueue, lastRejection, openPROf, queueEntry } from './branchRules.ts'
 
 function job(id: string, kind: Job['kind'], target: string): Job {
   return { id, kind, target, state: 'running', created: '2026-11-19T09:00:00Z' }
@@ -20,6 +20,21 @@ function branch(name: string, lastVerify?: VerifyInfo): BranchStatus {
 
 function queue(items: QueueStatus['items'] = [], rejections: QueueStatus['rejections'] = []): QueueStatus {
   return { main: 'abc1234', items, rounds: [], rejections }
+}
+
+function pr(id: string, branch: string, status: PullRequestStatus): PullRequest {
+  return {
+    id,
+    branch,
+    commit: 'c1',
+    title: '标题',
+    description: '描述',
+    status,
+    createdAt: '2026-11-19T09:00:00Z',
+    updatedAt: '2026-11-19T09:00:00Z',
+    branchExists: true,
+    headMatchesPR: true,
+  }
 }
 
 test('busyJob 命中同一分支的分支类作业', () => {
@@ -77,4 +92,40 @@ test('canEnqueue 只在不忙、不在队列且最近自测通过时为真', () 
   assert.equal(canEnqueue(failed, undefined, false), false)
   // 未自测
   assert.equal(canEnqueue(branch('001-a/x'), undefined, false), false)
+})
+
+test('openPROf 只命中该分支处于 open 的 PR', () => {
+  const prs = [pr('pr-001', '001-a/x', 'merged'), pr('pr-002', '001-a/x', 'open'), pr('pr-003', '002-b/y', 'open')]
+
+  assert.equal(openPROf(prs, '001-a/x')?.id, 'pr-002')
+  assert.equal(openPROf(prs, '002-b/y')?.id, 'pr-003')
+  assert.equal(openPROf(prs, '003-c/z'), undefined)
+})
+
+test('openPROf 对非 open 状态的 PR 返回 undefined', () => {
+  assert.equal(openPROf([pr('pr-001', '001-a/x', 'closed')], '001-a/x'), undefined)
+  assert.equal(openPROf([pr('pr-001', '001-a/x', 'merged')], '001-a/x'), undefined)
+  assert.equal(openPROf([], '001-a/x'), undefined)
+})
+
+test('canCreatePR 只在不忙、无 open PR 且最近自测通过时为真', () => {
+  const passed = branch('001-a/x', { commit: 'c1', result: 'passed', time: 't' })
+  const failed = branch('001-a/x', { commit: 'c1', result: 'failed', time: 't', reason: 'x' })
+
+  assert.equal(canCreatePR(passed, undefined, undefined), true)
+  // 忙
+  assert.equal(canCreatePR(passed, job('j-1', 'verify', '001-a/x'), undefined), false)
+  // 已有 open PR
+  assert.equal(canCreatePR(passed, undefined, pr('pr-001', '001-a/x', 'open')), false)
+  // 最近自测失败
+  assert.equal(canCreatePR(failed, undefined, undefined), false)
+  // 未自测
+  assert.equal(canCreatePR(branch('001-a/x'), undefined, undefined), false)
+})
+
+test('canCreatePR 不受非 open 状态的历史 PR 阻塞', () => {
+  const passed = branch('001-a/x', { commit: 'c1', result: 'passed', time: 't' })
+  const history = [pr('pr-001', '001-a/x', 'merged'), pr('pr-002', '001-a/x', 'closed')]
+
+  assert.equal(canCreatePR(passed, undefined, openPROf(history, '001-a/x')), true)
 })

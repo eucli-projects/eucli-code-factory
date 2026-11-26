@@ -1,4 +1,4 @@
-import type { FeedbackKind, FeedbackStatus, JobKind, JobState } from './api/types.ts'
+import type { FeedbackKind, FeedbackStatus, JobKind, JobState, PullRequestStatus } from './api/types.ts'
 
 function pad(value: number, width = 2): string {
   return String(value).padStart(width, '0')
@@ -95,4 +95,27 @@ const FEEDBACK_STATUS_LABELS: Record<FeedbackStatus, string> = {
 
 export function feedbackStatusLabel(status: FeedbackStatus): string {
   return FEEDBACK_STATUS_LABELS[status] ?? String(status)
+}
+
+const PR_STATUS_LABELS: Record<PullRequestStatus, string> = {
+  open: '待处理',
+  merged: '已合并',
+  closed: '已关闭',
+}
+
+/** PR 状态文案。 */
+export function prStatusLabel(status: PullRequestStatus): string {
+  return PR_STATUS_LABELS[status] ?? String(status)
+}
+
+/** PR 状态对应的徽标色调：待处理提醒、已合并成功、已关闭中性。 */
+export function prStatusTone(status: PullRequestStatus): 'warn' | 'ok' | 'neutral' {
+  switch (status) {
+    case 'open':
+      return 'warn'
+    case 'merged':
+      return 'ok'
+    default:
+      return 'neutral'
+  }
 }

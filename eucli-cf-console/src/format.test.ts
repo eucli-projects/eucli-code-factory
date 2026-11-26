@@ -8,6 +8,8 @@ import {
   jobKindLabel,
   jobStateLabel,
   jobStateTone,
+  prStatusLabel,
+  prStatusTone,
   shortCommit,
   spaceName,
 } from './format.ts'
@@ -93,4 +95,14 @@ test('反馈标签覆盖全部取值', () => {
   assert.equal(feedbackStatusLabel('open'), '待处理')
   assert.equal(feedbackStatusLabel('resolved'), '已解决')
   assert.equal(feedbackStatusLabel('dismissed'), '已驳回')
+})
+
+test('PR 状态文案与色调覆盖全部取值', () => {
+  assert.equal(prStatusLabel('open'), '待处理')
+  assert.equal(prStatusLabel('merged'), '已合并')
+  assert.equal(prStatusLabel('closed'), '已关闭')
+
+  assert.equal(prStatusTone('open'), 'warn')
+  assert.equal(prStatusTone('merged'), 'ok')
+  assert.equal(prStatusTone('closed'), 'neutral')
 })
