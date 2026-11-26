@@ -22,13 +22,10 @@ function requireEnv(name) {
 function run(cmd, args, opts = {}) {
   process.stderr.write(`[deps] > ${cmd} ${args.join(' ')}\n`);
   const res = spawnSync(cmd, args, {
-    stdio: ['ignore', 'pipe', 'pipe'],
-    encoding: 'utf8',
+    stdio: ['ignore', 2, 2],
     windowsHide: true,
     ...opts,
   });
-  if (res.stdout) process.stderr.write(res.stdout);
-  if (res.stderr) process.stderr.write(res.stderr);
   if (res.error) {
     fail(`执行 ${cmd} 失败：${res.error.message}`);
   }
@@ -44,10 +41,12 @@ try {
 
   const goModCache = path.join(depsStore, 'gomod');
   const pnpmStore = path.join(depsStore, 'pnpm');
+  const pnpmVirtualStore = path.join(depsDir, 'p');
 
   fs.mkdirSync(depsDir, { recursive: true });
   fs.mkdirSync(goModCache, { recursive: true });
   fs.mkdirSync(pnpmStore, { recursive: true });
+  fs.mkdirSync(pnpmVirtualStore, { recursive: true });
 
   const goEnv = { ...process.env, GOMODCACHE: goModCache };
   run('go', ['-C', path.join(worktree, 'eucli-code-factory'), 'mod', 'download'], {
@@ -58,7 +57,16 @@ try {
   const pnpmCmd = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
   run(
     pnpmCmd,
-    ['--dir', path.join(worktree, 'eucli-cf-console'), 'install', '--frozen-lockfile', '--store-dir', pnpmStore],
+    [
+      '--dir',
+      path.join(worktree, 'eucli-cf-console'),
+      'install',
+      '--frozen-lockfile',
+      '--store-dir',
+      pnpmStore,
+      `--config.virtual-store-dir=${pnpmVirtualStore}`,
+      '--config.confirmModulesPurge=false',
+    ],
     {
       cwd: worktree,
       env: process.env,

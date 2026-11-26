@@ -22,13 +22,10 @@ function requireEnv(name) {
 function run(cmd, args, opts = {}) {
   process.stderr.write(`[build] > ${cmd} ${args.join(' ')}\n`);
   const res = spawnSync(cmd, args, {
-    stdio: ['ignore', 'pipe', 'pipe'],
-    encoding: 'utf8',
+    stdio: ['ignore', 2, 2],
     windowsHide: true,
     ...opts,
   });
-  if (res.stdout) process.stderr.write(res.stdout);
-  if (res.stderr) process.stderr.write(res.stderr);
   if (res.error) {
     fail(`执行 ${cmd} 失败：${res.error.message}`);
   }
