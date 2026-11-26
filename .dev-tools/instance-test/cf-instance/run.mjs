@@ -36,14 +36,14 @@ try {
   mustPass('smoke-ping', p.cfBin, ['--config', clientCfg, 'ping'], { cwd: p.worktree });
   mustPass('smoke-spaces', p.cfBin, ['--config', clientCfg, 'space', 'list'], { cwd: p.worktree });
 
-  // 3. Go 静态检查与全量测试（含端到端）
+  // 3. Go 静态检查与单元测试（-short 跳过重型的端到端测试，由关键阶段显式执行全量）
   const goEnv = { ...process.env };
   if (p.depsStore) {
     goEnv.GOMODCACHE = path.join(p.depsStore, 'gomod');
   }
   const goModuleDir = path.join(p.worktree, 'eucli-code-factory');
   mustPass('go-vet', 'go', ['-C', goModuleDir, 'vet', './...'], { cwd: p.worktree, env: goEnv });
-  mustPass('go-test', 'go', ['-C', goModuleDir, 'test', './...'], { cwd: p.worktree, env: goEnv });
+  mustPass('go-test', 'go', ['-C', goModuleDir, 'test', '-short', './...'], { cwd: p.worktree, env: goEnv });
 
   // 4. 发布工具测试
   const releaseToolDir = path.join(p.worktree, '.dev-tools', 'release', 'eucli-cfd');
