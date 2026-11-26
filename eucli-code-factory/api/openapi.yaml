@@ -180,6 +180,84 @@ paths:
       responses:
         "202": { $ref: "#/components/responses/Job" }
         default: { $ref: "#/components/responses/Error" }
+  /v1/spaces/{id}/prs:
+    get:
+      operationId: listPRs
+      summary: 列出开发空间的 PR（按编号倒序）
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+        - name: status
+          in: query
+          required: false
+          description: open（缺省）、merged、closed 或 all
+          schema: { type: string, enum: [open, merged, closed, all] }
+        - name: branch
+          in: query
+          required: false
+          description: 可选，只看指定分支的 PR
+          schema: { type: string }
+      responses:
+        "200":
+          description: PR 列表
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PullRequestList" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createPR
+      summary: 为已通过自测的分支创建 PR（不触发合并）
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreatePRRequest" }
+      responses:
+        "201":
+          description: 已创建的 PR
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PullRequest" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/spaces/{id}/prs/{prId}:
+    get:
+      operationId: getPR
+      summary: 查看单个 PR 详情（prId 支持 PR 编号如 pr-001，也支持按分支名定位）
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+        - name: prId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: PR 详情
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PullRequest" }
+        default: { $ref: "#/components/responses/Error" }
+    patch:
+      operationId: updatePR
+      summary: 更新 PR 的标题、描述、同步已自测的新提交或变更状态（merged/closed/open）
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+        - name: prId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdatePRRequest" }
+      responses:
+        "200":
+          description: 更新后的 PR
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PullRequest" }
+        default: { $ref: "#/components/responses/Error" }
   /v1/spaces/{id}/queue:
     get:
       operationId: queueStatus
@@ -497,12 +575,55 @@ components:
         id: { type: string }
         root: { type: string }
         mainBranch: { type: string }
+        mainCommit: { type: string, description: "主分支当前 HEAD 提交号" }
         branches:
           type: array
           items: { $ref: "#/components/schemas/BranchStatus" }
         problems:
           type: array
           items: { type: string }
+    CreatePRRequest:
+      type: object
+      required: [branch, title, description]
+      properties:
+        branch: { type: string, description: 分支名，如 012-sync-engine/storage }
+        title: { type: string, description: 简短标题 }
+        description: { type: string, description: 改动说明（支持 Markdown） }
+    UpdatePRRequest:
+      type: object
+      properties:
+        title: { type: string, description: 新标题 }
+        description: { type: string, description: 新改动说明（支持 Markdown） }
+        sync: { type: boolean, description: 为 true 时校验当前分支新 HEAD 已通过自测并同步 commit }
+        status: { type: string, enum: [open, merged, closed], description: 目标状态 }
+        note: { type: string, description: 合并或关闭备注 }
+    PullRequest:
+      type: object
+      required: [id, branch, commit, title, description, status, createdAt, updatedAt, branchExists, headMatchesPR]
+      properties:
+        id: { type: string, description: PR 编号，如 pr-001 }
+        branch: { type: string }
+        commit: { type: string, description: 提交或同步 PR 时已通过自测的提交号 }
+        title: { type: string }
+        description: { type: string }
+        status: { type: string, enum: [open, merged, closed] }
+        note: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        closedAt: { type: string, format: date-time }
+        branchExists: { type: boolean, description: 对应分支当前是否仍在登记表中 }
+        worktree: { type: string, description: 分支工作树路径（分支仍存在时有值） }
+        currentHead: { type: string, description: 分支当前 HEAD 提交号（分支仍存在时有值） }
+        headMatchesPR: { type: boolean, description: 分支当前 HEAD 是否与 PR 记录的 commit 一致 }
+        lastVerify: { $ref: "#/components/schemas/VerifyInfo" }
+    PullRequestList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          description: PR 列表，按编号倒序
+          items: { $ref: "#/components/schemas/PullRequest" }
     Env:
       type: object
       required: [env]

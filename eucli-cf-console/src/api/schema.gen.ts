@@ -242,6 +242,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/spaces/{id}/prs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出开发空间的 PR（按编号倒序） */
+        get: operations["listPRs"];
+        put?: never;
+        /** 为已通过自测的分支创建 PR（不触发合并） */
+        post: operations["createPR"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/spaces/{id}/prs/{prId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查看单个 PR 详情（prId 支持 PR 编号如 pr-001，也支持按分支名定位） */
+        get: operations["getPR"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** 更新 PR 的标题、描述、同步已自测的新提交或变更状态（merged/closed/open） */
+        patch: operations["updatePR"];
+        trace?: never;
+    };
     "/v1/spaces/{id}/queue": {
         parameters: {
             query?: never;
@@ -480,8 +516,64 @@ export interface components {
             id: string;
             root: string;
             mainBranch: string;
+            /** @description 主分支当前 HEAD 提交号 */
+            mainCommit?: string;
             branches: components["schemas"]["BranchStatus"][];
             problems: string[];
+        };
+        CreatePRRequest: {
+            /** @description 分支名，如 012-sync-engine/storage */
+            branch: string;
+            /** @description 简短标题 */
+            title: string;
+            /** @description 改动说明（支持 Markdown） */
+            description: string;
+        };
+        UpdatePRRequest: {
+            /** @description 新标题 */
+            title?: string;
+            /** @description 新改动说明（支持 Markdown） */
+            description?: string;
+            /** @description 为 true 时校验当前分支新 HEAD 已通过自测并同步 commit */
+            sync?: boolean;
+            /**
+             * @description 目标状态
+             * @enum {string}
+             */
+            status?: "open" | "merged" | "closed";
+            /** @description 合并或关闭备注 */
+            note?: string;
+        };
+        PullRequest: {
+            /** @description PR 编号，如 pr-001 */
+            id: string;
+            branch: string;
+            /** @description 提交或同步 PR 时已通过自测的提交号 */
+            commit: string;
+            title: string;
+            description: string;
+            /** @enum {string} */
+            status: "open" | "merged" | "closed";
+            note?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            closedAt?: string;
+            /** @description 对应分支当前是否仍在登记表中 */
+            branchExists: boolean;
+            /** @description 分支工作树路径（分支仍存在时有值） */
+            worktree?: string;
+            /** @description 分支当前 HEAD 提交号（分支仍存在时有值） */
+            currentHead?: string;
+            /** @description 分支当前 HEAD 是否与 PR 记录的 commit 一致 */
+            headMatchesPR: boolean;
+            lastVerify?: components["schemas"]["VerifyInfo"];
+        };
+        PullRequestList: {
+            /** @description PR 列表，按编号倒序 */
+            items: components["schemas"]["PullRequest"][];
         };
         Env: {
             env: string[];
@@ -959,6 +1051,113 @@ export interface operations {
         requestBody: components["requestBodies"]["Branch"];
         responses: {
             202: components["responses"]["Job"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listPRs: {
+        parameters: {
+            query?: {
+                /** @description open（缺省）、merged、closed 或 all */
+                status?: "open" | "merged" | "closed" | "all";
+                /** @description 可选，只看指定分支的 PR */
+                branch?: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["SpaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description PR 列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullRequestList"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createPR: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SpaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePRRequest"];
+            };
+        };
+        responses: {
+            /** @description 已创建的 PR */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullRequest"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getPR: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SpaceID"];
+                prId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description PR 详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullRequest"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updatePR: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SpaceID"];
+                prId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePRRequest"];
+            };
+        };
+        responses: {
+            /** @description 更新后的 PR */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullRequest"];
+                };
+            };
             default: components["responses"]["Error"];
         };
     };

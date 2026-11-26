@@ -27,6 +27,7 @@ type fakeGit struct {
 	mu        sync.Mutex
 	worktrees map[string]string
 	heads     map[string]string
+	headErrs  map[string]error
 	changes   map[string][]string
 	ignored   map[string][]string
 	branches  map[string]bool
@@ -39,7 +40,8 @@ func newFakeGit(sp spaceapp.Space) *fakeGit {
 			sp.Layout.SourceRepo():                      sp.Config.MainBranch,
 			sp.Layout.Worktree(space.IntegrationCell()): space.IntegrationBranch,
 		},
-		heads: map[string]string{}, changes: map[string][]string{}, ignored: map[string][]string{},
+		heads: map[string]string{}, headErrs: map[string]error{},
+		changes: map[string][]string{}, ignored: map[string][]string{},
 		branches: map[string]bool{},
 	}
 }
@@ -55,6 +57,9 @@ func (g *fakeGit) Head(_ context.Context, dir string) (string, error) {
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if err, ok := g.headErrs[dir]; ok {
+		return "", err
+	}
 	if h, ok := g.heads[dir]; ok {
 		return h, nil
 	}
@@ -442,6 +447,84 @@ func TestCheckQueueable(t *testing.T) {
 	f.git.worktrees[opened.Worktree] = "other"
 	if _, err := f.svc.CheckQueueable(ctx, spaceID, "012-a/x"); err == nil || !strings.Contains(err.Error(), "应在分支") {
 		t.Fatalf("工作树不在该分支上时不能排队，实际：%v", err)
+	}
+}
+
+func TestCheckSubmittable(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	if _, err := f.svc.CheckSubmittable(ctx, spaceID, "012-a/x"); err == nil || !strings.Contains(err.Error(), "未登记") {
+		t.Fatalf("未登记的分支不能提交，实际：%v", err)
+	}
+	opened, _ := f.svc.Open(ctx, spaceID, "012-a/x")
+	if _, err := f.svc.CheckSubmittable(ctx, spaceID, "012-a/x"); err == nil || !strings.Contains(err.Error(), "没有自测通过记录") {
+		t.Fatalf("没有自测通过记录时不能提交，实际：%v", err)
+	}
+	if _, err := f.svc.Verify(ctx, spaceID, "012-a/x"); err != nil {
+		t.Fatal(err)
+	}
+	if commit, err := f.svc.CheckSubmittable(ctx, spaceID, "012-a/x"); err != nil || commit != headA {
+		t.Fatalf("自测通过后应能提交：%s，%v", commit, err)
+	}
+	f.git.changes[opened.Worktree] = []string{" M a.go"}
+	if _, err := f.svc.CheckSubmittable(ctx, spaceID, "012-a/x"); err == nil || !strings.Contains(err.Error(), "未提交的改动") {
+		t.Fatalf("有未提交的改动时不能提交，实际：%v", err)
+	}
+	// 旧的 CheckQueueable 直接委托 CheckSubmittable，行为完全一致。
+	f.git.changes[opened.Worktree] = nil
+	if commit, err := f.svc.CheckQueueable(ctx, spaceID, "012-a/x"); err != nil || commit != headA {
+		t.Fatalf("CheckQueueable 应与 CheckSubmittable 一致：%s，%v", commit, err)
+	}
+}
+
+func TestStatusIncludesMainCommit(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	st, err := f.svc.Status(ctx, spaceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.MainCommit != headA {
+		t.Fatalf("应填入主分支当前提交：%q", st.MainCommit)
+	}
+
+	// 主分支提交读取失败时只留空，不阻断状态查询。
+	f.git.headErrs[f.sp.Layout.SourceRepo()] = errors.New("git 读取失败")
+	st, err = f.svc.Status(ctx, spaceID)
+	if err != nil || st.MainCommit != "" {
+		t.Fatalf("读取主分支提交失败时状态仍应可用：%+v，%v", st, err)
+	}
+}
+
+func TestSnapshot(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	if _, err := f.svc.Snapshot(ctx, spaceID, "bad"); err == nil {
+		t.Fatal("不合法的分支名应当报错")
+	}
+	snap, err := f.svc.Snapshot(ctx, spaceID, "012-a/x")
+	if err != nil || snap.Exists || snap.Worktree != "" || snap.CurrentHead != "" || snap.LastVerify != nil {
+		t.Fatalf("未登记的分支应返回不存在的空快照：%+v，%v", snap, err)
+	}
+
+	opened, _ := f.svc.Open(ctx, spaceID, "012-a/x")
+	snap, err = f.svc.Snapshot(ctx, spaceID, "012-a/x")
+	if err != nil || !snap.Exists || snap.Worktree != opened.Worktree || snap.CurrentHead != headA || snap.LastVerify != nil {
+		t.Fatalf("已登记但未自测的分支快照不对：%+v，%v", snap, err)
+	}
+	if _, err := f.svc.Verify(ctx, spaceID, "012-a/x"); err != nil {
+		t.Fatal(err)
+	}
+	snap, err = f.svc.Snapshot(ctx, spaceID, "012-a/x")
+	if err != nil || snap.LastVerify == nil || snap.LastVerify.Commit != headA || snap.LastVerify.Result != string(branch.VerifyPassed) {
+		t.Fatalf("应填入最近一次自测记录：%+v，%v", snap, err)
+	}
+
+	// 读取 HEAD 失败不应报错，CurrentHead 留空，其他字段照常。
+	f.git.headErrs[opened.Worktree] = errors.New("工作树异常")
+	snap, err = f.svc.Snapshot(ctx, spaceID, "012-a/x")
+	if err != nil || !snap.Exists || snap.Worktree != opened.Worktree || snap.CurrentHead != "" || snap.LastVerify == nil {
+		t.Fatalf("读取 HEAD 失败时应降级为空提交号：%+v，%v", snap, err)
 	}
 }
 

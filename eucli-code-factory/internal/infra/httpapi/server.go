@@ -205,6 +205,10 @@ func (s *Server) SpaceStatus(ctx context.Context, req api.SpaceStatusRequestObje
 	if out.Problems == nil {
 		out.Problems = []string{}
 	}
+	if st.MainCommit != "" {
+		mc := st.MainCommit
+		out.MainCommit = &mc
+	}
 	for _, b := range st.Branches {
 		bs := api.BranchStatus{Name: b.Name, Slot: b.Slot, Suffix: b.Suffix, PortBase: b.PortBase, Worktree: b.Worktree}
 		if b.DebugRunning {
