@@ -42,7 +42,7 @@ func TestNewSetsHeaders(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotAuth, gotVersion = r.Header.Get("Authorization"), r.Header.Get(api.VersionHeader)
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"version":"1","apiVersion":"2","git":"git version 2.48.0"}`))
+		_, _ = w.Write([]byte(`{"version":"1","apiVersion":"3","git":"git version 2.48.0"}`))
 	}))
 	defer srv.Close()
 

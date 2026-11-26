@@ -20,7 +20,6 @@ import (
 	feedbackapp "eucli-code-factory/internal/feedback/app"
 	jobapp "eucli-code-factory/internal/job/app"
 	job "eucli-code-factory/internal/job/domain"
-	mergequeueapp "eucli-code-factory/internal/mergequeue/app"
 	prapp "eucli-code-factory/internal/pr/app"
 	spaceapp "eucli-code-factory/internal/space/app"
 	space "eucli-code-factory/internal/space/domain"
@@ -35,34 +34,30 @@ const defaultJobLimit = 50
 
 // Deps 汇集 HTTP 接口转交请求的用例。
 type Deps struct {
-	Spaces    *spaceapp.Service
-	Branches  *branchapp.Service
-	Tasks     *taskapp.Service
-	Queue     *mergequeueapp.Service   // 查看合并队列状态
-	Scheduler *mergequeueapp.Scheduler // 排队与执行一轮
-	Jobs      *jobapp.Manager
-	Feedback  *feedbackapp.Service
-	PRs       *prapp.Service // PR 看板用例
+	Spaces   *spaceapp.Service
+	Branches *branchapp.Service
+	Tasks    *taskapp.Service
+	Jobs     *jobapp.Manager
+	Feedback *feedbackapp.Service
+	PRs      *prapp.Service // PR 看板用例
 }
 
 // Server 实现生成的严格服务器接口。
 type Server struct {
-	spaces    *spaceapp.Service
-	branches  *branchapp.Service
-	tasks     *taskapp.Service
-	queue     *mergequeueapp.Service
-	scheduler *mergequeueapp.Scheduler
-	jobs      *jobapp.Manager
-	feedback  *feedbackapp.Service
-	prs       *prapp.Service
-	info      api.Ping
+	spaces   *spaceapp.Service
+	branches *branchapp.Service
+	tasks    *taskapp.Service
+	jobs     *jobapp.Manager
+	feedback *feedbackapp.Service
+	prs      *prapp.Service
+	info     api.Ping
 }
 
 var _ api.StrictServerInterface = (*Server)(nil)
 
 // New 创建 HTTP 接口。gitInfo 描述服务器所用的 git。
 func New(d Deps, version, gitInfo string) *Server {
-	return &Server{spaces: d.Spaces, branches: d.Branches, tasks: d.Tasks, queue: d.Queue, scheduler: d.Scheduler,
+	return &Server{spaces: d.Spaces, branches: d.Branches, tasks: d.Tasks,
 		jobs: d.Jobs, feedback: d.Feedback, prs: d.PRs,
 		info: api.Ping{Version: version, ApiVersion: api.APIVersion, Git: gitInfo}}
 }

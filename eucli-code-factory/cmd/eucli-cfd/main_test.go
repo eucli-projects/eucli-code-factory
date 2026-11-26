@@ -11,7 +11,7 @@ import (
 
 func TestInitializeWritesProfileAndConfig(t *testing.T) {
 	dir := t.TempDir()
-	got, err := initialize(dir, initialization{Listen: "127.0.0.1:47100", MaxBuilds: 3, RoundDelay: 7})
+	got, err := initialize(dir, initialization{Listen: "127.0.0.1:47100", MaxBuilds: 3})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +31,7 @@ func TestInitializeWritesProfileAndConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.MaxBuilds != 3 || cfg.RoundDelay != 7 {
+	if cfg.MaxBuilds != 3 {
 		t.Fatalf("服务器配置不一致：%+v", cfg)
 	}
 	if !store.NewServerData(dir).Initialized() {
@@ -44,7 +44,6 @@ func TestInitializeRejectsBadInputWithoutWriting(t *testing.T) {
 		"监听地址不是本机": {Listen: "0.0.0.0:47100", MaxBuilds: 2},
 		"端口越界":     {Listen: "127.0.0.1:0", MaxBuilds: 2},
 		"构建上限非法":   {Listen: "127.0.0.1:47100", MaxBuilds: 0},
-		"凑批时间为负":   {Listen: "127.0.0.1:47100", MaxBuilds: 2, RoundDelay: -1},
 	}
 	for name, in := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -77,7 +76,7 @@ func TestFirstServeInitializes(t *testing.T) {
 	if store.NewServerData(dir).Initialized() {
 		t.Fatal("前置条件：数据目录应为空")
 	}
-	created, err := initialize(dir, initialization{Listen: defaultListen, MaxBuilds: defaultMaxBuilds, RoundDelay: defaultRoundDelay})
+	created, err := initialize(dir, initialization{Listen: defaultListen, MaxBuilds: defaultMaxBuilds})
 	if err != nil {
 		t.Fatal(err)
 	}

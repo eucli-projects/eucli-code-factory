@@ -1,4 +1,4 @@
-// Package e2e 端到端测试：编译 eucli-cfd 与 eucli-cf，用迷你仓库走完主线、合并队列与种子。
+// Package e2e 端到端测试：编译 eucli-cfd 与 eucli-cf，用迷你仓库走完主线与 PR 协作。
 package e2e
 
 import (
@@ -9,7 +9,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -99,17 +98,6 @@ func gitOut(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// lines 把多行输出拆成非空行。
-func lines(s string) []string {
-	var out []string
-	for _, l := range strings.Split(strings.TrimSpace(s), "\n") {
-		if strings.TrimSpace(l) != "" {
-			out = append(out, strings.TrimSpace(l))
-		}
-	}
-	return out
-}
-
 func writeFile(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -118,6 +106,16 @@ func writeFile(t *testing.T, path, content string) {
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// readFile 读取文件内容，失败时终止测试。
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("读取 %s 失败：%v", path, err)
+	}
+	return string(b)
 }
 
 // sourceRepo 建立迷你应用的源仓库，主分支名为 trunk；extra 中的文件一并写入初始提交。
@@ -159,9 +157,14 @@ type harness struct {
 	env        []string
 }
 
-// newHarness 编译程序、初始化并启动服务器，返回配置好的 harness。roundDelay 是合并队列的凑批时间（秒）。
+// roundDelaySeconds 是过渡期占位值：合并队列移除后服务器不再有凑批时间，
+// newHarness 的第二个参数已不生效，待 T12 统一简化签名时一并删除。
+const roundDelaySeconds = 3
+
+// newHarness 编译程序、初始化并启动服务器，返回配置好的 harness。
+// 第二个参数是过渡期占位，仅为保持现有调用方签名；服务器已没有凑批时间可配置。
 // 服务器在测试结束时被结束；测试失败时打印服务器日志。
-func newHarness(t *testing.T, roundDelay int) *harness {
+func newHarness(t *testing.T, _ int) *harness {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("端到端测试需要编译程序并运行真实的服务器")
@@ -173,8 +176,7 @@ func newHarness(t *testing.T, roundDelay int) *harness {
 
 	data := filepath.Join(base, "server")
 	listen := fmt.Sprintf("127.0.0.1:%d", freePort(t))
-	setup := exec.Command(filepath.Join(bin, exe("eucli-cfd")), "setup", "--data", data, "--listen", listen,
-		"--round-delay", strconv.Itoa(roundDelay))
+	setup := exec.Command(filepath.Join(bin, exe("eucli-cfd")), "setup", "--data", data, "--listen", listen)
 	out, err := setup.Output()
 	if err != nil {
 		t.Fatalf("setup 失败：%v\n%s", err, out)

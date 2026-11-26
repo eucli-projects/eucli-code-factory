@@ -278,41 +278,6 @@ export interface paths {
         patch: operations["updatePR"];
         trace?: never;
     };
-    "/v1/spaces/{id}/queue": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 合并队列的状态 */
-        get: operations["queueStatus"];
-        put?: never;
-        /** 把分支的当前提交加入合并队列；成功后服务器自动安排一轮 */
-        post: operations["enqueueBranch"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/spaces/{id}/queue/run": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 立即执行一轮（作业）；已有进行中的一轮时返回它的作业；队列为空时报错 */
-        post: operations["runRound"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/spaces/{id}/tasks": {
         parameters: {
             query?: never;
@@ -491,7 +456,7 @@ export interface components {
         Location: {
             space: components["schemas"]["Registration"];
             /** @enum {string} */
-            area: "source-repo" | "integration" | "branch" | "other";
+            area: "source-repo" | "branch" | "other";
             /** @description area 为 branch 时的分支名 */
             branch?: string;
         };
@@ -578,72 +543,10 @@ export interface components {
         Env: {
             env: string[];
         };
-        Queued: {
-            branch: string;
-            /** @description 排队时的提交号 */
-            commit: string;
-            /** @description 在队列中的位置，从 1 起 */
-            position: number;
-            /** @description 是否因冲突退回重排而获得优先置顶 */
-            priority?: boolean;
-        };
-        QueueItem: {
-            branch: string;
-            /** @description 排队时的提交号 */
-            commit: string;
-            /** Format: date-time */
-            time: string;
-            /** @description 是否因冲突退回重排而获得优先置顶 */
-            priority?: boolean;
-        };
-        BranchReason: {
-            branch: string;
-            reason: string;
-        };
-        RoundSummary: {
-            /** @description 轮次号 */
-            number: number;
-            /** Format: date-time */
-            start: string;
-            /** Format: date-time */
-            end: string;
-            /** Format: int64 */
-            durationMs: number;
-            /** @description 本轮开始时 main 的提交号 */
-            mainBefore: string;
-            /** @description 本轮结束时 main 的提交号 */
-            mainAfter: string;
-            /** @description 进入 main 的分支 */
-            merged: string[];
-            /** @description 退回的分支及原因 */
-            rejected: components["schemas"]["BranchReason"][];
-            /** @description 进入 main 后退役失败的分支及原因 */
-            retireFailures: components["schemas"]["BranchReason"][];
-        };
-        Rejection: {
-            branch: string;
-            /** @description 退回它的轮次号 */
-            round: number;
-            /** Format: date-time */
-            time: string;
-            reason: string;
-            /** @description 是否因叠加冲突被退回 */
-            conflict?: boolean;
-        };
-        QueueStatus: {
-            /** @description 合并队列记录的 main 提交号 */
-            main: string;
-            /** @description 排队项，按排队先后排列 */
-            items: components["schemas"]["QueueItem"][];
-            /** @description 最近的轮次，按轮次号递增排列 */
-            rounds: components["schemas"]["RoundSummary"][];
-            /** @description 各分支最近一次退回结果，按分支名排列 */
-            rejections: components["schemas"]["Rejection"][];
-        };
         Job: {
             id: string;
             /** @enum {string} */
-            kind: "init" | "open" | "data-seed" | "instance-start" | "instance-stop" | "verify" | "retire" | "round";
+            kind: "init" | "open" | "data-seed" | "instance-start" | "instance-stop" | "verify" | "retire";
             space?: string;
             target?: string;
             /** @enum {string} */
@@ -1158,67 +1061,6 @@ export interface operations {
                     "application/json": components["schemas"]["PullRequest"];
                 };
             };
-            default: components["responses"]["Error"];
-        };
-    };
-    queueStatus: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SpaceID"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 合并队列的状态 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["QueueStatus"];
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    enqueueBranch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SpaceID"];
-            };
-            cookie?: never;
-        };
-        requestBody: components["requestBodies"]["Branch"];
-        responses: {
-            /** @description 排队结果 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Queued"];
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    runRound: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SpaceID"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            202: components["responses"]["Job"];
             default: components["responses"]["Error"];
         };
     };
