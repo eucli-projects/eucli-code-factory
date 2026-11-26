@@ -37,7 +37,7 @@ export function spaceName(root: string): string {
   return parts.length > 0 ? parts[parts.length - 1] : (root ?? '')
 }
 
-const JOB_KIND_LABELS: Record<JobKind, string> = {
+const JOB_KIND_LABELS: Partial<Record<JobKind, string>> = {
   init: '创建开发空间',
   open: '开分支',
   'data-seed': '生成基线数据',
@@ -45,7 +45,6 @@ const JOB_KIND_LABELS: Record<JobKind, string> = {
   'instance-stop': '停止调试实例',
   verify: '自测',
   retire: '退役分支',
-  round: '合并一轮',
 }
 
 export function jobKindLabel(kind: JobKind): string {

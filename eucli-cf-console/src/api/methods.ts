@@ -12,8 +12,6 @@ import type {
   PullRequest,
   PullRequestList,
   PullRequestStatus,
-  Queued,
-  QueueStatus,
   Registration,
   Status,
   Task,
@@ -54,9 +52,6 @@ export type Methods = {
     }
     result: PullRequest
   }
-  'queue.status': { params: SpaceArg; result: QueueStatus }
-  'queue.add': { params: BranchArg; result: Queued }
-  'queue.run': { params: SpaceArg; result: Job }
   'tasks.list': { params: SpaceArg & { status: 'active' | 'archived' | 'all' }; result: TaskList }
   'tasks.create': { params: SpaceArg & { name: string }; result: Task }
   'tasks.archive': { params: SpaceArg & { task: string }; result: Task }

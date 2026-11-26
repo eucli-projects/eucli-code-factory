@@ -10,7 +10,7 @@ import { Loading } from '../ui/Loading.tsx'
 import { Mono } from '../ui/Mono.tsx'
 import { Tabs } from '../ui/Tabs.tsx'
 import { BranchesTab } from './space/BranchesTab.tsx'
-import { QueueTab } from './space/QueueTab.tsx'
+import { PrsTab } from './space/PrsTab.tsx'
 import { TasksTab } from './space/TasksTab.tsx'
 
 export type SpacePageProps = {
@@ -22,7 +22,7 @@ export type SpacePageProps = {
 }
 
 /**
- * SpacePage 是开发空间详情：页面级持有状态、队列、进行中作业三份数据，传给各标签页。
+ * SpacePage 是开发空间详情：页面级持有状态、PR、进行中作业三份数据，传给各标签页。
  */
 export function SpacePage(props: SpacePageProps): JSX.Element {
   const { spaceId, tab, onTabChange, onBack, onTitle } = props
@@ -34,10 +34,10 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
     POLL.space,
     'status:' + spaceId,
   )
-  const queue = usePolling(
-    () => call('queue.status', { space: spaceId }),
+  const prs = usePolling(
+    () => call('prs.list', { space: spaceId, status: 'all' }),
     POLL.space,
-    'queue:' + spaceId,
+    'prs:' + spaceId,
   )
   const activeJobs = usePolling(
     () => call('jobs.list', { space: spaceId, state: 'active', limit: 200 }),
@@ -48,7 +48,7 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
   // 作业结束后刷新页面级数据。
   React.useEffect(() => {
     status.refresh()
-    queue.refresh()
+    prs.refresh()
     activeJobs.refresh()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version])
@@ -59,7 +59,7 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
   }, [onTitle, status.data])
 
   const branchCount = status.data?.branches.length ?? 0
-  const queueCount = queue.data?.items.length ?? 0
+  const openPRCount = prs.data?.items.filter(item => item.status === 'open').length ?? 0
   const problems = status.data?.problems ?? []
 
   return (
@@ -76,7 +76,7 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
           <div className="cc-space__meta">
             <Mono>{status.data.root}</Mono>
             <span>主分支 {status.data.mainBranch}</span>
-            <Mono>{shortCommit(queue.data?.main)}</Mono>
+            <Mono>{shortCommit(status.data?.mainCommit)}</Mono>
           </div>
         ) : null}
       </div>
@@ -97,7 +97,7 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
       <Tabs
         items={[
           { id: 'branches', label: `分支（${branchCount}）` },
-          { id: 'queue', label: `合并队列（${queueCount}）` },
+          { id: 'prs', label: `PR（${openPRCount}）` },
           { id: 'tasks', label: '任务' },
         ]}
         value={tab}
@@ -110,16 +110,25 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
         <BranchesTab
           space={spaceId}
           status={status.data}
-          queue={queue.data}
+          prs={prs.data?.items ?? []}
           activeJobs={activeJobs.data?.items ?? []}
+          onOpenPrs={() => onTabChange('prs')}
           onChanged={() => {
             status.refresh()
-            queue.refresh()
+            prs.refresh()
             activeJobs.refresh()
           }}
         />
-      ) : tab === 'queue' ? (
-        <QueueTab space={spaceId} queue={queue.data} onChanged={queue.refresh} />
+      ) : tab === 'prs' ? (
+        <PrsTab
+          space={spaceId}
+          prs={prs.data?.items ?? []}
+          onChanged={() => {
+            status.refresh()
+            prs.refresh()
+            activeJobs.refresh()
+          }}
+        />
       ) : (
         <TasksTab space={spaceId} />
       )}
