@@ -64,13 +64,9 @@ export function writeClientConfig(filePath, port, key) {
 
 export function runLogged(tag, cmd, args, opts = {}) {
   process.stderr.write(`[${tag}] > ${cmd} ${args.join(' ')}\n`);
-  const res = spawnSync(cmd, args, {
-    stdio: ['ignore', 'pipe', 'pipe'],
-    encoding: 'utf8',
+  return spawnSync(cmd, args, {
+    stdio: ['ignore', 2, 2],
     windowsHide: true,
     ...opts,
   });
-  if (res.stdout) process.stderr.write(res.stdout);
-  if (res.stderr) process.stderr.write(res.stderr);
-  return res;
 }
