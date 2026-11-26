@@ -65,7 +65,7 @@ CARGO_TARGET_DIR = "${EUCLI_CF_QUICK_BUILD_DIR}"
 | `EUCLI_CF_QUICK_BUILD_DIR` | 快速构建输出目录（运行区 `quick-build\`） |
 | `EUCLI_CF_DEPS_DIR` | 分支依赖目录（运行区 `deps\`） |
 | `EUCLI_CF_DEPS_STORE` | 共享区依赖仓库根（跨分支复用下载包） |
-| `EUCLI_CF_INSTANCE_SUFFIX` | 实例身份后缀（如 `main`、`integration`、`012-storage`） |
+| `EUCLI_CF_INSTANCE_SUFFIX` | 实例身份后缀（如 `main`、`012-storage`） |
 | `EUCLI_CF_PORT_BASE` | 分配端口段的起始端口 |
 | `EUCLI_CF_PORT_COUNT` | 分配的端口数量 |
 
@@ -106,4 +106,4 @@ CARGO_TARGET_DIR = "${EUCLI_CF_QUICK_BUILD_DIR}"
 3. `eucli-cf data seed` → `wait`：验证基线脚本能干净生成数据（不适用时正常返回）。
 4. `eucli-cf instance start` → `wait` → 手动访问端口确认就绪 → `eucli-cf instance stop` → `wait`。
 5. 在分支做一处小提交后执行 `eucli-cf verify` → `wait`：确认正式构建、卫生安检、基线生成、正式回归测试全绿且工作树无残留。
-6. `eucli-cf queue add` → `eucli-cf queue status`：确认经 `integration` 合并进主分支并自动退役。
+6. `eucli-cf pr create --title "<标题>" --desc "<描述>"` → `eucli-cf pr list` → `eucli-cf pr show <编号|分支>` → `eucli-cf pr close <编号|分支>` → `eucli-cf branch retire <分支>`：确认 PR 能挂上看板、能查阅详情与描述，并能按需关闭与退役。
