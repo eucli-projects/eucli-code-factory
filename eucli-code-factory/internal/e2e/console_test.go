@@ -174,6 +174,53 @@ func TestConsoleBackend(t *testing.T) {
 		t.Fatalf("作业列表里应有 init 作业：%s", jobs)
 	}
 
+	// PR 看板：在开发空间里提交一个通过自测的分支，再通过控制台后台完成创建、列表、详情与状态流转。
+	spaceID := list[0].Id
+	wt := h.openBranch(root, "001-console/pr")
+	h.commitFile(wt, "console.txt", "console\n")
+	commit := h.verify(wt)
+
+	created, code := call("prs.create", map[string]any{
+		"space": spaceID, "branch": "001-console/pr", "title": "控制台创建", "description": "经 WebSocket 创建",
+	})
+	if code != "" {
+		t.Fatalf("创建 PR 失败：%s", code)
+	}
+	var createdPR api.PullRequest
+	if err := json.Unmarshal(created, &createdPR); err != nil || createdPR.Id != "pr-001" ||
+		createdPR.Status != api.PullRequestStatusOpen || createdPR.Commit != commit {
+		t.Fatalf("创建 PR 的结果不对：%s", created)
+	}
+
+	prList, code := call("prs.list", map[string]any{"space": spaceID, "status": "open"})
+	if code != "" {
+		t.Fatalf("列出 PR 失败：%s", code)
+	}
+	var prs api.PullRequestList
+	if err := json.Unmarshal(prList, &prs); err != nil || len(prs.Items) != 1 || prs.Items[0].Id != "pr-001" {
+		t.Fatalf("open 的 PR 应恰好一条：%s", prList)
+	}
+
+	detail, code := call("prs.get", map[string]any{"space": spaceID, "prId": "pr-001"})
+	if code != "" {
+		t.Fatalf("查询 PR 详情失败：%s", code)
+	}
+	var detailPR api.PullRequest
+	if err := json.Unmarshal(detail, &detailPR); err != nil || detailPR.Id != "pr-001" ||
+		detailPR.Branch != "001-console/pr" || !detailPR.HeadMatchesPR {
+		t.Fatalf("PR 详情不对：%s", detail)
+	}
+
+	updated, code := call("prs.update", map[string]any{"space": spaceID, "prId": "pr-001", "status": "merged", "note": "ok"})
+	if code != "" {
+		t.Fatalf("更新 PR 状态失败：%s", code)
+	}
+	var updatedPR api.PullRequest
+	if err := json.Unmarshal(updated, &updatedPR); err != nil || updatedPR.Status != api.PullRequestStatusMerged ||
+		updatedPR.Note == nil || *updatedPR.Note != "ok" {
+		t.Fatalf("更新 PR 状态的结果不对：%s", updated)
+	}
+
 	if _, code := call("connection.save", map[string]string{"server": server, "key": "wrong"}); code != "" {
 		t.Fatalf("保存错误的 Key 也应先成功写入：%s", code)
 	}
