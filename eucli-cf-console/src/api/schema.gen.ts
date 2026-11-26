@@ -567,7 +567,7 @@ export interface components {
             items: components["schemas"]["Job"][];
         };
         GuideMeta: {
-            /** @description 指南短名称，如 mindset、usage、onboard */
+            /** @description 指南短名称，如 mindset、usage、onboard、perf */
             name: string;
             /** @description 指南标题 */
             title: string;

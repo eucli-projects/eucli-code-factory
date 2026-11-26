@@ -55,9 +55,18 @@ var catalog = []entry{
 			Name:    "onboard",
 			Title:   "仓库接入指南",
 			Summary: "新仓库接入体系、编写 adapter.toml 与 7 条契约命令及基线脚本的实操手册（How）",
-			When:    "接入新仓库、修改 .dev-tools\\adapter.toml 或编写基线数据脚本时按需查阅",
+			When:    "接入新仓库、修改 .dev-tools\\adapter.toml 或编写基线数据脚本时必读（与 perf 配套阅读）",
 		},
 		file: "docs/onboard.md",
+	},
+	{
+		meta: Meta{
+			Name:    "perf",
+			Title:   "多分支效率与构建提速指南",
+			Summary: "多分支并行开发下的依赖/编译缓存共享、verify 门禁轻重分层与两类端口边界（与 onboard 配套的接入必读）",
+			When:    "接入新仓库编写 .dev-tools\\ 适配器时必读；老仓库排查开分支、构建或自测变慢时查阅",
+		},
+		file: "docs/perf.md",
 	},
 }
 
