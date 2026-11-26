@@ -88,7 +88,7 @@ func Get(name string) (Guide, error) {
 			if err != nil {
 				return Guide{}, fmt.Errorf("读取内嵌指南 %q 失败：%w", key, err)
 			}
-			return Guide{Meta: e.meta, Content: string(raw)}, nil
+			return Guide{Meta: e.meta, Content: strings.ReplaceAll(string(raw), "\r\n", "\n")}, nil
 		}
 	}
 	return Guide{}, fmt.Errorf("未找到指南 %q；可用指南：%s", name, strings.Join(Names(), "、"))
