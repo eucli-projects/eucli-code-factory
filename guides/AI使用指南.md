@@ -1,9 +1,9 @@
 # AI 使用指南（eucli-cf 日常开发）
 
 > **何时生效**：当你所在目录或其上级存在 `.eucli-dev-space\` 时，必须遵守本指南。本指南优先于你自带的通用临时文件与分支习惯。
-> **获取最新指南**：随时可用 `eucli-cf guide` 查看目录，用 `eucli-cf guide mindset` / `eucli-cf guide usage` / `eucli-cf guide onboard` 直接从服务器获取原始 Markdown 文本。
+> **获取最新指南**：随时可用 `eucli-cf guide` 查看目录，用 `eucli-cf guide mindset` / `eucli-cf guide usage` / `eucli-cf guide adapter` / `eucli-cf guide perf` 直接从服务器获取原始 Markdown 文本。
 > **先懂原理（What & Why）**：首次进入本体系或对规矩背后的原因有疑问时，先读《体系心智与原理解析》（`eucli-cf guide mindset`）。
-> **何时读附录（接入 How）**：只有接入新仓库、修改 `.dev-tools\adapter.toml` 或编写基线数据脚本时，才按需阅读《仓库接入指南》（`eucli-cf guide onboard`）。
+> **何时读适配器与效率指南**：接入新仓库、维护 `.dev-tools\adapter.toml`、编写基线数据脚本或优化构建/自测速度时，配套必读《仓库接入与适配器维护指南》（`eucli-cf guide adapter`）与《多分支效率与构建提速指南》（`eucli-cf guide perf`）。
 
 ---
 
@@ -15,7 +15,9 @@
    - **合并角色**：可以自由修改各分支、在源码仓库或外部工作树中手动合并、解冲突并推进 `main`，但合并后要把源码仓库恢复到 `main` 的检出状态。
 3. **禁止绕过 `eucli-cf` 伪造或手工编辑登记表**：`.eucli-dev-space\` 与 `shared\` 中的状态文件只由服务器读写，开发角色也不得在源码仓库目录（`<仓库名>\`）里写开发期文件。
 4. **禁止把垃圾留在工作树**：构建产物、运行数据、日志、临时验证脚本与草稿**不得留在工作树**，一律放当前分支运行区 `tools\`（`$EUCLI_CF_TOOLS_DIR`）。
-5. **禁止手工硬编码端口或裸起长期服务**：涉及端口、数据目录、基线数据或后台调试实例，一律通过 `eucli-cf` 注入或启停。
+5. **禁止手工硬编码端口或裸起长期服务**：
+   - 涉及被测应用实例的端口、数据目录、基线数据或后台调试实例，一律通过 `eucli-cf` 注入（`EUCLI_CF_PORT_BASE` 等）或启停；
+   - **编写单元测试/组件测试时若需在测试内部自建临时 mock 假服务或辅助子进程**，严禁写死固定端口号（如 `8080`/`3000`），也不要硬去抢本分支的 `EUCLI_CF_PORT_BASE`，一律绑定 **`127.0.0.1:0`**（或使用测试框架默认分配随机端口的封装），防止多分支并发或同分支并发测试互相撞端口。
 6. **禁止执行 `git push`**：推送到远程仅由人手动执行。
 7. **禁止在管理区使用 `git add .`**：在 `management\` 提交任务文档时，只暂存自己任务的明确路径。
 8. **服务器未运行时停手**：`eucli-cf` 报服务器未运行时，立即告知用户启动 `eucli-cfd`，禁止绕过服务器自行操作。
@@ -129,7 +131,7 @@ PR 被评审退回、或你自己发现需要改动时，原地返工（不要�
 | 现象 / 报错 | 正确处理 |
 |---|---|
 | 拒绝自测/提交 PR：`工作树有未提交的改动` | 在自己工作树 `git commit` 提交，或清理/移出无关改动。 |
-| 拒绝自测/提交 PR：`工作树中有未登记的例外` | 临时产物移到 `$EUCLI_CF_TOOLS_DIR`；确属工具链强制生成在源码树内的目录（如 `node_modules`），按《仓库接入指南》登记到 `.dev-tools\adapter.toml` 的 `[[exceptions]]` 并提交。 |
+| 拒绝自测/提交 PR：`工作树中有未登记的例外` | 临时产物移到 `$EUCLI_CF_TOOLS_DIR`；确属工具链强制生成在源码树内的目录（如 `node_modules`），按《仓库接入与适配器维护指南》登记到 `.dev-tools\adapter.toml` 的 `[[exceptions]]` 并提交。 |
 | `pr create` / `pr update --sync` 被拒：`当前提交没有通过的自测记录` | 上次 `verify` 后又有新提交或变基；重新 `eucli-cf verify` + `wait`，再 `pr create` 或 `pr update --sync`。 |
 | `pr create` 被拒：`已有待处理的 PR` | 同分支已有 `open` PR；改用 `eucli-cf pr update <编号> --sync`（或 `--title` / `--desc`）更新它。 |
 | 分支放弃不再需要 | 先执行 `eucli-cf pr close` 用 `--note` 说明原因记账，再执行 `eucli-cf branch retire` + `wait` 清理退房。 |

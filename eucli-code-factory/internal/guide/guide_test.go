@@ -38,7 +38,7 @@ func TestEmbeddedMatchesRepoGuides(t *testing.T) {
 	}{
 		{name: "mindset", src: "体系心智与原理解析.md"},
 		{name: "usage", src: "AI使用指南.md"},
-		{name: "onboard", src: "仓库接入指南.md"},
+		{name: "adapter", src: "仓库接入与适配器维护指南.md"},
 		{name: "perf", src: "多分支效率与构建提速指南.md"},
 	}
 	for _, p := range pairs {

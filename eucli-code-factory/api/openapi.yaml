@@ -624,7 +624,7 @@ components:
       type: object
       required: [name, title, summary, when]
       properties:
-        name: { type: string, description: 指南短名称，如 mindset、usage、onboard、perf }
+        name: { type: string, description: 指南短名称，如 mindset、usage、adapter、perf }
         title: { type: string, description: 指南标题 }
         summary: { type: string, description: 简要说明 }
         when: { type: string, description: 建议阅读时机 }

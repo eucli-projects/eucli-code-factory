@@ -1,7 +1,7 @@
 # 体系心智与原理解析（给 AI 的 What & Why 大白话导读）
 
 > **为什么要先读这篇文档？**  
-> 《AI 使用指南》（`guides\AI使用指南.md`）和《仓库接入指南》（`guides\仓库接入指南.md`）告诉你的是 **How（具体敲什么命令、有哪些红线）**；而本文用最通俗的大白话告诉你 **What（这套体系到底是什么）** 和 **Why（为什么要定这些规矩、底层是怎么转的）**。  
+> 《AI 使用指南》（`guides\AI使用指南.md`）、《仓库接入与适配器维护指南》（`guides\仓库接入与适配器维护指南.md`）与《多分支效率与构建提速指南》（`guides\多分支效率与构建提速指南.md`）告诉你的是 **How（具体敲什么命令、怎么写适配器、怎么跑得快）**；而本文用最通俗的大白话告诉你 **What（这套体系到底是什么）** 和 **Why（为什么要定这些规矩、底层是怎么转的）**。  
 > 只有先听懂了背后的道理，你在干活时才不会去跟系统较劲、不会想着绕捷径，而是顺着服务器给你的便利，又快又稳地把代码写好、交卷合流。
 
 ---
@@ -156,9 +156,9 @@
 
 读完这篇原理，你再看手头的指南就彻底通透了：
 
-1. **随时查指南**：无需到处找文档路径，直接跑 `eucli-cf guide` 查看目录，跑 `eucli-cf guide mindset`、`eucli-cf guide usage`、`eucli-cf guide onboard` 即可从服务器直接拿最新原文。
+1. **随时查指南**：无需到处找文档路径，直接跑 `eucli-cf guide` 查看目录，跑 `eucli-cf guide mindset`、`eucli-cf guide usage`、`eucli-cf guide adapter`、`eucli-cf guide perf` 即可从服务器直接拿最新原文。
 2. **日常敲命令与急救** $\rightarrow$ 看《AI 使用指南》（`eucli-cf guide usage`）
-3. **接入新仓库或维护适配器/基线脚本** $\rightarrow$ 看《仓库接入指南》（`eucli-cf guide onboard`）
+3. **接入新仓库或维护适配器/基线脚本** $\rightarrow$ 配套必读《仓库接入与适配器维护指南》（`eucli-cf guide adapter`）与《多分支效率与构建提速指南》（`eucli-cf guide perf`）
 4. **顺手给体系提意见**：干活时如果觉得**这套体系本身**流程卡手、报错含糊、文档有歧义或缺少顺手能力，随时顺手跑一条 `eucli-cf feedback add` 留档（只报体系本身的问题，绝不把业务代码 Bug 往里灌），记完直接继续干主线活，帮体系持续进化。
 
 记住你在开发空间里的黄金心智：**服务器是你的全能后勤兼铁面考官；平时开发要水要电只管按 `data seed` 和 `instance start`，临时草稿全扔 `$EUCLI_CF_TOOLS_DIR`，交卷前提交干净过 `verify` 拿哈希通行证，再用 `pr create` 写清改动挂上看板；合并与退房交给合并侧，你随时响应评审反馈就行！**
