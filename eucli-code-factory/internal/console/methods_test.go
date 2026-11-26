@@ -266,6 +266,150 @@ func TestJobsListForwardsQuery(t *testing.T) {
 	}
 }
 
+const prBody = `{"id":"pr-001","branch":"001-a/x","commit":"abc123","title":"标题","description":"说明",` +
+	`"status":"open","createdAt":"2026-11-19T09:00:00Z","updatedAt":"2026-11-19T09:00:00Z",` +
+	`"branchExists":true,"headMatchesPR":true}`
+
+func TestPRsListForwardsQuery(t *testing.T) {
+	f := newFakeServer(t)
+	f.handle("/v1/spaces/abc/prs", http.StatusOK, `{"items":[`+prBody+`]}`)
+	s := newTestService(t)
+	saveConn(t, s, f.srv.URL, "k")
+
+	data, err := callJSON(t, s, "prs.list", listPRsParams{Space: "abc", Status: "all", Branch: "001-a/x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := f.last(t)
+	if got.Method != http.MethodGet || got.Path != "/v1/spaces/abc/prs" {
+		t.Fatalf("请求不对：%s %s", got.Method, got.Path)
+	}
+	if got.Query.Get("status") != "all" || got.Query.Get("branch") != "001-a/x" {
+		t.Fatalf("查询参数不对：%v", got.Query)
+	}
+	if !sameJSON(t, data, `{"items":[`+prBody+`]}`) {
+		t.Fatalf("结果应原样返回服务器响应：%s", data)
+	}
+}
+
+func TestPRsListOmitsEmptyFilters(t *testing.T) {
+	f := newFakeServer(t)
+	f.handle("/v1/spaces/abc/prs", http.StatusOK, `{"items":[]}`)
+	s := newTestService(t)
+	saveConn(t, s, f.srv.URL, "k")
+
+	if _, err := callJSON(t, s, "prs.list", listPRsParams{Space: "abc"}); err != nil {
+		t.Fatal(err)
+	}
+	if query := f.last(t).Query; len(query) != 0 {
+		t.Fatalf("未传的过滤条件不应出现在查询中：%v", query)
+	}
+}
+
+func TestPRsCreateForwardsBody(t *testing.T) {
+	f := newFakeServer(t)
+	f.handle("/v1/spaces/abc/prs", http.StatusCreated, prBody)
+	s := newTestService(t)
+	saveConn(t, s, f.srv.URL, "k")
+
+	data, err := callJSON(t, s, "prs.create", createPRParams{
+		Space: "abc", Branch: "001-a/x", Title: "标题", Description: "说明",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := f.last(t)
+	if got.Method != http.MethodPost || got.Path != "/v1/spaces/abc/prs" {
+		t.Fatalf("请求不对：%s %s", got.Method, got.Path)
+	}
+	var body api.CreatePRRequest
+	if err := json.Unmarshal([]byte(got.Body), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Branch != "001-a/x" || body.Title != "标题" || body.Description != "说明" {
+		t.Fatalf("请求体不对：%s", got.Body)
+	}
+	if !sameJSON(t, data, prBody) {
+		t.Fatalf("结果应原样返回服务器响应：%s", data)
+	}
+}
+
+func TestPRsGetForwardsPath(t *testing.T) {
+	f := newFakeServer(t)
+	f.handle("/v1/spaces/abc/prs/pr-001", http.StatusOK, prBody)
+	s := newTestService(t)
+	saveConn(t, s, f.srv.URL, "k")
+
+	data, err := callJSON(t, s, "prs.get", getPRParams{Space: "abc", PRID: "pr-001"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := f.last(t)
+	if got.Method != http.MethodGet || got.Path != "/v1/spaces/abc/prs/pr-001" {
+		t.Fatalf("请求不对：%s %s", got.Method, got.Path)
+	}
+	if !sameJSON(t, data, prBody) {
+		t.Fatalf("结果应原样返回服务器响应：%s", data)
+	}
+}
+
+func TestPRsUpdateForwardsBody(t *testing.T) {
+	f := newFakeServer(t)
+	f.handle("/v1/spaces/abc/prs/pr-001", http.StatusOK, prBody)
+	s := newTestService(t)
+	saveConn(t, s, f.srv.URL, "k")
+
+	title, status, sync, note := "新标题", "merged", true, "已合并"
+	data, err := callJSON(t, s, "prs.update", updatePRParams{
+		Space: "abc", PRID: "pr-001", Title: &title, Status: &status, Sync: &sync, Note: &note,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := f.last(t)
+	if got.Method != http.MethodPatch || got.Path != "/v1/spaces/abc/prs/pr-001" {
+		t.Fatalf("请求不对：%s %s", got.Method, got.Path)
+	}
+	var body api.UpdatePRRequest
+	if err := json.Unmarshal([]byte(got.Body), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Title == nil || *body.Title != "新标题" || body.Status == nil || *body.Status != api.UpdatePRRequestStatusMerged ||
+		body.Sync == nil || !*body.Sync || body.Note == nil || *body.Note != "已合并" {
+		t.Fatalf("请求体不对：%s", got.Body)
+	}
+	if body.Description != nil {
+		t.Fatalf("未传的字段不应出现在请求体中：%s", got.Body)
+	}
+	if !sameJSON(t, data, prBody) {
+		t.Fatalf("结果应原样返回服务器响应：%s", data)
+	}
+}
+
+func TestPRsRequireParams(t *testing.T) {
+	cases := []struct {
+		method string
+		raw    string
+		want   string
+	}{
+		{"prs.list", `{}`, "缺少参数 space"},
+		{"prs.create", `{"space":"abc","branch":"b","title":"t"}`, "缺少参数 description"},
+		{"prs.create", `{"space":"abc","branch":"b","description":"d"}`, "缺少参数 title"},
+		{"prs.create", `{"space":"abc","title":"t","description":"d"}`, "缺少参数 branch"},
+		{"prs.get", `{"space":"abc"}`, "缺少参数 prId"},
+		{"prs.get", `{"prId":"pr-001"}`, "缺少参数 space"},
+		{"prs.update", `{"prId":"pr-001"}`, "缺少参数 space"},
+		{"prs.update", `{"space":"abc"}`, "缺少参数 prId"},
+	}
+	s := newTestService(t)
+	for _, c := range cases {
+		_, err := s.Call(context.Background(), c.method, json.RawMessage(c.raw))
+		if code := ErrorCode(err); code != "bad-params" || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s %s 应为 bad-params 并说明「%s」，实际 %s：%v", c.method, c.raw, c.want, code, err)
+		}
+	}
+}
+
 func TestUnauthorized(t *testing.T) {
 	f := newFakeServer(t)
 	f.handle("/v1/spaces", http.StatusUnauthorized, `{"error":"Key 不正确"}`)

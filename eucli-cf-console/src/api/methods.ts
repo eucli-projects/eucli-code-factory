@@ -9,6 +9,9 @@ import type {
   Job,
   JobList,
   Ping,
+  PullRequest,
+  PullRequestList,
+  PullRequestStatus,
   Queued,
   QueueStatus,
   Registration,
@@ -37,6 +40,20 @@ export type Methods = {
   'branches.seed': { params: BranchArg; result: Job }
   'branches.instanceStart': { params: BranchArg & { seed: boolean }; result: Job }
   'branches.instanceStop': { params: BranchArg; result: Job }
+  'prs.list': { params: SpaceArg & { status?: PullRequestStatus | 'all'; branch?: string }; result: PullRequestList }
+  'prs.create': { params: BranchArg & { title: string; description: string }; result: PullRequest }
+  'prs.get': { params: SpaceArg & { prId: string }; result: PullRequest }
+  'prs.update': {
+    params: SpaceArg & {
+      prId: string
+      title?: string
+      description?: string
+      sync?: boolean
+      status?: PullRequestStatus
+      note?: string
+    }
+    result: PullRequest
+  }
   'queue.status': { params: SpaceArg; result: QueueStatus }
   'queue.add': { params: BranchArg; result: Queued }
   'queue.run': { params: SpaceArg; result: Job }
