@@ -30,6 +30,7 @@ import (
 	job "eucli-code-factory/internal/job/domain"
 	mergequeueapp "eucli-code-factory/internal/mergequeue/app"
 	mergequeue "eucli-code-factory/internal/mergequeue/domain"
+	prapp "eucli-code-factory/internal/pr/app"
 	spaceapp "eucli-code-factory/internal/space/app"
 	space "eucli-code-factory/internal/space/domain"
 	taskapp "eucli-code-factory/internal/task/app"
@@ -189,8 +190,9 @@ func serve(args []string) error {
 		return loc.Registration.ID.String(), loc.Registration.Root, br
 	}, time.Now)
 	tasks := taskapp.New(taskapp.Deps{Spaces: spaces, Branches: branches, Dirs: dirs})
+	prs := prapp.New(prapp.Deps{Spaces: spaces, Store: files, Branches: branchPRAdapter{branches}, Now: time.Now})
 	handler, err := httpapi.New(httpapi.Deps{Spaces: spaces, Branches: branches, Tasks: tasks, Queue: queue, Scheduler: scheduler,
-		Jobs: jobs, Feedback: feedbackSvc}, version, fmt.Sprintf("%s（%s）", gitClient.Path(), gitClient.Version())).Handler(httpapi.HashKey(profile.Key))
+		Jobs: jobs, Feedback: feedbackSvc, PRs: prs}, version, fmt.Sprintf("%s（%s）", gitClient.Path(), gitClient.Version())).Handler(httpapi.HashKey(profile.Key))
 	if err != nil {
 		return err
 	}
@@ -245,4 +247,34 @@ func newJobID() (job.ID, error) {
 		return "", err
 	}
 	return job.NewID(b), nil
+}
+
+// branchPRAdapter 把分支用例适配为 PR 用例所需的分支侧能力。
+type branchPRAdapter struct {
+	branches *branchapp.Service
+}
+
+var _ prapp.Branches = branchPRAdapter{}
+
+// CheckSubmittable 检查分支能否提交为 PR，返回可提交的提交号。
+func (a branchPRAdapter) CheckSubmittable(ctx context.Context, id space.ID, rawBranch string) (string, error) {
+	return a.branches.CheckSubmittable(ctx, id, rawBranch)
+}
+
+// Snapshot 读取分支的只读快照并映射为 PR 用例的快照类型。
+func (a branchPRAdapter) Snapshot(ctx context.Context, id space.ID, rawBranch string) (prapp.BranchSnapshot, error) {
+	snap, err := a.branches.Snapshot(ctx, id, rawBranch)
+	if err != nil {
+		return prapp.BranchSnapshot{}, err
+	}
+	out := prapp.BranchSnapshot{Exists: snap.Exists, Worktree: snap.Worktree, CurrentHead: snap.CurrentHead}
+	if snap.LastVerify != nil {
+		out.LastVerify = &prapp.VerifySummary{
+			Commit: snap.LastVerify.Commit,
+			Result: snap.LastVerify.Result,
+			Reason: snap.LastVerify.Reason,
+			Time:   snap.LastVerify.Time,
+		}
+	}
+	return out, nil
 }
