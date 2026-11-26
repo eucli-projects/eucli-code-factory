@@ -59,7 +59,6 @@ test('jobKindLabel 覆盖全部作业类型', () => {
       'instance-stop': jobKindLabel('instance-stop'),
       verify: jobKindLabel('verify'),
       retire: jobKindLabel('retire'),
-      round: jobKindLabel('round'),
     },
     {
       init: '创建开发空间',
@@ -69,7 +68,6 @@ test('jobKindLabel 覆盖全部作业类型', () => {
       'instance-stop': '停止调试实例',
       verify: '自测',
       retire: '退役分支',
-      round: '合并一轮',
     },
   )
 })

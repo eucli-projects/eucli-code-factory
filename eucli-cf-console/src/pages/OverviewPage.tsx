@@ -22,7 +22,7 @@ export type OverviewPageProps = {
   onOpenSpace: (spaceId: string, tab: SpaceTab) => void
 }
 
-/** OverviewPage 列出全部开发空间，每张卡片自己轮询状态与队列。 */
+/** OverviewPage 列出全部开发空间，每张卡片自己轮询状态与待处理 PR。 */
 export function OverviewPage(props: OverviewPageProps): JSX.Element {
   const { onOpenSpace } = props
   const call = useCall()
@@ -119,7 +119,7 @@ type SpaceCardProps = {
   onChanged: () => void
 }
 
-/** SpaceCard 是一张开发空间卡片：自己轮询状态与队列。 */
+/** SpaceCard 是一张开发空间卡片：自己轮询状态与待处理 PR。 */
 function SpaceCard(props: SpaceCardProps): JSX.Element {
   const { space, activeCount, onOpen, onChanged } = props
   const call = useCall()
@@ -132,15 +132,15 @@ function SpaceCard(props: SpaceCardProps): JSX.Element {
     POLL.overview,
     'status:' + space.id,
   )
-  const queue = usePolling(
-    () => call('queue.status', { space: space.id }),
+  const prs = usePolling(
+    () => call('prs.list', { space: space.id, status: 'open' }),
     POLL.overview,
-    'queue:' + space.id,
+    'prs:' + space.id,
   )
 
   React.useEffect(() => {
     status.refresh()
-    queue.refresh()
+    prs.refresh()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version])
 
@@ -177,8 +177,8 @@ function SpaceCard(props: SpaceCardProps): JSX.Element {
             <dd>{status.data ? status.data.branches.length : '—'}</dd>
           </div>
           <div className="cc-card__stat">
-            <dt>排队中</dt>
-            <dd>{queue.data ? queue.data.items.length : '—'}</dd>
+            <dt>待处理 PR</dt>
+            <dd>{prs.data ? prs.data.items.length : '—'}</dd>
           </div>
           <div className="cc-card__stat">
             <dt>进行中作业</dt>
@@ -193,7 +193,7 @@ function SpaceCard(props: SpaceCardProps): JSX.Element {
         </dl>
         <div className="cc-card__footer">
           <span>主分支 {status.data?.mainBranch ?? '—'}</span>
-          <Mono>{shortCommit(queue.data?.main)}</Mono>
+          <Mono>{shortCommit(status.data?.mainCommit)}</Mono>
         </div>
       </button>
 
