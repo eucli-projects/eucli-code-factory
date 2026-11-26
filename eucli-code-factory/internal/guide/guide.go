@@ -45,7 +45,7 @@ var catalog = []entry{
 		meta: Meta{
 			Name:    "usage",
 			Title:   "AI 使用指南",
-			Summary: "日常开发红线、地盘划分、开发调试与交卷门禁边界、6 步工作流、返工、急救表与反馈用法（How）",
+			Summary: "日常开发红线与角色边界、开发调试与交卷门禁边界、分支开发与合并集成两套工作流、PR 更新、急救表与反馈用法（How）",
 			When:    "日常在开发空间内进行业务开发时必读",
 		},
 		file: "docs/usage.md",

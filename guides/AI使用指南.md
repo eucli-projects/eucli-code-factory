@@ -9,9 +9,11 @@
 
 ## 一、红线清单（绝对禁止）
 
-1. **禁止手工建/切/删分支或工作树**：禁止 `git branch`、`git checkout`、`git switch`、`git worktree`，开分支与退役必须用 `eucli-cf`。
-2. **禁止碰 `main` 与 `integration`**：禁止对主分支或 `integration` 执行提交、合并、重置；两者仅由 `eucli-cfd` 操作。
-3. **禁止越界写文件**：禁止在源码仓库目录（`<仓库名>\`）、其他分支工作树、`.eucli-dev-space\` 或 `shared\` 中写文件。
+1. **禁止手工建/切/删已登记的分支或工作树**：禁止对已登记的分支使用 `git branch`、`git checkout`、`git switch`、`git worktree`，开分支与退役必须用 `eucli-cf`。
+2. **按角色守边界**：
+   - **分支开发角色**：只在自己分支的工作树内写代码，禁止越界修改其他分支与 `main`，禁止手工切换已登记工作树的分支；
+   - **合并角色**：可以自由修改各分支、在源码仓库或外部工作树中手动合并、解冲突并推进 `main`，但合并后要把源码仓库恢复到 `main` 的检出状态。
+3. **禁止绕过 `eucli-cf` 伪造或手工编辑登记表**：`.eucli-dev-space\` 与 `shared\` 中的状态文件只由服务器读写，开发角色也不得在源码仓库目录（`<仓库名>\`）里写开发期文件。
 4. **禁止把垃圾留在工作树**：构建产物、运行数据、日志、临时验证脚本与草稿**不得留在工作树**，一律放当前分支运行区 `tools\`（`$EUCLI_CF_TOOLS_DIR`）。
 5. **禁止手工硬编码端口或裸起长期服务**：涉及端口、数据目录、基线数据或后台调试实例，一律通过 `eucli-cf` 注入或启停。
 6. **禁止执行 `git push`**：推送到远程仅由人手动执行。
@@ -24,10 +26,12 @@
 
 | 目录 | 定位 | 你的权限 |
 |---|---|---|
-| `worktrees\<任务>\<主题>\` | 当前分支工作树 | **唯一写代码处**；允许 `git add`、`git commit`、`git commit --amend`、`git rebase` |
+| `worktrees\<任务>\<主题>\` | 当前分支工作树 | **开发角色的唯一写代码处**；允许 `git add`、`git commit`、`git commit --amend`、`git rebase` |
 | `runtime\<任务>\<主题>\tools\`（`$EUCLI_CF_TOOLS_DIR`） | 当前分支草稿与工具输出区 | 放临时验证脚本、临时输出、抓包与草稿，随分支退役自动清空 |
 | `management\` | 管理区（独立 Git） | 读写本任务的设计与验收文档；修改全局文档前须经人同意 |
-| `<仓库名>\`、`worktrees\integration\`、`.eucli-dev-space\`、`shared\` | 禁区 | 只读，禁止修改 |
+| `<仓库名>\` | 源码仓库 | 开发角色只读；**合并角色**可在此（或自建的外部工作树）手动合并、解冲突并推进 `main` |
+| 其他分支的工作树 | 别人的地盘 | 开发角色只读；合并角色可按需修改与调试 |
+| `.eucli-dev-space\`、`shared\` | 服务器状态与共享区 | 一律只读，禁止手工修改 |
 
 ---
 
@@ -44,13 +48,15 @@
 - **交卷合并期（严守门禁，只在这个节点调 `verify`）**：
   - 功能完成后，区分测试去留：**临时探针留在 `tools\`（随退役清理），值得长期保留的回归测试与新增的基线数据脚本必须主动写进当前分支仓库并提交**；
   - 保证工作树无未提交改动、无未登记垃圾后，调用 `eucli-cf verify` 过服务器正式验货（单分支门禁）；
-  - 通过后调用 `eucli-cf queue add` 交卷排队，后续车队合测、排雷、快进 `main` 与分支退役全部自动完成。
+  - 通过后调用 `eucli-cf pr create --title ... --desc ...` 提交 PR，把改动背景与验证情况写清楚交给合并侧；**服务器不会自动合并，也不会自动退役任何分支。**
 
 ---
 
-## 四、标准 6 步工作流
+## 四、标准工作流
 
 在开发空间或工作树内执行命令时，服务器会自动识别开发空间与当前分支，无需手动传 `--space` 或 `<分支>`。忘记参数时执行 `eucli-cf help`。
+
+### 4.1 分支开发侧（5 步）
 
 ```text
 # 1. 开分支（进入返回的 worktree 目录开工）
@@ -71,28 +77,50 @@ git commit -m "<说明>"
 eucli-cf verify
 eucli-cf wait <作业号>
 
-# 5. 交卷排队（服务器随后自动合并进 main 并自动退役分支）
-eucli-cf queue add
+# 5. 提交 PR（写清改了什么、怎么验证的、需要注意什么）
+eucli-cf pr create --title "<标题>" --desc "<Markdown 正文>"
+eucli-cf pr create --title "<标题>" --desc-file <描述文件路径>   # 描述较长时改用文件
+```
 
-# 6. 查看合并进度或退回原因
-eucli-cf queue status
+### 4.2 合并集成侧（4 步）
+
+```text
+# 1. 读 PR 清单与改动说明
+eucli-cf pr list                          # 默认只看 open；--status all 查看全部
+eucli-cf pr show <编号|分支>               # 看标题、描述、提交号、工作树路径与最近自测记录
+
+# 2. 外部自由动手：直接修改各分支、尝试合并、解冲突、跑验证
+#    （服务器不限制外部 Git 操作，也不参与合并判断）
+
+# 3. 合并完成后记账（放弃则用 pr close）
+eucli-cf pr merge <编号|分支> --note "<合并说明>"
+eucli-cf pr close <编号|分支> --note "<放弃原因>"
+
+# 4. 退房（清理工作树、运行区与槽位）
+eucli-cf branch retire <分支>
+eucli-cf wait <作业号>
 ```
 
 **命令返回与异步等待规则**：
 - 所有命令输出 JSON；退出码：`0` 成功、`1` 命令失败、`2` 作业失败。
-- 作业命令（`branch new/retire`、`data seed`、`instance start/stop`、`verify`、`queue run`）立即返回作业号，必须接 `eucli-cf wait <作业号> [--timeout 300]` 等待结束。
+- 作业命令（`branch new/retire`、`data seed`、`instance start/stop`、`verify`）立即返回作业号，必须接 `eucli-cf wait <作业号> [--timeout 300]` 等待结束。
 - `wait` 单次最多等 300 秒；超时返回 `state: "running"` 时继续再次 `wait`，**不要当作失败重复提交**。
+- PR 命令（`pr create/list/show/update/merge/close/reopen`）同步返回结果，不需要 `wait`。
 
 ---
 
-## 五、被合并队列退回时的返工 4 步
+## 五、PR 评审退回或需修改时的更新 3 步
 
-在 `eucli-cf queue status` 中看到当前分支被退回（叠加冲突或集成测试失败）时，原地返工（不要另开新分支）：
+PR 被评审退回、或你自己发现需要改动时，原地返工（不要另开新分支）：
 
-1. **读原因**：从 `queue status` 查看冲突文件与冲突对象（`main` 或先叠加的分支及提交号），或集成测试失败日志目录。
-2. **原地变基与修复**：通过 `eucli-cf status` 查主分支实际名称（如 `main`、`trunk`），在自己工作树执行 `git rebase <主分支>`，解决冲突或修复逻辑问题。
-3. **重新验货**：变基或修改会产生新的提交号，原合格记录自动作废，必须重新执行 `eucli-cf verify` 并 `wait` 至通过。
-4. **重新排队**：执行 `eucli-cf queue add`（冲突退回重排会自动排在普通新分支之前，避免反复被挤掉）。
+1. **改代码并提交**：在自己的工作树中修改，`git add <明确路径>` + `git commit`。
+2. **重新验货**：新提交会产生新的提交号，原自测记录自动作废，必须重新执行 `eucli-cf verify` 并 `wait` 至通过。
+3. **刷新 PR**：执行 `eucli-cf pr update <编号|分支> --sync`，服务器重新校验当前 HEAD 已自测通过并把 PR 的提交号更新到新版本；只改标题或描述时用 `--title`、`--desc` / `--desc-file`。
+
+注意：
+- 同一分支最多一条 `open` PR，改动现有 PR 用 `pr update`，不要重复 `pr create`。
+- 已 `merged` 的 PR 不可再修改；被 `closed` 的 PR 可用 `eucli-cf pr reopen <编号|分支>` 重新打开（同分支不能存在其他 `open` PR）。
+- 合并侧在外部直接修改分支后，PR 的 `headMatchesPR` 会变为 `false`；用 `pr show` 能直接看到当前 HEAD 与 PR 提交号是否一致。
 
 ---
 
@@ -100,10 +128,11 @@ eucli-cf queue status
 
 | 现象 / 报错 | 正确处理 |
 |---|---|
-| 拒绝自测/排队：`工作树有未提交的改动` | 在自己工作树 `git commit` 提交，或清理/移出无关改动。 |
-| 拒绝自测/排队：`工作树中有未登记的例外` | 临时产物移到 `$EUCLI_CF_TOOLS_DIR`；确属工具链强制生成在源码树内的目录（如 `node_modules`），按《仓库接入指南》登记到 `.dev-tools\adapter.toml` 的 `[[exceptions]]` 并提交。 |
-| 排队被拒：`当前提交没有通过的自测记录` | 上次 `verify` 后又有新提交或变基；重新 `eucli-cf verify` + `wait`，再 `queue add`。 |
-| 分支放弃不再需要 | 若在队列中先等本轮结束，再执行 `eucli-cf branch retire` + `wait` 清理退房。 |
+| 拒绝自测/提交 PR：`工作树有未提交的改动` | 在自己工作树 `git commit` 提交，或清理/移出无关改动。 |
+| 拒绝自测/提交 PR：`工作树中有未登记的例外` | 临时产物移到 `$EUCLI_CF_TOOLS_DIR`；确属工具链强制生成在源码树内的目录（如 `node_modules`），按《仓库接入指南》登记到 `.dev-tools\adapter.toml` 的 `[[exceptions]]` 并提交。 |
+| `pr create` / `pr update --sync` 被拒：`当前提交没有通过的自测记录` | 上次 `verify` 后又有新提交或变基；重新 `eucli-cf verify` + `wait`，再 `pr create` 或 `pr update --sync`。 |
+| `pr create` 被拒：`已有待处理的 PR` | 同分支已有 `open` PR；改用 `eucli-cf pr update <编号> --sync`（或 `--title` / `--desc`）更新它。 |
+| 分支放弃不再需要 | 先执行 `eucli-cf pr close` 用 `--note` 说明原因记账，再执行 `eucli-cf branch retire` + `wait` 清理退房。 |
 | 新功能需要新增或修改公共基线数据 | 不要手造数据文件提交进 Git；改当前分支 `.dev-tools\` 下的全量幂等 `seed` 脚本，本地用 `data seed` 验证并随分支提交。 |
 | `eucli-cf` 报无法连接服务器 | 停止操作并告知用户启动 `eucli-cfd`，禁止绕过服务器直接操作。 |
 
@@ -114,7 +143,7 @@ eucli-cf queue status
 - 管理区（`management\`）在 `eucli-cf init` 时已自动初始化为独立 Git，含 `tasks\`（进行中）与 `archive\`（已归档）：
   - 开新任务用 `eucli-cf task new <任务名>`（自动顺延三位编号建目录防撞号）；
   - 查任务用 `eucli-cf task list [--status active|archived|all]`；
-  - 任务全部验收完成后用 `eucli-cf task archive <任务>` 移入 `archive\`（若该任务下仍有活跃/排队分支，服务器会自动拦截防误归档）。
+  - 任务全部验收完成后用 `eucli-cf task archive <任务>` 移入 `archive\`（若该任务下仍有活跃分支，服务器会自动拦截防误归档）。
 - 目录内怎么写任务设计/分支清单/验收文档，以及在 `management\` 内怎么 `git commit`，完全自由不受服务器管束（提交时切记 `git add` 明确路径，不用 `git add .`）。
 - 一个任务的分支清单全部进入 `main` 后，在 `main` 实例上按任务设计文档逐条验收，把结果与证据写回文档，最后交由人确认并归档；验收不通过时在同一任务下开新修复分支，照常走标准流程。
 
