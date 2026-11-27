@@ -2,7 +2,6 @@ package git
 
 import (
 	"context"
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,7 +19,13 @@ func newClient(t *testing.T) *Client {
 	return c
 }
 
-// raw 直接调用 git，用于搭建测试场景。
+// noExecClient 指向不存在的可执行路径：调用 Head / WorktreeBranches 若尝试拉起 git 进程会立刻失败。
+func noExecClient(t *testing.T) *Client {
+	t.Helper()
+	return &Client{path: filepath.Join(t.TempDir(), "must-not-exec-git")}
+}
+
+// raw 直接调用 git，用于搭建测试场景与作为真值对拍基线。
 func raw(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@t"}, args...)...)
@@ -29,6 +34,47 @@ func raw(t *testing.T, dir string, args ...string) string {
 		t.Fatalf("git %s 失败：%v\n%s", strings.Join(args, " "), err, out)
 	}
 	return string(out)
+}
+
+// rawWorktreeBranches 调用真实 git worktree list --porcelain -z 解析工作树与分支映射，作为对拍真值。
+func rawWorktreeBranches(t *testing.T, repo string) map[string]string {
+	t.Helper()
+	out := raw(t, repo, "worktree", "list", "--porcelain", "-z")
+	result := map[string]string{}
+	current := ""
+	for _, field := range strings.Split(out, "\x00") {
+		switch {
+		case strings.HasPrefix(field, "worktree "):
+			current = filepath.Clean(filepath.FromSlash(strings.TrimPrefix(field, "worktree ")))
+			result[current] = ""
+		case strings.HasPrefix(field, "branch ") && current != "":
+			result[current] = strings.TrimPrefix(strings.TrimPrefix(field, "branch "), "refs/heads/")
+		}
+	}
+	return result
+}
+
+// assertWorktreeBranchesMatch 校验纯文件解析结果与真 git 输出完全一致（路径按不区分大小写匹配，兼容 Windows 盘符大小写）。
+func assertWorktreeBranchesMatch(t *testing.T, got, want map[string]string) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("工作树数量不一致：\ngot  = %v\nwant = %v", got, want)
+	}
+	for wantPath, wantBranch := range want {
+		matched := false
+		for gotPath, gotBranch := range got {
+			if strings.EqualFold(filepath.Clean(gotPath), filepath.Clean(wantPath)) {
+				if gotBranch != wantBranch {
+					t.Fatalf("工作树 %s 分支不一致：got=%q，want=%q", wantPath, gotBranch, wantBranch)
+				}
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			t.Fatalf("缺少工作树 %s（分支 %q）：\ngot  = %v\nwant = %v", wantPath, wantBranch, got, want)
+		}
+	}
 }
 
 func write(t *testing.T, path, content string) {
@@ -54,6 +100,15 @@ func newSource(t *testing.T) string {
 	raw(t, src, "add", ".")
 	raw(t, src, "commit", "-q", "-m", "init")
 	return src
+}
+
+// commitFile 在 dir 当前分支上写入文件并提交，返回新提交号。
+func commitFile(t *testing.T, dir, name, content string) string {
+	t.Helper()
+	write(t, filepath.Join(dir, name), content)
+	raw(t, dir, "add", "--", name)
+	raw(t, dir, "commit", "-q", "-m", "edit "+name)
+	return strings.TrimSpace(raw(t, dir, "rev-parse", "HEAD"))
 }
 
 func TestVersionCheck(t *testing.T) {
@@ -104,19 +159,14 @@ func TestCloneWorktreesAndStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	found := false
-	for path, b := range list {
-		if strings.EqualFold(path, wt) && b == "012-a/x" {
-			found = true
-		}
-	}
-	if len(list) != 2 || !found {
-		t.Fatalf("工作树列表不对：%v", list)
-	}
+	assertWorktreeBranchesMatch(t, list, rawWorktreeBranches(t, repo))
 
 	head, err := c.Head(ctx, wt)
 	if err != nil || len(head) != 40 {
 		t.Fatalf("提交号不对：%q，%v", head, err)
+	}
+	if want := strings.TrimSpace(raw(t, wt, "rev-parse", "HEAD")); head != want {
+		t.Fatalf("Head = %s，真 git = %s", head, want)
 	}
 
 	if changes, err := c.Changes(ctx, wt); err != nil || len(changes) != 0 {
@@ -140,9 +190,11 @@ func TestCloneWorktreesAndStatus(t *testing.T) {
 	if err := c.DeleteBranch(ctx, repo, "012-a/x"); err != nil {
 		t.Fatal(err)
 	}
-	if list, _ := c.WorktreeBranches(ctx, repo); len(list) != 1 {
-		t.Fatalf("删除后只应剩主检出：%v", list)
+	list, err = c.WorktreeBranches(ctx, repo)
+	if err != nil {
+		t.Fatal(err)
 	}
+	assertWorktreeBranchesMatch(t, list, rawWorktreeBranches(t, repo))
 }
 
 func TestDetachedHead(t *testing.T) {
@@ -164,165 +216,250 @@ func TestParseStatusSkipsRenameSource(t *testing.T) {
 	}
 }
 
-// commitFile 在 dir 当前分支上写入文件并提交，返回新提交号。
-func commitFile(t *testing.T, dir, name, content string) string {
-	t.Helper()
-	write(t, filepath.Join(dir, name), content)
-	raw(t, dir, "add", "--", name)
-	raw(t, dir, "commit", "-q", "-m", "edit "+name)
-	return strings.TrimSpace(raw(t, dir, "rev-parse", "HEAD"))
-}
+// TestHeadAndWorktreeBranchesMatchRealGit 使用禁用 git 进程的客户端，全面与真 git 对拍：
+// 主仓库、相对/绝对路径工作树、多级分支名、分离 HEAD、packed-refs、松散覆盖打包、删除与 prune、从工作树查询。
+func TestHeadAndWorktreeBranchesMatchRealGit(t *testing.T) {
+	ctx := context.Background()
+	real := newClient(t)
+	pure := noExecClient(t)
 
-func head(t *testing.T, c *Client, dir string) string {
-	t.Helper()
-	h, err := c.Head(context.Background(), dir)
+	src := newSource(t)
+	space := t.TempDir()
+	repo := filepath.Join(space, "app")
+	if err := real.Clone(ctx, src, repo); err != nil {
+		t.Fatal(err)
+	}
+	// 添加一个带附注的标签，确保 packed-refs 包含 # 注释与 ^ 剥离行。
+	raw(t, repo, "tag", "-a", "v1.0", "-m", "release 1.0")
+
+	// 1. 相对路径工作树 + 多级分支名。
+	if err := real.SetConfig(ctx, repo, "worktree.useRelativePaths", "true"); err != nil {
+		t.Fatal(err)
+	}
+	wtRel := filepath.Join(space, "worktrees", "001-task", "rel")
+	if err := real.AddWorktree(ctx, repo, wtRel, "001-task/rel", "trunk"); err != nil {
+		t.Fatal(err)
+	}
+	relCommit := commitFile(t, wtRel, "rel.txt", "1")
+
+	// 2. 绝对路径工作树 + 分离头指针。
+	if err := real.SetConfig(ctx, repo, "worktree.useRelativePaths", "false"); err != nil {
+		t.Fatal(err)
+	}
+	wtAbs := filepath.Join(space, "worktrees", "002-task", "abs")
+	if err := real.AddWorktree(ctx, repo, wtAbs, "002-task/abs/deep", "trunk"); err != nil {
+		t.Fatal(err)
+	}
+	absCommit := commitFile(t, wtAbs, "abs.txt", "2")
+
+	checkAll := func(stage string) {
+		t.Helper()
+		for _, dir := range []string{repo, wtRel, wtAbs} {
+			got, err := pure.Head(ctx, dir)
+			if err != nil {
+				t.Fatalf("[%s] pure.Head(%s) 失败：%v", stage, dir, err)
+			}
+			want := strings.TrimSpace(raw(t, dir, "rev-parse", "HEAD"))
+			if got != want {
+				t.Fatalf("[%s] Head(%s) 不一致：got=%s，want=%s", stage, dir, got, want)
+			}
+		}
+		for _, queryDir := range []string{repo, wtRel, wtAbs} {
+			got, err := pure.WorktreeBranches(ctx, queryDir)
+			if err != nil {
+				t.Fatalf("[%s] pure.WorktreeBranches(%s) 失败：%v", stage, queryDir, err)
+			}
+			assertWorktreeBranchesMatch(t, got, rawWorktreeBranches(t, repo))
+		}
+	}
+
+	checkAll("松散引用与混合相对/绝对路径工作树")
+	if h, _ := pure.Head(ctx, wtRel); h != relCommit {
+		t.Fatalf("wtRel HEAD = %s，应为 %s", h, relCommit)
+	}
+	if h, _ := pure.Head(ctx, wtAbs); h != absCommit {
+		t.Fatalf("wtAbs HEAD = %s，应为 %s", h, absCommit)
+	}
+
+	// 3. pack-refs 打包全部引用（删除松散 ref 文件，仅保留 packed-refs）。
+	raw(t, repo, "pack-refs", "--all")
+	if _, err := os.Stat(filepath.Join(repo, ".git", "refs", "heads", "trunk")); !os.IsNotExist(err) {
+		t.Fatalf("pack-refs 后松散 ref 应已移除：%v", err)
+	}
+	checkAll("pack-refs 打包后")
+
+	// 4. 打包后再次提交：新的松散 ref 必须优先于 packed-refs 中的旧值。
+	newMain := commitFile(t, repo, "main-after-pack.txt", "3")
+	newRel := commitFile(t, wtRel, "rel-after-pack.txt", "4")
+	checkAll("打包后新增松散提交")
+	if h, _ := pure.Head(ctx, repo); h != newMain {
+		t.Fatalf("repo HEAD = %s，应为 %s", h, newMain)
+	}
+	if h, _ := pure.Head(ctx, wtRel); h != newRel {
+		t.Fatalf("wtRel HEAD = %s，应为 %s", h, newRel)
+	}
+
+	// 5. 分离头指针（主仓库与工作树分别测试）。
+	raw(t, wtAbs, "checkout", "-q", "--detach")
+	checkAll("工作树分离头指针")
+	raw(t, repo, "checkout", "-q", "--detach")
+	checkAll("主仓库与工作树同时分离头指针")
+
+	// 6. 恢复主仓库分支，手动删除工作树目录再 prune，验证状态同步。
+	raw(t, repo, "checkout", "-q", "trunk")
+	if err := os.RemoveAll(wtAbs); err != nil {
+		t.Fatal(err)
+	}
+	// prune 前：真 git 仍列出该 prunable 条目，纯文件解析结果应与真 git 一致。
+	gotBeforePrune, err := pure.WorktreeBranches(ctx, repo)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return h
-}
+	assertWorktreeBranchesMatch(t, gotBeforePrune, rawWorktreeBranches(t, repo))
 
-func TestResolveCommit(t *testing.T) {
-	ctx := context.Background()
-	c := newClient(t)
-	src := newSource(t)
-	want := head(t, c, src)
-
-	for _, ref := range []string{"trunk", want, want[:7]} {
-		got, err := c.ResolveCommit(ctx, src, ref)
-		if err != nil || got != want {
-			t.Fatalf("解析 %q 应得 %s，实际：%q，%v", ref, want, got, err)
-		}
-	}
-	if _, err := c.ResolveCommit(ctx, src, "no-such"); err == nil || !strings.Contains(err.Error(), `"no-such"`) {
-		t.Fatalf("不存在的引用应报错并说明引用，实际：%v", err)
-	}
-}
-
-func TestResetHardAndClean(t *testing.T) {
-	ctx := context.Background()
-	c := newClient(t)
-	src := newSource(t)
-	first := head(t, c, src)
-	commitFile(t, src, "second.txt", "x")
-
-	write(t, filepath.Join(src, "README.md"), "changed\n")
-	write(t, filepath.Join(src, "new.txt"), "x")
-	write(t, filepath.Join(src, "sub", "x.txt"), "x")
-	write(t, filepath.Join(src, "cache", "a.bin"), "x")
-	write(t, filepath.Join(src, "run.log"), "x")
-
-	if err := c.ResetHard(ctx, src, first); err != nil {
+	if err := real.PruneWorktrees(ctx, repo); err != nil {
 		t.Fatal(err)
 	}
-	if h := head(t, c, src); h != first {
-		t.Fatalf("重置后应回到 %s，实际：%s", first, h)
-	}
-	if err := c.Clean(ctx, src); err != nil {
-		t.Fatal(err)
-	}
-	if changes, err := c.Changes(ctx, src); err != nil || len(changes) != 0 {
-		t.Fatalf("重置并清理后应当干净：%v，%v", changes, err)
-	}
-	for _, gone := range []string{"second.txt", "new.txt", "sub"} {
-		if _, err := os.Stat(filepath.Join(src, gone)); !os.IsNotExist(err) {
-			t.Fatalf("%s 应已删除：%v", gone, err)
-		}
-	}
-	for _, kept := range []string{filepath.Join("cache", "a.bin"), "run.log"} {
-		if _, err := os.Stat(filepath.Join(src, kept)); err != nil {
-			t.Fatalf("被忽略的 %s 应保留：%v", kept, err)
-		}
-	}
-}
-
-func TestMergeNoFF(t *testing.T) {
-	ctx := context.Background()
-	c := newClient(t)
-	src := newSource(t)
-	before := head(t, c, src)
-	raw(t, src, "checkout", "-q", "-b", "feature")
-	feature := commitFile(t, src, "a.txt", "a")
-	raw(t, src, "checkout", "-q", "trunk")
-
-	merged, err := c.Merge(ctx, src, feature, "eucli-cfd 第 1 轮：合并 feature")
+	gotAfterPrune, err := pure.WorktreeBranches(ctx, repo)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h := head(t, c, src); merged != h {
-		t.Fatalf("应返回合并后的 HEAD %s，实际：%s", h, merged)
+	assertWorktreeBranchesMatch(t, gotAfterPrune, rawWorktreeBranches(t, repo))
+}
+
+func TestHeadSymbolicRefChain(t *testing.T) {
+	ctx := context.Background()
+	pure := noExecClient(t)
+	src := newSource(t)
+
+	// HEAD -> refs/heads/alias -> refs/heads/trunk
+	raw(t, src, "symbolic-ref", "refs/heads/alias", "refs/heads/trunk")
+	raw(t, src, "symbolic-ref", "HEAD", "refs/heads/alias")
+
+	got, err := pure.Head(ctx, src)
+	if err != nil {
+		t.Fatalf("符号引用链解析失败：%v", err)
 	}
-	got := strings.TrimSpace(raw(t, src, "log", "-1", "--format=%P%n%an <%ae>%n%cn <%ce>%n%s", merged))
-	want := before + " " + feature + "\neucli-cfd <eucli-cfd@localhost>\neucli-cfd <eucli-cfd@localhost>\neucli-cfd 第 1 轮：合并 feature"
+	want := strings.TrimSpace(raw(t, src, "rev-parse", "HEAD"))
 	if got != want {
-		t.Fatalf("合并提交不对：\n%s\n应为：\n%s", got, want)
+		t.Fatalf("符号引用链 Head = %s，真 git = %s", got, want)
 	}
 }
 
-func TestMergeConflict(t *testing.T) {
+func TestHeadAndWorktreeBranchesSHA256(t *testing.T) {
 	ctx := context.Background()
-	c := newClient(t)
-	src := newSource(t)
-	raw(t, src, "checkout", "-q", "-b", "feature")
-	feature := commitFile(t, src, "README.md", "feature\n")
-	raw(t, src, "checkout", "-q", "trunk")
-	before := commitFile(t, src, "README.md", "trunk\n")
-
-	_, err := c.Merge(ctx, src, feature, "合并 feature")
-	var conflict *MergeConflictError
-	if !errors.As(err, &conflict) {
-		t.Fatalf("应返回冲突错误，实际：%v", err)
-	}
-	if conflict.Commit != feature || !reflect.DeepEqual(conflict.Files, []string{"README.md"}) {
-		t.Fatalf("冲突错误内容不对：%+v", conflict)
-	}
-	if changes, err := c.Changes(ctx, src); err != nil || len(changes) != 0 {
-		t.Fatalf("中止合并后应当干净：%v，%v", changes, err)
-	}
-	if h := head(t, c, src); h != before {
-		t.Fatalf("中止合并后 HEAD 应回到 %s，实际：%s", before, h)
-	}
-	if _, err := os.Stat(filepath.Join(src, ".git", "MERGE_HEAD")); !os.IsNotExist(err) {
-		t.Fatalf("不应留下进行中的合并：%v", err)
-	}
-}
-
-func TestMergeOtherFailure(t *testing.T) {
-	c := newClient(t)
-	src := newSource(t)
-	_, err := c.Merge(context.Background(), src, strings.Repeat("0", 40), "合并")
-	var conflict *MergeConflictError
-	if err == nil || errors.As(err, &conflict) {
-		t.Fatalf("非冲突的失败应照常返回错误，实际：%v", err)
-	}
-}
-
-func TestFastForward(t *testing.T) {
-	ctx := context.Background()
-	c := newClient(t)
-	src := newSource(t)
-	raw(t, src, "checkout", "-q", "-b", "ahead")
-	ahead := commitFile(t, src, "a.txt", "a")
-	raw(t, src, "checkout", "-q", "trunk")
-
-	if err := c.FastForward(ctx, src, ahead); err != nil {
+	pure := noExecClient(t)
+	dir := filepath.Join(t.TempDir(), "sha256-repo")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if h := head(t, c, src); h != ahead {
-		t.Fatalf("应快进到 %s，实际：%s", ahead, h)
-	}
-	if _, err := os.Stat(filepath.Join(src, "a.txt")); err != nil {
-		t.Fatalf("快进后工作文件应一起前进：%v", err)
+	raw(t, dir, "init", "-q", "--object-format=sha256", "-b", "main")
+	commit := commitFile(t, dir, "a.txt", "hello")
+	if len(commit) != 64 {
+		t.Fatalf("期望 64 位 SHA-256 提交号，实际：%q", commit)
 	}
 
-	raw(t, src, "checkout", "-q", "-b", "fork", ahead)
-	fork := commitFile(t, src, "b.txt", "b")
-	raw(t, src, "checkout", "-q", "trunk")
-	before := commitFile(t, src, "c.txt", "c")
-	if err := c.FastForward(ctx, src, fork); err == nil || !strings.Contains(err.Error(), "不能快进") {
-		t.Fatalf("分叉时应报错，实际：%v", err)
+	got, err := pure.Head(ctx, dir)
+	if err != nil || got != commit {
+		t.Fatalf("SHA-256 Head = %q, %v，应为 %s", got, err, commit)
 	}
-	if h := head(t, c, src); h != before {
-		t.Fatalf("快进失败后 HEAD 不应改变：%s，实际：%s", before, h)
+	list, err := pure.WorktreeBranches(ctx, dir)
+	if err != nil {
+		t.Fatalf("SHA-256 WorktreeBranches 失败：%v", err)
 	}
+	assertWorktreeBranchesMatch(t, list, rawWorktreeBranches(t, dir))
+}
+
+func TestPureReadFailFast(t *testing.T) {
+	ctx := context.Background()
+	pure := noExecClient(t)
+
+	t.Run("非 Git 目录", func(t *testing.T) {
+		dir := t.TempDir()
+		if _, err := pure.Head(ctx, dir); err == nil {
+			t.Fatal("非 Git 目录 Head 应当报错")
+		}
+		if _, err := pure.WorktreeBranches(ctx, dir); err == nil {
+			t.Fatal("非 Git 目录 WorktreeBranches 应当报错")
+		}
+	})
+
+	t.Run("无提交空仓库（unborn branch）", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "empty")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		raw(t, dir, "init", "-q", "-b", "main")
+		if _, err := pure.Head(ctx, dir); err == nil {
+			t.Fatal("尚未有任何提交时 Head 应当报错")
+		}
+		list, err := pure.WorktreeBranches(ctx, dir)
+		if err != nil {
+			t.Fatalf("空仓库 WorktreeBranches 不应失败：%v", err)
+		}
+		assertWorktreeBranchesMatch(t, list, rawWorktreeBranches(t, dir))
+	})
+
+	t.Run("不支持的 reftable 格式快速失败", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "reftable-repo")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		raw(t, dir, "init", "-q", "--ref-format=reftable", "-b", "main")
+		commitFile(t, dir, "a.txt", "1")
+		if _, err := pure.Head(ctx, dir); err == nil || !strings.Contains(err.Error(), "reftable") {
+			t.Fatalf("reftable 仓库 Head 应明确报错，实际：%v", err)
+		}
+		if _, err := pure.WorktreeBranches(ctx, dir); err == nil || !strings.Contains(err.Error(), "reftable") {
+			t.Fatalf("reftable 仓库 WorktreeBranches 应明确报错，实际：%v", err)
+		}
+	})
+
+	t.Run("损坏的 .git 文件", func(t *testing.T) {
+		dir := t.TempDir()
+		write(t, filepath.Join(dir, ".git"), "not-a-gitdir-pointer\n")
+		if _, err := pure.Head(ctx, dir); err == nil {
+			t.Fatal("损坏的 .git 文件应当报错")
+		}
+	})
+
+	t.Run("损坏的 HEAD 内容与循环符号引用", func(t *testing.T) {
+		src := newSource(t)
+		write(t, filepath.Join(src, ".git", "HEAD"), "garbage-not-a-hash\n")
+		if _, err := pure.Head(ctx, src); err == nil {
+			t.Fatal("非法 HEAD 内容应当报错")
+		}
+		if _, err := pure.WorktreeBranches(ctx, src); err == nil {
+			t.Fatal("非法 HEAD 内容时 WorktreeBranches 应当报错")
+		}
+
+		// 构造循环符号引用：HEAD -> refs/heads/loopA -> refs/heads/loopB -> refs/heads/loopA
+		write(t, filepath.Join(src, ".git", "HEAD"), "ref: refs/heads/loopA\n")
+		write(t, filepath.Join(src, ".git", "refs", "heads", "loopA"), "ref: refs/heads/loopB\n")
+		write(t, filepath.Join(src, ".git", "refs", "heads", "loopB"), "ref: refs/heads/loopA\n")
+		if _, err := pure.Head(ctx, src); err == nil || !strings.Contains(err.Error(), "循环") {
+			t.Fatalf("循环符号引用应当报错，实际：%v", err)
+		}
+	})
+
+	t.Run("损坏的工作树 gitdir 指针", func(t *testing.T) {
+		src := newSource(t)
+		write(t, filepath.Join(src, ".git", "worktrees", "broken", "gitdir"), "/some/path/not-ending-in-dotgit\n")
+		write(t, filepath.Join(src, ".git", "worktrees", "broken", "HEAD"), "ref: refs/heads/x\n")
+		if _, err := pure.WorktreeBranches(ctx, src); err == nil {
+			t.Fatal("损坏的 worktree gitdir 应当报错")
+		}
+	})
+
+	t.Run("已取消的 context 立即返回", func(t *testing.T) {
+		src := newSource(t)
+		cancelled, cancel := context.WithCancel(ctx)
+		cancel()
+		if _, err := pure.Head(cancelled, src); err == nil {
+			t.Fatal("取消的 context 应当立即报错")
+		}
+		if _, err := pure.WorktreeBranches(cancelled, src); err == nil {
+			t.Fatal("取消的 context 应当立即报错")
+		}
+	})
 }

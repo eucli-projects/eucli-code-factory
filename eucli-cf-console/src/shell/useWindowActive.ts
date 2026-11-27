@@ -1,77 +1,77 @@
 import * as React from 'react'
 import { getCurrentWindow } from '@tauri-apps/api/window'
+import { createWindowActiveStore, evaluateWindowActive } from './windowActiveStore.ts'
 
 /** 每 2 秒重判一次：覆盖被 fast-window 直接隐藏而没有焦点事件的情况。 */
 const RECHECK_MS = 2_000
 
-async function isActive(): Promise<boolean> {
-  if (document.visibilityState !== 'visible') return false
+function probeCurrentWindow(): Promise<boolean> {
   const win = getCurrentWindow()
-  if (!(await win.isVisible())) return false
-  return !(await win.isMinimized())
+  return evaluateWindowActive({
+    visibilityState: () => document.visibilityState,
+    isVisible: () => win.isVisible(),
+    isMinimized: () => win.isMinimized(),
+    isFocused: () => win.isFocused(),
+  })
 }
 
-/** useWindowActive 返回窗口当前是否在前台可见：document 可见、窗口可见、窗口未最小化三者同时成立。 */
+function attachWindowListeners(trigger: () => void): () => void {
+  let cancelled = false
+  let warned = false
+  let unlistenFocus: (() => void) | null = null
+  let unlistenResize: (() => void) | null = null
+
+  const timer = window.setInterval(trigger, RECHECK_MS)
+  document.addEventListener('visibilitychange', trigger)
+  window.addEventListener('focus', trigger)
+  window.addEventListener('blur', trigger)
+
+  void (async () => {
+    try {
+      const win = getCurrentWindow()
+      const [offFocus, offResize] = await Promise.all([
+        win.onFocusChanged(() => trigger()),
+        win.onResized(() => trigger()),
+      ])
+      if (cancelled) {
+        offFocus()
+        offResize()
+      } else {
+        unlistenFocus = offFocus
+        unlistenResize = offResize
+      }
+    } catch (error) {
+      if (!cancelled && !warned) {
+        warned = true
+        console.warn('订阅窗口事件失败，只在可见性变化、焦点事件与定时检查时判定：', error)
+      }
+    }
+  })()
+
+  return () => {
+    cancelled = true
+    window.clearInterval(timer)
+    document.removeEventListener('visibilitychange', trigger)
+    window.removeEventListener('focus', trigger)
+    window.removeEventListener('blur', trigger)
+    unlistenFocus?.()
+    unlistenResize?.()
+  }
+}
+
+const windowActiveStore = createWindowActiveStore({
+  attach: attachWindowListeners,
+  probe: probeCurrentWindow,
+  onError: error => {
+    console.warn('判断窗口是否在前台失败，按在前台处理：', error)
+  },
+})
+
+/**
+ * useWindowActive 返回窗口当前是否在前台活跃：
+ * document 可见、窗口可见、窗口未最小化且窗口处于聚焦状态四者同时成立。
+ * 所有调用方共享同一份窗口事件监听与定时器。
+ */
 export function useWindowActive(): boolean {
-  const [active, setActive] = React.useState(true)
-  const warned = React.useRef(false)
-
-  React.useEffect(() => {
-    let cancelled = false
-    let win: ReturnType<typeof getCurrentWindow> | null = null
-
-    const check = async () => {
-      try {
-        const next = await isActive()
-        if (!cancelled) setActive(next)
-      } catch (error) {
-        if (!cancelled) {
-          setActive(true)
-          if (!warned.current) {
-            warned.current = true
-            console.warn('判断窗口是否在前台失败，按在前台处理：', error)
-          }
-        }
-      }
-    }
-
-    void check()
-    const timer = window.setInterval(() => void check(), RECHECK_MS)
-    const onVisibility = () => void check()
-    document.addEventListener('visibilitychange', onVisibility)
-
-    let unlistenFocus: (() => void) | null = null
-    let unlistenResize: (() => void) | null = null
-    void (async () => {
-      try {
-        win = getCurrentWindow()
-        const [offFocus, offResize] = await Promise.all([
-          win.onFocusChanged(() => void check()),
-          win.onResized(() => void check()),
-        ])
-        if (cancelled) {
-          offFocus()
-          offResize()
-        } else {
-          unlistenFocus = offFocus
-          unlistenResize = offResize
-        }
-      } catch (error) {
-        if (!cancelled && !warned.current) {
-          warned.current = true
-          console.warn('订阅窗口事件失败，只在可见性变化与定时检查时判定：', error)
-        }
-      }
-    })()
-
-    return () => {
-      cancelled = true
-      window.clearInterval(timer)
-      document.removeEventListener('visibilitychange', onVisibility)
-      unlistenFocus?.()
-      unlistenResize?.()
-    }
-  }, [])
-
-  return active
+  return React.useSyncExternalStore(windowActiveStore.subscribe, windowActiveStore.getSnapshot)
 }

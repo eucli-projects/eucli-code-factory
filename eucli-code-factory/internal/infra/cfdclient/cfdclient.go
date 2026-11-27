@@ -16,6 +16,27 @@ import (
 // DefaultTimeout 是单次请求的超时；要大于服务器单次等待作业的上限（300 秒）。
 const DefaultTimeout = 6 * time.Minute
 
+// 本地高频并发轮询（如总览页多开发空间并发查询）需要足够大的单主机空闲连接池，
+// 避免默认 MaxIdleConnsPerHost=2 导致每轮请求结束拆建连接、堆积大量 TIME_WAIT。
+const (
+	maxIdleConns        = 128
+	maxIdleConnsPerHost = 64
+	idleConnTimeout     = 90 * time.Second
+)
+
+func newHTTPClient(timeout time.Duration) *http.Client {
+	var transport *http.Transport
+	if base, ok := http.DefaultTransport.(*http.Transport); ok {
+		transport = base.Clone()
+	} else {
+		transport = &http.Transport{}
+	}
+	transport.MaxIdleConns = maxIdleConns
+	transport.MaxIdleConnsPerHost = maxIdleConnsPerHost
+	transport.IdleConnTimeout = idleConnTimeout
+	return &http.Client{Timeout: timeout, Transport: transport}
+}
+
 // ValidateServer 校验服务器地址：必须是 http 或 https，且带主机。
 func ValidateServer(server string) error {
 	u, err := url.Parse(server)
@@ -45,7 +66,7 @@ func New(server, key string, timeout time.Duration) (*api.ClientWithResponses, e
 		return nil, fmt.Errorf("请求超时 %s 不合法：必须大于 0", timeout)
 	}
 	return api.NewClientWithResponses(server,
-		api.WithHTTPClient(&http.Client{Timeout: timeout}),
+		api.WithHTTPClient(newHTTPClient(timeout)),
 		api.WithRequestEditorFn(func(_ context.Context, req *http.Request) error {
 			req.Header.Set("Authorization", "Bearer "+key)
 			req.Header.Set(api.VersionHeader, api.APIVersion)

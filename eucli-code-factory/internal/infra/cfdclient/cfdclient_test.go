@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -112,5 +113,60 @@ func TestUnreachable(t *testing.T) {
 	}
 	if got, want := err.Error(), "无法连接服务器 http://x：boom；请确认 eucli-cfd serve 正在运行"; got != want {
 		t.Errorf("错误文案 = %q，应为 %q", got, want)
+	}
+}
+
+func TestNewConfiguresConnectionPool(t *testing.T) {
+	hc := newHTTPClient(DefaultTimeout)
+	tr, ok := hc.Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("期望 *http.Transport，实际：%T", hc.Transport)
+	}
+	if tr.MaxIdleConnsPerHost < maxIdleConnsPerHost {
+		t.Fatalf("MaxIdleConnsPerHost = %d，应不小于 %d", tr.MaxIdleConnsPerHost, maxIdleConnsPerHost)
+	}
+
+	// 验证多并发波次下能复用已建立的连接，而不是每波重新建连。
+	var mu sync.Mutex
+	addrs := map[string]struct{}{}
+	gate := make(chan struct{})
+	const concurrency = 12
+	var inFirstWave int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		addrs[r.RemoteAddr] = struct{}{}
+		inFirstWave++
+		if inFirstWave == concurrency {
+			close(gate)
+		}
+		mu.Unlock()
+		<-gate
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"version":"1","apiVersion":"3","git":"git version 2.48.0"}`))
+	}))
+	defer srv.Close()
+
+	c, err := New(srv.URL, "k", DefaultTimeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runWave := func() {
+		var wg sync.WaitGroup
+		wg.Add(concurrency)
+		for i := 0; i < concurrency; i++ {
+			go func() {
+				defer wg.Done()
+				if _, err := c.PingWithResponse(context.Background()); err != nil {
+					t.Errorf("Ping 失败：%v", err)
+				}
+			}()
+		}
+		wg.Wait()
+	}
+	runWave()
+	afterFirst := len(addrs)
+	runWave()
+	if len(addrs) > afterFirst {
+		t.Fatalf("第二波并发请求未复用连接池：第一波 %d 条连接，第二波后增至 %d 条", afterFirst, len(addrs))
 	}
 }
