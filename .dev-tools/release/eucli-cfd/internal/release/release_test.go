@@ -109,7 +109,7 @@ func TestWriteThenRead(t *testing.T) {
 func TestResolveRootWalksUp(t *testing.T) {
 	root := t.TempDir()
 	writeRelease(t, root, `{ "version": "0.1.0" }`)
-	nested := filepath.Join(root, ".fast-window-dev-protocol")
+	nested := filepath.Join(root, "nested-sub")
 	if err := os.Mkdir(nested, 0o755); err != nil {
 		t.Fatal(err)
 	}

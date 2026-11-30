@@ -44,8 +44,7 @@
 - 后台小进程启动前检查数据目录可写。
 - `backend_endpoint` 必须先确保后台小进程正在运行，再返回 endpoint。
 - 外部链接守卫：应用内不产生外部导航，外链交系统浏览器打开。
-- 应用协议目录与自治构建链：`.fast-window-dev-protocol/`（协议字典、工具、清单）+ 应用内 `scripts/`（装配、exe 同步、打包、版本）。
-- 标准单份声明：`fw-app.json`（身份与命令声明）+ `fw-app.build.json`（构建规则），统一生成 `dist-app/v5-windows/` 本地 app 容器目录。
+- 应用清单与动作清单：根目录 `fw-app.json`（身份与命令声明）+ `eucli-run.json`（只读检查与正式打包动作）+ 应用内 `scripts/`（装配、exe 同步、打包、版本）；`fw-app.json`（身份与命令声明）+ `fw-app.build.json`（构建规则）统一生成 `dist-app/v5-windows/` 本地 app 容器目录。
 - 标准版本脚本：`apps:version:check`、`apps:bump`、`apps:bump:dry`，所有 App 版本目标一致后才允许升版。
 
 ## 常用命令
@@ -66,16 +65,16 @@
 
 ## 中央登记与打包
 
-中央工具在 fast-window 仓库根 `E:\eucli-project\fast-window` 执行。
+本应用以根目录 `fw-app.json`（身份与命令声明）与 `eucli-run.json`（动作清单）登记到 `eucli-run` 中央注册表：
 
 | 命令 | 作用 |
 |---|---|
-| `node .fast-window-dev-protocol/fast-window-dev-tool.mjs eucli-code-factory-console --register E:\eucli-project\eucli-dev-system\eucli-cf-console` | 把本应用登记到中央注册表（不手改 `app-registry.json`） |
-| `node .fast-window-dev-protocol/fast-window-dev-tool.mjs --list` | 列出全部应用的登记状态 |
-| `node .fast-window-dev-protocol/fast-window-dev-tool.mjs --check-templates` | 检查各应用与模板是否一致 |
-| `node .fast-window-dev-protocol/fast-window-dev-tool.mjs eucli-code-factory-console version-check` | 校验五处版本文件一致 |
-| `node .fast-window-dev-protocol/fast-window-dev-tool.mjs eucli-code-factory-console test` | 运行应用内测试 |
-| `node .fast-window-dev-protocol/fast-window-dev-tool.mjs eucli-code-factory-console package` | 产出商店包到 `.fast-window-dev-protocol/dist/`（只打包，不发布） |
-| `node .fast-window-dev-protocol/fast-window-dev-tool.mjs eucli-code-factory-console --verify` | 离线校验成品包 |
+| `eucli-run register eucli-code-factory-console <应用根目录>` | 把本应用登记到中央注册表 |
+| `eucli-run list` | 列出全部应用的登记状态 |
+| `eucli-run actions eucli-code-factory-console` | 查看应用声明的动作 |
+| `eucli-run run eucli-code-factory-console version-check` | 校验五处版本文件一致 |
+| `eucli-run run eucli-code-factory-console test` | 运行应用内测试 |
+| `eucli-run run eucli-code-factory-console package` | 开 `000-ephemeral/pkg-*` 临时分支，在临时分支的独立运行区做真实 Release 编译并打出原始 ZIP |
+| `eucli-run run eucli-code-factory-console package-cleanup -- <分支>` | 退役打包临时分支及其运行区（不带分支时扫描并退役全部打包临时分支） |
 
-正式发布由主人执行 `package release`；应用与子代理都不调用它。
+原始 ZIP 交给 `fw-release-protocol` 商店化、离线校验与发布；应用与子代理都不直接发布。
