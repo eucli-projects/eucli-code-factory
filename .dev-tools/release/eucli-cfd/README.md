@@ -19,7 +19,7 @@ go -C .dev-tools/release/eucli-cfd run ./cmd/pack [-repo <体系仓库根>] [-ou
 
 - 输入：`release.json`、`eucli-code-factory\` 源码。
 - 输出：标准输出一个 JSON 对象 `{ "zipPath", "zipName", "sha256", "version" }`；构建日志写标准错误。
-- 基础包只含程序本体；清单与图标由 fast-window 应用工具商店化时写入。
+- 基础包只含程序本体；清单与图标由 `fw-release-protocol` 商店化时写入。
 
 ### version
 
@@ -32,15 +32,16 @@ go -C .dev-tools/release/eucli-cfd run ./cmd/version [-repo <体系仓库根>] [
 
 两个命令不传 `-repo` 时，从当前目录向上查找 `release.json` 定位体系仓库根。
 
-## fast-window 接入
+## eucli-run 与 fw-release-protocol 接入
 
-`.fast-window-dev-protocol\fast-window-dev-protocol.json` 把这两个命令注册为协议动作（`package`、`version-*`）。在 fast-window 仓库根调用：
+仓库根目录的 `eucli-run.json` 把这两个命令注册为动作（`package`、`version-check` 等）；`package` 由 `.dev-tools/build/cf-adapter/run-ephemeral.mjs` 开临时分支，在临时分支的独立运行区里调用本工具打出原始 ZIP。在仓库根目录调用：
 
 ```text
-node .fast-window-dev-protocol/fast-window-dev-tool.mjs eucli-code-factory package            构建并产出商店包
-node .fast-window-dev-protocol/fast-window-dev-tool.mjs eucli-code-factory --verify           校验商店包
-node .fast-window-dev-protocol/fast-window-dev-tool.mjs eucli-code-factory package release    构建并发布
+eucli-run run eucli-code-factory package           开临时分支、构建并输出原始 ZIP（JSON 含 branch）
+eucli-run run eucli-code-factory package-cleanup   退役打包临时分支及其运行区
 ```
+
+原始 ZIP 交给 `fw-release-protocol pack` 商店化与离线校验，发布由 `fw-release-protocol publish` 编排。
 
 ## 测试
 

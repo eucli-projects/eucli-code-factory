@@ -6,7 +6,7 @@
   "versionSource": "release.json",
   "package": {
     "windowsExecutable": "eucli-cfd.exe",
-    "icon": ".fast-window-dev-protocol/assets/icon.svg"
+    "icon": "assets/icon.svg"
   },
   "service": {
     "start": {
