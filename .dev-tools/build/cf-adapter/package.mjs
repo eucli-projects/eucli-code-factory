@@ -39,7 +39,9 @@ function fail(message) {
 }
 
 function resolveContext() {
-  const ignored = gitRun(worktreeRoot, ['check-ignore', '-q', '--', `${BUILD_DIR}/`])
+  // 检查目录内的一个探针路径：.gitignore 为 CRLF 且含空行时，git 对「目录/」形式的 check-ignore 会误报为已忽略，
+  // 对目录内路径的判断才与 git status 一致。
+  const ignored = gitRun(worktreeRoot, ['check-ignore', '-q', '--', `${BUILD_DIR}/.ignore-probe`])
   if (ignored.status !== 0) fail(`${BUILD_DIR}/ 没有被 .gitignore 忽略：构建输出会污染工作树`)
   return { worktree: worktreeRoot, buildDir: path.join(worktreeRoot, BUILD_DIR) }
 }
