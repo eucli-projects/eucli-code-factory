@@ -36,8 +36,8 @@ var catalog = []entry{
 		meta: Meta{
 			Name:    "mindset",
 			Title:   "体系心智与原理解析",
-			Summary: "用通俗大白话讲透体系本质（What）与各项机制的设计初衷（Why）",
-			When:    "首次进入开发空间，或对某条规矩背后的原因有疑问时",
+			Summary: "用通俗大白话讲清 CF 是什么、管什么、不管什么（What），以及为什么这样划界（Why）",
+			When:    "首次接触开发空间，或想弄清 CF 的职责边界时",
 		},
 		file: "docs/mindset.md",
 	},
@@ -45,8 +45,8 @@ var catalog = []entry{
 		meta: Meta{
 			Name:    "usage",
 			Title:   "AI 使用指南",
-			Summary: "日常业务开发红线与角色边界、单元测试端口纪律、开发调试与交卷门禁、PR 协作工作流、急救表与反馈用法（How）",
-			When:    "日常在开发空间内进行业务开发时必读",
+			Summary: "开分支、刷新端口、PR 看板、退役、管理区任务与体系反馈的日常用法，以及分支内开发完全自由的边界（How）",
+			When:    "日常在开发空间内进行开发时必读",
 		},
 		file: "docs/usage.md",
 	},
@@ -54,19 +54,10 @@ var catalog = []entry{
 		meta: Meta{
 			Name:    "adapter",
 			Title:   "仓库接入与适配器维护指南",
-			Summary: "新仓库接入与老仓库维护 .dev-tools\\adapter.toml、7 条契约命令、两类端口边界与基线脚本的实操手册（How）",
-			When:    "接入新仓库、维护 .dev-tools\\ 适配器或编写基线数据脚本时必读（与 perf 配套阅读）",
+			Summary: "编写 .dev-tools/adapter.toml（契约 4）：render 生成文件、replace 改写一处、变量与端口名、预检与刷新（How）",
+			When:    "接入新仓库，或修改开分支时的自动改写规则时必读",
 		},
 		file: "docs/adapter.md",
-	},
-	{
-		meta: Meta{
-			Name:    "perf",
-			Title:   "多分支效率与构建提速指南",
-			Summary: "纯粹聚焦多分支并行提速：耗时定位、依赖共享缓存、编译缓存共享与成品隔离、verify 门禁轻重分层（How）",
-			When:    "接入新仓库或维护 .dev-tools\\ 适配器时必读（与 adapter 配套）；老仓库排查开分支、构建或自测变慢时查阅",
-		},
-		file: "docs/perf.md",
 	},
 }
 

@@ -16,17 +16,30 @@ func Read(path string, v any) error {
 	if err != nil {
 		return fmt.Errorf("读取 %s 失败：%w", path, err)
 	}
-	err = toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields().Decode(v)
+	return Decode(data, path, v)
+}
+
+// Decode 严格解析 data 到 v；source 用于在错误中指明来源。
+func Decode(data []byte, source string, v any) error {
+	err := toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields().Decode(v)
 	var strict *toml.StrictMissingError
 	if errors.As(err, &strict) {
-		return fmt.Errorf("%s 中有无法识别的配置项：\n%s", path, strict.String())
+		return fmt.Errorf("%s 中有无法识别的配置项：\n%s", source, strict.String())
 	}
 	var decode *toml.DecodeError
 	if errors.As(err, &decode) {
-		return fmt.Errorf("%s 格式错误：\n%s", path, decode.String())
+		return fmt.Errorf("%s 格式错误：\n%s", source, decode.String())
 	}
 	if err != nil {
-		return fmt.Errorf("解析 %s 失败：%w", path, err)
+		return fmt.Errorf("解析 %s 失败：%w", source, err)
+	}
+	return nil
+}
+
+// DecodeLoose 宽松解析 data 到 v：忽略 v 中没有的键。只用于在严格解析前读取个别字段（如格式版本）。
+func DecodeLoose(data []byte, source string, v any) error {
+	if err := toml.Unmarshal(data, v); err != nil {
+		return fmt.Errorf("%s 格式错误：%w", source, err)
 	}
 	return nil
 }

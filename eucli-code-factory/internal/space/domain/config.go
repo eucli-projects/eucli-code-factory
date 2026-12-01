@@ -6,34 +6,16 @@ import (
 	"strings"
 )
 
-// PortConfig 是端口段的分配参数：第 n 号槽位的端口段从 Base + n*Step 开始，共 Step 个端口。
-type PortConfig struct {
-	Base  int
-	Step  int
-	Slots int
-}
-
-// MinSlots 是槽位数下限：main 占一个，至少还要留一个给分支。
-const MinSlots = 2
-
-const maxPort = 65535
-
-// DefaultPorts 返回创建开发空间时写入的默认端口参数。
-func DefaultPorts() PortConfig {
-	return PortConfig{Base: 20000, Step: 10, Slots: 100}
-}
-
 // Config 是开发空间配置，对应 eucli-dev-space.toml。
 type Config struct {
 	ID         ID
 	Repo       string // 源码仓库文件夹名
 	MainBranch string // 主分支的实际名称
-	Ports      PortConfig
 }
 
-// NewConfig 以默认端口参数创建配置并校验。
+// NewConfig 创建配置并校验。
 func NewConfig(id ID, repo, mainBranch string) (Config, error) {
-	c := Config{ID: id, Repo: repo, MainBranch: mainBranch, Ports: DefaultPorts()}
+	c := Config{ID: id, Repo: repo, MainBranch: mainBranch}
 	if err := c.Validate(); err != nil {
 		return Config{}, err
 	}
@@ -78,25 +60,6 @@ func (c Config) Validate() error {
 		add("main-branch", "不能为空，也不能包含空白字符")
 	}
 
-	p := c.Ports
-	baseOK := p.Base >= 1024 && p.Base <= maxPort
-	stepOK := p.Step >= 1
-	slotsOK := p.Slots >= MinSlots
-	if !baseOK {
-		add("ports.base", fmt.Sprintf("应在 1024 到 %d 之间", maxPort))
-	}
-	if !stepOK {
-		add("ports.step", "应不小于 1")
-	}
-	if !slotsOK {
-		add("ports.slots", fmt.Sprintf("应不小于 %d（main 占一个，至少留一个给分支）", MinSlots))
-	}
-	if baseOK && stepOK && slotsOK {
-		if last := p.Base + p.Slots*p.Step - 1; last > maxPort {
-			add("ports", fmt.Sprintf("最后一个端口 %d 超出 %d", last, maxPort))
-		}
-	}
-
 	if len(fields) > 0 {
 		return &ConfigError{Fields: fields}
 	}
@@ -106,7 +69,7 @@ func (c Config) Validate() error {
 var repoNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
 // reservedNames 是开发空间根目录下各区已占用的名称，源码仓库不能与它们同名。
-var reservedNames = []string{WorktreesDir, RuntimeDir, SharedDir, ManagementDir}
+var reservedNames = []string{WorktreesDir, ManagementDir}
 
 func checkRepoName(name string) string {
 	if !repoNamePattern.MatchString(name) {

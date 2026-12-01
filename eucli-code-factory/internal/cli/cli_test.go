@@ -86,7 +86,7 @@ func TestQueueCommandRemoved(t *testing.T) {
 	}
 }
 
-// fakeServer 记录收到的请求，并按路径返回预设的响应；覆盖开发期数据与调试实例作业。
+// fakeServer 记录收到的请求，并按路径返回预设的响应。
 type fakeServer struct {
 	mu       sync.Mutex
 	requests []string

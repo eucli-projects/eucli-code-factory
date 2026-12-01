@@ -41,7 +41,7 @@ func prCommand[T any](t *testing.T, h *harness, dir string, args ...string) T {
 	return v
 }
 
-// TestPRCreateAndQuery 覆盖开发侧门禁与查询：未自测通过不能创建 PR，
+// TestPRCreateAndQuery 覆盖创建与查询：PR 没有任何门槛，提交号取分支当前 HEAD；
 // 创建结果带分支动态信息，同一分支不能重复创建，列表与详情按编号或当前分支返回同一条 PR。
 func TestPRCreateAndQuery(t *testing.T) {
 	h := newHarness(t)
@@ -49,15 +49,15 @@ func TestPRCreateAndQuery(t *testing.T) {
 	const name = "001-pr/feat"
 	wt := h.openBranch(root, name)
 
-	// 未自测通过的分支不能创建 PR。
-	reason := h.failed(wt, "pr", "create", "--title", "feat", "--desc", "init")
-	if !strings.Contains(reason, "没有自测通过记录") {
-		t.Fatalf("未自测通过时应拒绝创建 PR，实际原因：%s", reason)
+	// 未登记的分支不能创建 PR。
+	if reason := h.failed(root, "pr", "create", "001-pr/none", "--title", "x", "--desc", "x"); !strings.Contains(reason, "未登记") {
+		t.Fatalf("未登记的分支应拒绝创建 PR，实际原因：%s", reason)
 	}
 
-	// 提交并自测通过后，用描述文件创建 PR。
+	// 提交后用描述文件创建 PR；工作树里有未提交的改动也不影响。
 	h.commitFile(wt, "feat.txt", "feat\n")
-	c1 := h.verify(wt)
+	writeFile(t, filepath.Join(wt, "draft.txt"), "未提交\n")
+	c1 := h.head(wt)
 	descPath := filepath.Join(t.TempDir(), "desc.md")
 	writeFile(t, descPath, "# 新增功能\n\n- 一项改动\n")
 	created := prCommand[prView](t, h, wt, "pr", "create", "--title", "新增功能", "--desc-file", descPath)
@@ -67,7 +67,7 @@ func TestPRCreateAndQuery(t *testing.T) {
 	}
 
 	// 同一分支已有 open 的 PR 时提示改用 pr update。
-	reason = h.failed(wt, "pr", "create", "--title", "重复", "--desc", "重复")
+	reason := h.failed(wt, "pr", "create", "--title", "重复", "--desc", "重复")
 	if !strings.Contains(reason, "pr update") {
 		t.Fatalf("同一分支重复创建应提示改用 pr update，实际原因：%s", reason)
 	}
@@ -88,15 +88,15 @@ func TestPRCreateAndQuery(t *testing.T) {
 	}
 }
 
-// TestPRUpdateAndSync 覆盖分支变更后 PR 落后于分支 HEAD、未重新自测不能同步、
-// 只改标题不刷新提交号，以及重新自测后 --sync 刷新提交号并更新描述。
+// TestPRUpdateAndSync 覆盖分支变更后 PR 落后于分支 HEAD、只改标题不刷新提交号，
+// 以及 --sync 把提交号刷新为分支当前 HEAD 并更新描述。
 func TestPRUpdateAndSync(t *testing.T) {
 	h := newHarness(t)
 	root, _ := h.newSpace("prupdate", nil)
 	const name = "001-pr/feat"
 	wt := h.openBranch(root, name)
 	h.commitFile(wt, "feat.txt", "feat\n")
-	c1 := h.verify(wt)
+	c1 := h.head(wt)
 	created := prCommand[prView](t, h, wt, "pr", "create", "--title", "初版", "--desc", "初始描述")
 	if created.ID != "pr-001" || created.Commit != c1 || !created.HeadMatchesPR {
 		t.Fatalf("创建 PR 的结果不对：%+v", created)
@@ -113,21 +113,13 @@ func TestPRUpdateAndSync(t *testing.T) {
 		t.Fatalf("分支变更后 PR 应落后于分支 HEAD：%+v", shown)
 	}
 
-	// 新提交未自测通过时不能同步提交号。
-	if reason := h.failed(root, "pr", "update", "pr-001", "--sync"); !strings.Contains(reason, "没有自测通过记录") {
-		t.Fatalf("未重新自测通过时应拒绝同步，实际原因：%s", reason)
-	}
-
-	// 只改标题不校验自测记录，提交号保持 c1。
+	// 只改标题，提交号保持 c1。
 	updated := prCommand[prView](t, h, root, "pr", "update", "pr-001", "--title", "新标题")
 	if updated.Title != "新标题" || updated.Commit != c1 || updated.Description != "初始描述" {
 		t.Fatalf("只改标题应保持提交号 c1 与描述：%+v", updated)
 	}
 
-	// 重新自测通过后同步提交号并更新描述。
-	if verified := h.verify(wt); verified != c2 {
-		t.Fatalf("重新自测应针对 %s，实际 %s", c2, verified)
-	}
+	// 同步提交号并更新描述。
 	synced := prCommand[prView](t, h, root, "pr", "update", "pr-001", "--sync", "--desc", "更新描述")
 	if synced.Commit != c2 || !synced.HeadMatchesPR || synced.Title != "新标题" || synced.Description != "更新描述" {
 		t.Fatalf("同步提交号后的 PR 不对：%+v", synced)
@@ -141,7 +133,7 @@ func TestPRLifecycleAndRetire(t *testing.T) {
 	const name = "001-pr/feat"
 	wt := h.openBranch(root, name)
 	h.commitFile(wt, "feat.txt", "feat\n")
-	commit := h.verify(wt)
+	commit := h.head(wt)
 	if created := prCommand[prView](t, h, wt, "pr", "create", "--title", "生命周期", "--desc", "验证状态流转"); created.ID != "pr-001" {
 		t.Fatalf("创建 PR 的结果不对：%+v", created)
 	}
@@ -215,10 +207,10 @@ func TestExternalFreeEditAndManualMerge(t *testing.T) {
 
 	wtA := h.openBranch(root, branchA)
 	h.commitFile(wtA, "a.txt", "a\n")
-	commitA := h.verify(wtA)
+	commitA := h.head(wtA)
 	wtB := h.openBranch(root, branchB)
 	h.commitFile(wtB, "b.txt", "b\n")
-	commitB := h.verify(wtB)
+	commitB := h.head(wtB)
 	for _, in := range []struct{ wt, title string }{{wtA, "分支 A"}, {wtB, "分支 B"}} {
 		if created := prCommand[prView](t, h, in.wt, "pr", "create", "--title", in.title, "--desc", "外部合并测试"); created.Status != "open" {
 			t.Fatalf("创建 PR 的结果不对：%+v", created)
@@ -234,14 +226,13 @@ func TestExternalFreeEditAndManualMerge(t *testing.T) {
 	}
 	requireNoProblems(t, h, root)
 
-	// 2. 外部自建未登记的工作树与分支：不报问题，也不妨碍新开分支与自测。
+	// 2. 外部自建未登记的工作树与分支：不报问题，也不妨碍新开分支与退役。
 	externalWT := filepath.Join(root, "worktrees", "external", "tmp")
 	gitRun(t, src, "worktree", "add", "-b", "external/tmp", externalWT, "trunk")
 	requireNoProblems(t, h, root)
 	const branchC = "001-ext/c"
 	wtC := h.openBranch(root, branchC)
 	h.commitFile(wtC, "c.txt", "c\n")
-	h.verify(wtC)
 	h.succeeded(root, "branch", "retire", branchC)
 
 	// 3. 外部在源码仓库手动合并两个分支推进主分支：status 无问题，mainCommit 为最新提交。

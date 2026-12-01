@@ -35,16 +35,16 @@ func (f prFakeSpaces) Open(id space.ID) (spaceapp.Space, error) {
 
 func (f prFakeSpaces) Serialize(_ space.ID, fn func() error) error { return fn() }
 
-// prFakeBranches 用内存模拟分支侧能力：可提交的提交号与实时快照。
+// prFakeBranches 用内存模拟分支侧能力：当前提交号与实时快照。
 type prFakeBranches struct {
 	commits map[string]string
 	snaps   map[string]prapp.BranchSnapshot
 }
 
-func (f *prFakeBranches) CheckSubmittable(_ context.Context, _ space.ID, rawBranch string) (string, error) {
+func (f *prFakeBranches) Head(_ context.Context, _ space.ID, rawBranch string) (string, error) {
 	commit, ok := f.commits[rawBranch]
 	if !ok {
-		return "", fmt.Errorf("分支 %s 的当前提交没有自测通过记录", rawBranch)
+		return "", fmt.Errorf("分支 %s 未登记", rawBranch)
 	}
 	return commit, nil
 }
@@ -59,7 +59,6 @@ func (f *prFakeBranches) registered(rawBranch, head string) {
 		Exists:      true,
 		Worktree:    "worktrees/" + rawBranch,
 		CurrentHead: head,
-		LastVerify:  &prapp.VerifySummary{Commit: head, Result: "passed", Time: prNow},
 	}
 }
 
@@ -192,7 +191,7 @@ func TestPRCreateAndList(t *testing.T) {
 		created.Branch != "012-a/x" || created.Commit != prCommit('a') || !created.BranchExists || !created.HeadMatchesPR {
 		t.Fatalf("创建的 PR 内容不对：%+v", created)
 	}
-	if created.Worktree == nil || *created.Worktree != "worktrees/012-a/x" || created.LastVerify == nil {
+	if created.Worktree == nil || *created.Worktree != "worktrees/012-a/x" {
 		t.Fatalf("创建结果应带分支动态信息：%+v", created)
 	}
 
@@ -291,7 +290,7 @@ func TestPRUpdateTextSyncAndStatusFlow(t *testing.T) {
 		t.Fatalf("更新文本结果不对：%+v", updated)
 	}
 
-	// 同步提交：分支前进了并重新自测通过。
+	// 同步提交：分支前进了。
 	branches.registered("012-a/x", prCommit('c'))
 	rec, _ = prRequest(t, h, key, http.MethodPatch, prsPath+"/pr-001", map[string]any{"sync": true})
 	if rec.Code != http.StatusOK {
@@ -346,19 +345,15 @@ func TestPRResponseOptionalFields(t *testing.T) {
 		Worktree:      `E:\spaces\demo\worktrees\012-a\x`,
 		CurrentHead:   prCommit('b'),
 		HeadMatchesPR: false,
-		LastVerify:    &prapp.VerifySummary{Commit: prCommit('b'), Result: "failed", Reason: "测试失败", Time: prNow},
 	}
 	got := prResponse(view)
-	if got.Note == nil || got.ClosedAt == nil || got.Worktree == nil || got.CurrentHead == nil || got.LastVerify == nil {
+	if got.Note == nil || got.ClosedAt == nil || got.Worktree == nil || got.CurrentHead == nil {
 		t.Fatalf("有值的可选字段都应带出：%+v", got)
-	}
-	if got.LastVerify.Reason == nil || *got.LastVerify.Reason != "测试失败" || got.LastVerify.Result != api.VerifyInfoResultFailed {
-		t.Fatalf("自测摘要映射不对：%+v", got.LastVerify)
 	}
 
 	empty := prResponse(prapp.View{PR: pr.PR{ID: "pr-002", Branch: "012-a/y", Commit: prCommit('b'), Title: "标题",
 		Description: "描述", Status: pr.StatusOpen, CreatedAt: prNow, UpdatedAt: prNow}})
-	if empty.Note != nil || empty.ClosedAt != nil || empty.Worktree != nil || empty.CurrentHead != nil || empty.LastVerify != nil {
+	if empty.Note != nil || empty.ClosedAt != nil || empty.Worktree != nil || empty.CurrentHead != nil {
 		t.Fatalf("无值的可选字段不应带出：%+v", empty)
 	}
 }

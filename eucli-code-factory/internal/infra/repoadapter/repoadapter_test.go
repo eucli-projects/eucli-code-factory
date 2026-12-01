@@ -2,145 +2,96 @@ package repoadapter
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
-	"time"
 
 	adapter "eucli-code-factory/internal/adapter/domain"
-	space "eucli-code-factory/internal/space/domain"
 )
 
-// 各平台下输出 JSON 的命令行。
-func commands() (ok, suffix, fail, noisy string) {
-	if runtime.GOOS == "windows" {
-		return `echo {"status":"ok","data":{"x":1}}`,
-			`echo {"status":"ok","data":"%EUCLI_CF_INSTANCE_SUFFIX%"}`,
-			`echo {"status":"failed","reason":"broken"} & exit 1`,
-			`echo log line 1>&2 & echo {"status":"ok"}`
-	}
-	return `printf '{"status":"ok","data":{"x":1}}'`,
-		`printf '{"status":"ok","data":"%s"}' "$EUCLI_CF_INSTANCE_SUFFIX"`,
-		`printf '{"status":"failed","reason":"broken"}'; exit 1`,
-		`echo log line 1>&2; printf '{"status":"ok"}'`
-}
+const validManifest = `contract = 4
 
-func writeManifest(t *testing.T, worktree, body string) {
-	t.Helper()
-	path := filepath.Join(worktree, ManifestPath)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
+[[render]]
+template = ".env.example"
+target = ".env.local"
 
-func manifestBody(build, start, test, stop string) string {
-	ok, _, _, _ := commands()
-	q := func(s string) string { return "'" + s + "'" }
-	return `contract = 3
-
-[app]
-name = "mini"
-ports = 1
-
-[commands]
-deps = ` + q(ok) + `
-build = ` + q(build) + `
-start = ` + q(start) + `
-health = ` + q(ok) + `
-stop = ` + q(stop) + `
-seed = ` + q(ok) + `
-test = ` + q(test) + `
-
-[[exceptions]]
-path = "node_modules"
-reason = "test"
+[[replace]]
+file = "vite.config.ts"
+match = 'port: \d+'
+value = "port: {{port.web}}"
 `
-}
 
-func context0(worktree string) adapter.Context {
-	l := space.NewLayout(filepath.Dir(worktree), "repo")
-	cell, _ := space.TaskCell("012-a", "x")
-	return adapter.Context{Worktree: worktree, Runtime: l.Runtime(cell), Suffix: "012-x", PortBase: 20020, PortCount: 1}
-}
-
-func TestLoadAndRun(t *testing.T) {
-	ok, suffix, fail, noisy := commands()
-	wt := t.TempDir()
-	writeManifest(t, wt, manifestBody(noisy, suffix, fail, ok))
-
-	r := Runner{}
-	m, err := r.LoadManifest(wt)
+func TestParseManifest(t *testing.T) {
+	m, err := Repo{}.ParseManifest([]byte(validManifest), "adapter.toml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.AppName != "mini" || m.Ports != 1 || len(m.Exceptions) != 1 {
-		t.Fatalf("清单内容不对：%+v", m)
-	}
-
-	ctx := context.Background()
-	c := context0(wt)
-	logDir := t.TempDir()
-
-	out, err := r.Run(ctx, m, adapter.CmdStart, c, time.Minute, filepath.Join(logDir, "start.log"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(out.Data) != `"012-x"` {
-		t.Fatalf("命令应能读到注入的实例身份后缀，实际：%s", out.Data)
-	}
-
-	out, err = r.Run(ctx, m, adapter.CmdTest, c, time.Minute, filepath.Join(logDir, "test.log"))
-	if err != nil || out.Status != adapter.StatusFailed || out.Reason != "broken" {
-		t.Fatalf("失败结果不对：%+v，%v", out, err)
-	}
-
-	logPath := filepath.Join(logDir, "build.log")
-	if _, err := r.Run(ctx, m, adapter.CmdBuild, c, time.Minute, logPath); err != nil {
-		t.Fatal(err)
-	}
-	if data, _ := os.ReadFile(logPath); !strings.Contains(string(data), "log line") {
-		t.Fatalf("标准错误应写入日志，实际：%q", data)
+	if len(m.Renders) != 1 || len(m.Replaces) != 1 || m.Replaces[0].File != "vite.config.ts" {
+		t.Fatalf("解析结果不对：%+v", m)
 	}
 }
 
-func TestRunReportsContractViolation(t *testing.T) {
-	wt := t.TempDir()
-	plain := "echo done"
-	writeManifest(t, wt, manifestBody(plain, plain, plain, plain))
-	r := Runner{}
-	m, err := r.LoadManifest(wt)
-	if err != nil {
-		t.Fatal(err)
+func TestParseManifestErrors(t *testing.T) {
+	cases := map[string]struct{ body, want string }{
+		// 旧契约带着一堆新格式没有的键，也应直接按版本报错，而不是报未知键。
+		"旧契约":   {"contract = 3\n[app]\nname = \"x\"\nports = 1\n[commands]\ndeps = \"x\"\n", "请按契约 4 重写"},
+		"未知键":   {"contract = 4\n[commands]\ndeps = \"x\"\n", "无法识别"},
+		"内容不合法": {"contract = 4\n[[render]]\ntemplate = \"/abs\"\ntarget = \"x\"\n", "适配器清单不合法"},
+		"格式错误":  {"contract = = 4", "格式错误"},
 	}
-	_, err = r.Run(context.Background(), m, adapter.CmdBuild, context0(wt), time.Minute, filepath.Join(t.TempDir(), "b.log"))
-	var cv *adapter.ContractViolation
-	if !errors.As(err, &cv) {
-		t.Fatalf("非 JSON 输出应判为违反契约，实际：%v", err)
+	for label, c := range cases {
+		if _, err := (Repo{}).ParseManifest([]byte(c.body), "adapter.toml"); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s：应报告 %q，实际：%v", label, c.want, err)
+		}
 	}
 }
 
-func TestLoadManifestErrors(t *testing.T) {
-	r := Runner{}
-	if _, err := r.LoadManifest(t.TempDir()); err == nil {
-		t.Error("缺少清单应当报错")
-	}
+type fakeGit struct {
+	files map[string]string
+}
 
+func (g fakeGit) ShowFile(_ context.Context, repo, commit, path string) ([]byte, bool, error) {
+	content, ok := g.files[repo+"@"+commit+":"+path]
+	if !ok {
+		return nil, false, nil
+	}
+	return []byte(content), true, nil
+}
+
+func TestReadAtCommit(t *testing.T) {
+	r := Repo{Git: fakeGit{files: map[string]string{"repo@c1:" + adapter.ManifestPath: "x"}}}
+	data, ok, err := r.ReadAtCommit(context.Background(), "repo", "c1", adapter.ManifestPath)
+	if err != nil || !ok || string(data) != "x" {
+		t.Fatalf("应读到提交中的文件：%q %v %v", data, ok, err)
+	}
+	if _, ok, err := r.ReadAtCommit(context.Background(), "repo", "c1", "missing"); err != nil || ok {
+		t.Fatalf("不存在的文件应返回 false：%v %v", ok, err)
+	}
+}
+
+func TestReadInWorktreeAndWrite(t *testing.T) {
 	wt := t.TempDir()
-	ok, _, _, _ := commands()
-	writeManifest(t, wt, manifestBody(ok, ok, ok, ok)+"\n[extra]\nx = 1\n")
-	if _, err := r.LoadManifest(wt); err == nil || !strings.Contains(err.Error(), "无法识别") {
-		t.Errorf("未知配置项应当报错，实际：%v", err)
+	r := Repo{}
+	if _, ok, err := r.ReadInWorktree(wt, "a/b.txt"); err != nil || ok {
+		t.Fatalf("不存在的文件应返回 false：%v %v", ok, err)
 	}
-
-	wt2 := t.TempDir()
-	writeManifest(t, wt2, strings.Replace(manifestBody(ok, ok, ok, ok), "contract = 3", "contract = 9", 1))
-	if _, err := r.LoadManifest(wt2); err == nil || !strings.Contains(err.Error(), "契约版本 9") {
-		t.Errorf("不认识的契约版本应当报错，实际：%v", err)
+	writes := []adapter.Write{{Path: "a/b.txt", Content: []byte("one")}, {Path: ".env.local", Content: []byte("PORT=1")}}
+	if err := r.Write(wt, writes); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Write(wt, []adapter.Write{{Path: "a/b.txt", Content: []byte("two")}}); err != nil {
+		t.Fatal(err)
+	}
+	data, ok, err := r.ReadInWorktree(wt, "a/b.txt")
+	if err != nil || !ok || string(data) != "two" {
+		t.Fatalf("应覆盖写入并能读回：%q %v %v", data, ok, err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(wt, ".env.local")); string(got) != "PORT=1" {
+		t.Fatalf(".env.local = %q", got)
+	}
+	entries, _ := os.ReadDir(filepath.Join(wt, "a"))
+	if len(entries) != 1 {
+		t.Fatalf("不应留下临时文件：%v", entries)
 	}
 }

@@ -12,15 +12,13 @@ const (
 	ConfigFile    = "eucli-dev-space.toml"
 	RegistryDir   = "registry"
 	WorktreesDir  = "worktrees"
-	RuntimeDir    = "runtime"
-	SharedDir     = "shared"
 	ManagementDir = "management"
 )
 
 // DirName 返回开发空间文件夹名：<仓库名>-dev-space。
 func DirName(repo string) string { return repo + "-dev-space" }
 
-// Cell 标识工作树与运行区中的一格：main 或 <任务>/<主题>。
+// Cell 标识工作树中的一格：main 或 <任务>/<主题>。
 // 只能通过构造函数取得，零值不可用。
 type Cell struct {
 	parts []string
@@ -91,45 +89,4 @@ func (l Layout) Worktree(c Cell) string {
 		return l.SourceRepo()
 	}
 	return filepath.Join(append([]string{l.root, WorktreesDir}, c.parts...)...)
-}
-
-// RuntimeDirs 是一个格子的运行区。
-type RuntimeDirs struct {
-	Root       string
-	Build      string
-	Instance   string
-	Deps       string
-	QuickBuild string
-	Tools      string
-}
-
-// Runtime 返回格子对应的运行区。
-func (l Layout) Runtime(c Cell) RuntimeDirs {
-	c.mustValid()
-	root := filepath.Join(append([]string{l.root, RuntimeDir}, c.parts...)...)
-	return RuntimeDirs{
-		Root:       root,
-		Build:      filepath.Join(root, "build"),
-		Instance:   filepath.Join(root, "instance"),
-		Deps:       filepath.Join(root, "deps"),
-		QuickBuild: filepath.Join(root, "quick-build"),
-		Tools:      filepath.Join(root, "tools"),
-	}
-}
-
-// SharedDirs 是共享区。
-type SharedDirs struct {
-	Root        string
-	Credentials string
-	Deps        string
-}
-
-// Shared 返回共享区。
-func (l Layout) Shared() SharedDirs {
-	root := filepath.Join(l.root, SharedDir)
-	return SharedDirs{
-		Root:        root,
-		Credentials: filepath.Join(root, "credentials"),
-		Deps:        filepath.Join(root, "deps"),
-	}
 }

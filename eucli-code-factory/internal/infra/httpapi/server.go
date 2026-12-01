@@ -10,36 +10,25 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"path/filepath"
+	"sort"
 	"strings"
-	"time"
 
 	"eucli-code-factory/internal/api"
 	branchapp "eucli-code-factory/internal/branch/app"
-	branch "eucli-code-factory/internal/branch/domain"
 	feedbackapp "eucli-code-factory/internal/feedback/app"
-	jobapp "eucli-code-factory/internal/job/app"
-	job "eucli-code-factory/internal/job/domain"
 	prapp "eucli-code-factory/internal/pr/app"
 	spaceapp "eucli-code-factory/internal/space/app"
 	space "eucli-code-factory/internal/space/domain"
 	taskapp "eucli-code-factory/internal/task/app"
 )
 
-// maxWait 是查询作业时单次等待的上限。
-const maxWait = 300 * time.Second
-
-// defaultJobLimit 是列出作业时缺省返回的条数。
-const defaultJobLimit = 50
-
 // Deps 汇集 HTTP 接口转交请求的用例。
 type Deps struct {
 	Spaces   *spaceapp.Service
 	Branches *branchapp.Service
 	Tasks    *taskapp.Service
-	Jobs     *jobapp.Manager
 	Feedback *feedbackapp.Service
-	PRs      *prapp.Service // PR 看板用例
+	PRs      *prapp.Service
 }
 
 // Server 实现生成的严格服务器接口。
@@ -47,7 +36,6 @@ type Server struct {
 	spaces   *spaceapp.Service
 	branches *branchapp.Service
 	tasks    *taskapp.Service
-	jobs     *jobapp.Manager
 	feedback *feedbackapp.Service
 	prs      *prapp.Service
 	info     api.Ping
@@ -57,8 +45,7 @@ var _ api.StrictServerInterface = (*Server)(nil)
 
 // New 创建 HTTP 接口。gitInfo 描述服务器所用的 git。
 func New(d Deps, version, gitInfo string) *Server {
-	return &Server{spaces: d.Spaces, branches: d.Branches, tasks: d.Tasks,
-		jobs: d.Jobs, feedback: d.Feedback, prs: d.PRs,
+	return &Server{spaces: d.Spaces, branches: d.Branches, tasks: d.Tasks, feedback: d.Feedback, prs: d.PRs,
 		info: api.Ping{Version: version, ApiVersion: api.APIVersion, Git: gitInfo}}
 }
 
@@ -147,28 +134,12 @@ func (s *Server) ListSpaces(context.Context, api.ListSpacesRequestObject) (api.L
 	return out, nil
 }
 
-func (s *Server) InitSpace(_ context.Context, req api.InitSpaceRequestObject) (api.InitSpaceResponseObject, error) {
-	b := *req.Body
-	repo, err := space.RepoNameFromSource(b.Source)
+func (s *Server) InitSpace(ctx context.Context, req api.InitSpaceRequestObject) (api.InitSpaceResponseObject, error) {
+	reg, err := s.spaces.Init(ctx, req.Body.Source, req.Body.Parent)
 	if err != nil {
 		return nil, err
 	}
-	if !filepath.IsAbs(b.Parent) {
-		return nil, fmt.Errorf("目标目录 %s 不是绝对路径", b.Parent)
-	}
-	j, err := s.jobs.Submit(job.KindInit, "", filepath.Join(b.Parent, space.DirName(repo)),
-		func(ctx context.Context) (any, error) {
-			reg, err := s.spaces.Init(ctx, b.Source, b.Parent)
-			if err != nil {
-				return nil, err
-			}
-			return registration(reg), nil
-		})
-	if err != nil {
-		return nil, err
-	}
-	resp, err := jobResponse(j)
-	return api.InitSpace202JSONResponse{JobJSONResponse: resp}, err
+	return api.InitSpace201JSONResponse(registration(reg)), nil
 }
 
 func (s *Server) RegisterSpace(_ context.Context, req api.RegisterSpaceRequestObject) (api.RegisterSpaceResponseObject, error) {
@@ -209,20 +180,8 @@ func (s *Server) SpaceStatus(ctx context.Context, req api.SpaceStatusRequestObje
 		out.MainCommit = &mc
 	}
 	for _, b := range st.Branches {
-		bs := api.BranchStatus{Name: b.Name, Slot: b.Slot, Suffix: b.Suffix, PortBase: b.PortBase, Worktree: b.Worktree}
-		if b.DebugRunning {
-			running := true
-			bs.DebugRunning = &running
-		}
-		if v := b.LastVerify; v != nil {
-			info := api.VerifyInfo{Commit: v.Commit, Result: api.VerifyInfoResult(v.Result), Time: v.Time}
-			if v.Reason != "" {
-				reason := v.Reason
-				info.Reason = &reason
-			}
-			bs.LastVerify = &info
-		}
-		out.Branches = append(out.Branches, bs)
+		out.Branches = append(out.Branches, api.BranchStatus{Name: b.Name, Instance: b.Instance, Worktree: b.Worktree,
+			Ports: portList(b.Ports)})
 	}
 	return api.SpaceStatus200JSONResponse(out), nil
 }
@@ -240,171 +199,74 @@ func (s *Server) Resolve(_ context.Context, req api.ResolveRequestObject) (api.R
 	return api.Resolve200JSONResponse(out), nil
 }
 
-// branchJob 校验开发空间 ID 与分支名后提交分支作业。
-func (s *Server) branchJob(rawID, rawBranch string, kind job.Kind,
-	run func(ctx context.Context, id space.ID, name string) (any, error)) (api.JobJSONResponse, error) {
-	id, err := space.ParseID(rawID)
-	if err != nil {
-		return api.JobJSONResponse{}, err
-	}
-	name, err := branch.ParseName(rawBranch)
-	if err != nil {
-		return api.JobJSONResponse{}, err
-	}
-	j, err := s.jobs.Submit(kind, id.String(), name.String(), func(ctx context.Context) (any, error) {
-		return run(ctx, id, name.String())
-	})
-	if err != nil {
-		return api.JobJSONResponse{}, err
-	}
-	return jobResponse(j)
-}
-
-func (s *Server) OpenBranch(_ context.Context, req api.OpenBranchRequestObject) (api.OpenBranchResponseObject, error) {
-	j, err := s.branchJob(req.Id, req.Body.Branch, job.KindOpen, func(ctx context.Context, id space.ID, name string) (any, error) {
-		return s.branches.Open(ctx, id, name)
-	})
-	if err != nil {
-		return nil, err
-	}
-	return api.OpenBranch202JSONResponse{JobJSONResponse: j}, nil
-}
-
-func (s *Server) VerifyBranch(_ context.Context, req api.VerifyBranchRequestObject) (api.VerifyBranchResponseObject, error) {
-	j, err := s.branchJob(req.Id, req.Body.Branch, job.KindVerify, func(ctx context.Context, id space.ID, name string) (any, error) {
-		return s.branches.Verify(ctx, id, name)
-	})
-	if err != nil {
-		return nil, err
-	}
-	return api.VerifyBranch202JSONResponse{JobJSONResponse: j}, nil
-}
-
-func (s *Server) RetireBranch(_ context.Context, req api.RetireBranchRequestObject) (api.RetireBranchResponseObject, error) {
-	j, err := s.branchJob(req.Id, req.Body.Branch, job.KindRetire, func(ctx context.Context, id space.ID, name string) (any, error) {
-		if err := s.branches.Retire(ctx, id, name); err != nil {
-			return nil, err
-		}
-		return map[string]string{"branch": name}, nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return api.RetireBranch202JSONResponse{JobJSONResponse: j}, nil
-}
-
-func (s *Server) BranchEnv(ctx context.Context, req api.BranchEnvRequestObject) (api.BranchEnvResponseObject, error) {
+func (s *Server) OpenBranch(ctx context.Context, req api.OpenBranchRequestObject) (api.OpenBranchResponseObject, error) {
 	id, err := space.ParseID(req.Id)
 	if err != nil {
 		return nil, err
 	}
-	env, err := s.branches.Env(ctx, id, req.Body.Branch)
+	o, err := s.branches.Open(ctx, id, req.Body.Branch)
 	if err != nil {
 		return nil, err
 	}
-	return api.BranchEnv200JSONResponse(api.Env{Env: env}), nil
+	return api.OpenBranch201JSONResponse(api.OpenedBranch{Branch: o.Branch, Instance: o.Instance, Worktree: o.Worktree,
+		Commit: o.Commit, Ports: portList(o.Ports), Files: nonNilStrings(o.Files)}), nil
 }
 
-func (s *Server) SeedBranchData(_ context.Context, req api.SeedBranchDataRequestObject) (api.SeedBranchDataResponseObject, error) {
-	j, err := s.branchJob(req.Id, req.Body.Branch, job.KindDataSeed, func(ctx context.Context, id space.ID, name string) (any, error) {
-		return s.branches.DataSeed(ctx, id, name)
-	})
+func (s *Server) RetireBranch(ctx context.Context, req api.RetireBranchRequestObject) (api.RetireBranchResponseObject, error) {
+	id, err := space.ParseID(req.Id)
 	if err != nil {
 		return nil, err
 	}
-	return api.SeedBranchData202JSONResponse{JobJSONResponse: j}, nil
+	r, err := s.branches.Retire(ctx, id, req.Body.Branch)
+	if err != nil {
+		return nil, err
+	}
+	return api.RetireBranch200JSONResponse(api.RetiredBranch{Branch: r.Branch, ReleasedPorts: portList(r.ReleasedPorts)}), nil
 }
 
-func (s *Server) StartBranchInstance(_ context.Context, req api.StartBranchInstanceRequestObject) (api.StartBranchInstanceResponseObject, error) {
-	withSeed := req.Body.Seed != nil && *req.Body.Seed
-	j, err := s.branchJob(req.Id, req.Body.Branch, job.KindInstanceStart, func(ctx context.Context, id space.ID, name string) (any, error) {
-		return s.branches.InstanceStart(ctx, id, name, withSeed)
-	})
+func (s *Server) RefreshPorts(ctx context.Context, req api.RefreshPortsRequestObject) (api.RefreshPortsResponseObject, error) {
+	id, err := space.ParseID(req.Id)
 	if err != nil {
 		return nil, err
 	}
-	return api.StartBranchInstance202JSONResponse{JobJSONResponse: j}, nil
-}
-
-func (s *Server) StopBranchInstance(_ context.Context, req api.StopBranchInstanceRequestObject) (api.StopBranchInstanceResponseObject, error) {
-	j, err := s.branchJob(req.Id, req.Body.Branch, job.KindInstanceStop, func(ctx context.Context, id space.ID, name string) (any, error) {
-		return s.branches.InstanceStop(ctx, id, name)
-	})
+	r, err := s.branches.RefreshPorts(ctx, id, req.Body.Branch)
 	if err != nil {
 		return nil, err
 	}
-	return api.StopBranchInstance202JSONResponse{JobJSONResponse: j}, nil
-}
-
-// ListJobs 按创建时间倒序列出最近的作业。
-func (s *Server) ListJobs(_ context.Context, req api.ListJobsRequestObject) (api.ListJobsResponseObject, error) {
-	f := job.Filter{Limit: defaultJobLimit}
-	if req.Params.Space != nil {
-		f.Space = *req.Params.Space
-	}
-	if req.Params.State != nil {
-		f.State = job.StateFilter(*req.Params.State)
-	}
-	if req.Params.Limit != nil {
-		f.Limit = *req.Params.Limit
-	}
-	list, err := s.jobs.List(f)
-	if err != nil {
-		return nil, err
-	}
-	items := make([]api.Job, 0, len(list))
-	for _, j := range list {
-		resp, err := jobResponse(j)
-		if err != nil {
-			return nil, err
+	changes := make([]api.PortChange, 0, len(r.Changes))
+	for _, c := range r.Changes {
+		pc := api.PortChange{Name: c.Name}
+		if c.Old != 0 {
+			old := c.Old
+			pc.Old = &old
 		}
-		items = append(items, api.Job(resp))
+		if c.New != 0 {
+			n := c.New
+			pc.New = &n
+		}
+		changes = append(changes, pc)
 	}
-	return api.ListJobs200JSONResponse(api.JobList{Items: items}), nil
-}
-
-func (s *Server) GetJob(ctx context.Context, req api.GetJobRequestObject) (api.GetJobResponseObject, error) {
-	id := job.ID(req.Id)
-	var j job.Job
-	var err error
-	if req.Params.Wait != nil && *req.Params.Wait > 0 {
-		wait := min(time.Duration(*req.Params.Wait)*time.Second, maxWait)
-		j, err = s.jobs.Wait(ctx, id, wait)
-	} else {
-		j, err = s.jobs.Get(id)
-	}
-	if err != nil {
-		return nil, err
-	}
-	resp, err := jobResponse(j)
-	return api.GetJob200JSONResponse{JobJSONResponse: resp}, err
+	return api.RefreshPorts200JSONResponse(api.RefreshedPorts{Branch: r.Branch, Ports: portList(r.Ports),
+		Changes: changes, Files: nonNilStrings(r.Files)}), nil
 }
 
 func registration(r space.Registration) api.Registration {
 	return api.Registration{Id: r.ID.String(), Root: r.Root}
 }
 
-func jobResponse(j job.Job) (api.JobJSONResponse, error) {
-	out := api.Job{Id: string(j.ID), Kind: api.JobKind(j.Kind), State: api.JobState(j.State), Created: j.Created}
-	optional := func(s string) *string {
-		if s == "" {
-			return nil
-		}
-		return &s
+// portList 把端口表转成按端口名排列的列表。
+func portList(ports map[string]int) []api.PortAssignment {
+	out := make([]api.PortAssignment, 0, len(ports))
+	for name, p := range ports {
+		out = append(out, api.PortAssignment{Name: name, Port: p})
 	}
-	out.Space, out.Target, out.Reason = optional(j.Space), optional(j.Target), optional(j.Reason)
-	if !j.Started.IsZero() {
-		out.Started = &j.Started
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+func nonNilStrings(list []string) []string {
+	if list == nil {
+		return []string{}
 	}
-	if !j.Finished.IsZero() {
-		out.Finished = &j.Finished
-	}
-	if len(j.Result) > 0 {
-		var result map[string]any
-		if err := json.Unmarshal(j.Result, &result); err != nil {
-			return api.JobJSONResponse{}, fmt.Errorf("作业 %s 的结果不是 JSON 对象：%w", j.ID, err)
-		}
-		out.Result = &result
-	}
-	return api.JobJSONResponse(out), nil
+	return list
 }

@@ -141,17 +141,5 @@ func prResponse(v prapp.View) api.PullRequest {
 		currentHead := v.CurrentHead
 		out.CurrentHead = &currentHead
 	}
-	if v.LastVerify != nil {
-		out.LastVerify = verifyInfo(*v.LastVerify)
-	}
 	return out
-}
-
-func verifyInfo(v prapp.VerifySummary) *api.VerifyInfo {
-	out := api.VerifyInfo{Commit: v.Commit, Result: api.VerifyInfoResult(v.Result), Time: v.Time}
-	if v.Reason != "" {
-		reason := v.Reason
-		out.Reason = &reason
-	}
-	return &out
 }

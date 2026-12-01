@@ -158,7 +158,7 @@ func (r *runner) prUpdate(args []string) error {
 		fs.Var(&title, "title", "新标题")
 		fs.Var(&desc, "desc", "新改动说明正文（支持 Markdown）")
 		fs.Var(&descFile, "desc-file", "从 UTF-8 文件读取新改动说明正文")
-		fs.BoolVar(&sync, "sync", false, "校验当前分支 HEAD 已自测通过并刷新 PR 提交号")
+		fs.BoolVar(&sync, "sync", false, "把 PR 提交号同步为分支当前 HEAD")
 	})
 	if err != nil {
 		return err

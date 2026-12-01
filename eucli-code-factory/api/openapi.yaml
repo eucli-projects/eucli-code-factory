@@ -7,7 +7,7 @@ info:
     - Authorization: Bearer <Key>
     - X-Eucli-Api-Version: 接口版本（见 internal/api 中的 APIVersion）
     出错时返回 Error，error 字段说明原因。
-  version: "3"
+  version: "4"
 security:
   - bearerAuth: []
 paths:
@@ -38,14 +38,18 @@ paths:
   /v1/spaces/init:
     post:
       operationId: initSpace
-      summary: 创建开发空间并登记（作业）
+      summary: 创建开发空间并登记
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: "#/components/schemas/InitRequest" }
       responses:
-        "202": { $ref: "#/components/responses/Job" }
+        "201":
+          description: 已创建并登记的开发空间
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Registration" }
         default: { $ref: "#/components/responses/Error" }
   /v1/spaces/register:
     post:
@@ -105,80 +109,44 @@ paths:
   /v1/spaces/{id}/branches/open:
     post:
       operationId: openBranch
-      summary: 开分支（作业）
+      summary: 从 main 当前提交开分支：按适配器预检，分配端口，创建工作树并改写文件
       parameters:
         - $ref: "#/components/parameters/SpaceID"
       requestBody: { $ref: "#/components/requestBodies/Branch" }
       responses:
-        "202": { $ref: "#/components/responses/Job" }
-        default: { $ref: "#/components/responses/Error" }
-  /v1/spaces/{id}/branches/verify:
-    post:
-      operationId: verifyBranch
-      summary: 自测（作业）
-      parameters:
-        - $ref: "#/components/parameters/SpaceID"
-      requestBody: { $ref: "#/components/requestBodies/Branch" }
-      responses:
-        "202": { $ref: "#/components/responses/Job" }
+        "201":
+          description: 已开出的分支
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpenedBranch" }
         default: { $ref: "#/components/responses/Error" }
   /v1/spaces/{id}/branches/retire:
     post:
       operationId: retireBranch
-      summary: 退役分支（作业）
-      parameters:
-        - $ref: "#/components/parameters/SpaceID"
-      requestBody: { $ref: "#/components/requestBodies/Branch" }
-      responses:
-        "202": { $ref: "#/components/responses/Job" }
-        default: { $ref: "#/components/responses/Error" }
-  /v1/spaces/{id}/branches/env:
-    post:
-      operationId: branchEnv
-      summary: 在分支上执行本地命令所用的环境变量
+      summary: 退役分支：强制删除工作树与本地分支，注销登记并释放端口
       parameters:
         - $ref: "#/components/parameters/SpaceID"
       requestBody: { $ref: "#/components/requestBodies/Branch" }
       responses:
         "200":
-          description: 环境变量
+          description: 已退役的分支
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Env" }
+              schema: { $ref: "#/components/schemas/RetiredBranch" }
         default: { $ref: "#/components/responses/Error" }
-  /v1/spaces/{id}/branches/data/seed:
+  /v1/spaces/{id}/branches/ports/refresh:
     post:
-      operationId: seedBranchData
-      summary: 开发期按当前分支的基线脚本生成干净基线数据（作业）
+      operationId: refreshPorts
+      summary: 刷新单个分支的端口：换掉被占用的、补齐缺少的、释放不再使用的，并重新改写文件
       parameters:
         - $ref: "#/components/parameters/SpaceID"
       requestBody: { $ref: "#/components/requestBodies/Branch" }
       responses:
-        "202": { $ref: "#/components/responses/Job" }
-        default: { $ref: "#/components/responses/Error" }
-  /v1/spaces/{id}/branches/instance/start:
-    post:
-      operationId: startBranchInstance
-      summary: 开发期构建并启动当前分支的后台调试实例（作业）
-      parameters:
-        - $ref: "#/components/parameters/SpaceID"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/InstanceStartRequest" }
-      responses:
-        "202": { $ref: "#/components/responses/Job" }
-        default: { $ref: "#/components/responses/Error" }
-  /v1/spaces/{id}/branches/instance/stop:
-    post:
-      operationId: stopBranchInstance
-      summary: 开发期停止当前分支的后台调试实例（作业）
-      parameters:
-        - $ref: "#/components/parameters/SpaceID"
-      requestBody: { $ref: "#/components/requestBodies/Branch" }
-      responses:
-        "202": { $ref: "#/components/responses/Job" }
+        "200":
+          description: 刷新结果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RefreshedPorts" }
         default: { $ref: "#/components/responses/Error" }
   /v1/spaces/{id}/prs:
     get:
@@ -205,7 +173,7 @@ paths:
         default: { $ref: "#/components/responses/Error" }
     post:
       operationId: createPR
-      summary: 为已通过自测的分支创建 PR（不触发合并）
+      summary: 为分支创建 PR，提交号取分支当前 HEAD（不触发合并）
       parameters:
         - $ref: "#/components/parameters/SpaceID"
       requestBody:
@@ -239,7 +207,7 @@ paths:
         default: { $ref: "#/components/responses/Error" }
     patch:
       operationId: updatePR
-      summary: 更新 PR 的标题、描述、同步已自测的新提交或变更状态（merged/closed/open）
+      summary: 更新 PR 的标题、描述、把提交号同步为分支当前 HEAD，或变更状态（merged/closed/open）
       parameters:
         - $ref: "#/components/parameters/SpaceID"
         - name: prId
@@ -309,49 +277,6 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Task" }
-        default: { $ref: "#/components/responses/Error" }
-  /v1/jobs:
-    get:
-      operationId: listJobs
-      summary: 按创建时间倒序列出最近的作业；服务器保留全部未结束的作业与最近 200 个已结束作业
-      parameters:
-        - name: space
-          in: query
-          required: false
-          description: 只看这个开发空间的作业
-          schema: { type: string }
-        - name: state
-          in: query
-          required: false
-          description: active 为排队中与运行中，done 为已成功与已失败，all 为全部（缺省）
-          schema: { type: string, enum: [active, done, all] }
-        - name: limit
-          in: query
-          required: false
-          description: 最多返回条数，缺省 50
-          schema: { type: integer, minimum: 1, maximum: 200 }
-      responses:
-        "200":
-          description: 作业列表
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/JobList" }
-        default: { $ref: "#/components/responses/Error" }
-  /v1/jobs/{id}:
-    get:
-      operationId: getJob
-      summary: 查询作业；wait 大于 0 时最多等待这么多秒，直到作业结束
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-        - name: wait
-          in: query
-          required: false
-          schema: { type: integer, minimum: 0, maximum: 300 }
-      responses:
-        "200": { $ref: "#/components/responses/Job" }
         default: { $ref: "#/components/responses/Error" }
   /v1/guides:
     get:
@@ -459,11 +384,6 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
-    Job:
-      description: 作业
-      content:
-        application/json:
-          schema: { $ref: "#/components/schemas/Job" }
   schemas:
     Error:
       type: object
@@ -499,12 +419,6 @@ components:
       required: [branch]
       properties:
         branch: { type: string, description: 分支名，如 012-sync-engine/storage }
-    InstanceStartRequest:
-      type: object
-      required: [branch]
-      properties:
-        branch: { type: string, description: 分支名，如 012-sync-engine/storage }
-        seed: { type: boolean, description: 启动前是否清空数据根并在就绪后执行基线脚本 }
     Location:
       type: object
       required: [space, area]
@@ -514,25 +428,70 @@ components:
           type: string
           enum: [source-repo, branch, other]
         branch: { type: string, description: area 为 branch 时的分支名 }
-    VerifyInfo:
+    PortAssignment:
       type: object
-      required: [commit, result, time]
+      required: [name, port]
       properties:
-        commit: { type: string }
-        result: { type: string, enum: [passed, failed] }
-        reason: { type: string }
-        time: { type: string, format: date-time }
-    BranchStatus:
+        name: { type: string, description: 适配器中的端口名 }
+        port: { type: integer }
+    PortChange:
       type: object
-      required: [name, slot, suffix, portBase, worktree]
+      required: [name]
       properties:
         name: { type: string }
-        slot: { type: integer }
-        suffix: { type: string }
-        portBase: { type: integer }
+        old: { type: integer, description: 原端口；新增的端口没有此字段 }
+        new: { type: integer, description: 新端口；释放的端口没有此字段 }
+    BranchStatus:
+      type: object
+      required: [name, instance, worktree, ports]
+      properties:
+        name: { type: string }
+        instance: { type: string, description: 实例身份 }
         worktree: { type: string }
-        debugRunning: { type: boolean }
-        lastVerify: { $ref: "#/components/schemas/VerifyInfo" }
+        ports:
+          type: array
+          description: 分支名下的端口，按端口名排列
+          items: { $ref: "#/components/schemas/PortAssignment" }
+    OpenedBranch:
+      type: object
+      required: [branch, instance, worktree, commit, ports, files]
+      properties:
+        branch: { type: string }
+        instance: { type: string, description: 实例身份 }
+        worktree: { type: string }
+        commit: { type: string, description: 分支的起点提交 }
+        ports:
+          type: array
+          items: { $ref: "#/components/schemas/PortAssignment" }
+        files:
+          type: array
+          description: 按适配器改写的文件（相对工作树根）
+          items: { type: string }
+    RetiredBranch:
+      type: object
+      required: [branch, releasedPorts]
+      properties:
+        branch: { type: string }
+        releasedPorts:
+          type: array
+          items: { $ref: "#/components/schemas/PortAssignment" }
+    RefreshedPorts:
+      type: object
+      required: [branch, ports, changes, files]
+      properties:
+        branch: { type: string }
+        ports:
+          type: array
+          description: 刷新后分支名下的端口
+          items: { $ref: "#/components/schemas/PortAssignment" }
+        changes:
+          type: array
+          description: 发生变化的端口
+          items: { $ref: "#/components/schemas/PortChange" }
+        files:
+          type: array
+          description: 按适配器重新改写的文件（相对工作树根）
+          items: { type: string }
     Status:
       type: object
       required: [id, root, mainBranch, branches, problems]
@@ -559,7 +518,7 @@ components:
       properties:
         title: { type: string, description: 新标题 }
         description: { type: string, description: 新改动说明（支持 Markdown） }
-        sync: { type: boolean, description: 为 true 时校验当前分支新 HEAD 已通过自测并同步 commit }
+        sync: { type: boolean, description: 为 true 时把 commit 同步为分支当前 HEAD }
         status: { type: string, enum: [open, merged, closed], description: 目标状态 }
         note: { type: string, description: 合并或关闭备注 }
     PullRequest:
@@ -568,7 +527,7 @@ components:
       properties:
         id: { type: string, description: PR 编号，如 pr-001 }
         branch: { type: string }
-        commit: { type: string, description: 提交或同步 PR 时已通过自测的提交号 }
+        commit: { type: string, description: 创建或同步 PR 时分支的 HEAD }
         title: { type: string }
         description: { type: string }
         status: { type: string, enum: [open, merged, closed] }
@@ -580,7 +539,6 @@ components:
         worktree: { type: string, description: 分支工作树路径（分支仍存在时有值） }
         currentHead: { type: string, description: 分支当前 HEAD 提交号（分支仍存在时有值） }
         headMatchesPR: { type: boolean, description: 分支当前 HEAD 是否与 PR 记录的 commit 一致 }
-        lastVerify: { $ref: "#/components/schemas/VerifyInfo" }
     PullRequestList:
       type: object
       required: [items]
@@ -589,42 +547,11 @@ components:
           type: array
           description: PR 列表，按编号倒序
           items: { $ref: "#/components/schemas/PullRequest" }
-    Env:
-      type: object
-      required: [env]
-      properties:
-        env:
-          type: array
-          items: { type: string }
-    Job:
-      type: object
-      required: [id, kind, state, created]
-      properties:
-        id: { type: string }
-        kind: { type: string, enum: [init, open, data-seed, instance-start, instance-stop, verify, retire] }
-        space: { type: string }
-        target: { type: string }
-        state: { type: string, enum: [queued, running, succeeded, failed] }
-        reason: { type: string }
-        result:
-          type: object
-          additionalProperties: true
-        created: { type: string, format: date-time }
-        started: { type: string, format: date-time }
-        finished: { type: string, format: date-time }
-    JobList:
-      type: object
-      required: [items]
-      properties:
-        items:
-          type: array
-          description: 作业，按创建时间倒序
-          items: { $ref: "#/components/schemas/Job" }
     GuideMeta:
       type: object
       required: [name, title, summary, when]
       properties:
-        name: { type: string, description: 指南短名称，如 mindset、usage、adapter、perf }
+        name: { type: string, description: 指南短名称，如 mindset、usage、adapter }
         title: { type: string, description: 指南标题 }
         summary: { type: string, description: 简要说明 }
         when: { type: string, description: 建议阅读时机 }

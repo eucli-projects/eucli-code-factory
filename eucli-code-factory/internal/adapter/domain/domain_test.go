@@ -5,183 +5,165 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-
-	space "eucli-code-factory/internal/space/domain"
 )
 
-func fullCommands() map[string]string {
-	m := map[string]string{}
-	for _, c := range Commands() {
-		m[string(c)] = "tool " + string(c)
+func mustManifest(t *testing.T, in ManifestInput) Manifest {
+	t.Helper()
+	in.Contract = SupportedContract
+	m, err := NewManifest(in)
+	if err != nil {
+		t.Fatalf("NewManifest 失败：%v", err)
 	}
 	return m
 }
 
-func validInput() ManifestInput {
-	return ManifestInput{
-		Contract: SupportedContract,
-		AppName:  "my-app",
-		Ports:    2,
-		Commands: fullCommands(),
-		Exceptions: []ExceptionInput{
-			{Path: "node_modules", Reason: "工具链只能在源码树内生成依赖目录"},
-		},
-		QuickBuildEnv: map[string]string{"CARGO_TARGET_DIR": "${EUCLI_CF_QUICK_BUILD_DIR}"},
-	}
-}
-
-func TestNewManifestAcceptsValidInput(t *testing.T) {
-	m, err := NewManifest(validInput())
-	if err != nil {
+func TestCheckContract(t *testing.T) {
+	if err := CheckContract(SupportedContract); err != nil {
 		t.Fatal(err)
 	}
-	if m.Contract != SupportedContract || len(m.Commands) != len(Commands()) || len(m.Exceptions) != 1 || m.Ports != 2 {
-		t.Fatalf("清单内容不对：%+v", m)
+	if err := CheckContract(3); err == nil || !strings.Contains(err.Error(), "请按契约 4 重写") {
+		t.Errorf("旧契约应提示按契约 4 重写，实际：%v", err)
 	}
-}
-
-func TestNewManifestRejectsUnknownContract(t *testing.T) {
-	for _, bad := range []int{1, 2, 4} {
-		in := validInput()
-		in.Contract = bad
-		if _, err := NewManifest(in); err == nil || !strings.Contains(err.Error(), "契约版本") {
-			t.Fatalf("不认识的契约版本 %d 应当直接报错，实际：%v", bad, err)
+	for _, bad := range []int{0, 5} {
+		if err := CheckContract(bad); err == nil {
+			t.Errorf("契约 %d 应当失败", bad)
 		}
 	}
 }
 
 func TestNewManifestReportsAllProblems(t *testing.T) {
-	in := validInput()
-	in.AppName = "-bad"
-	in.Ports = -1
-	delete(in.Commands, "test")
-	in.Commands["deploy"] = "x"
-	in.Exceptions = append(in.Exceptions, ExceptionInput{Path: "../x", Reason: "r"})
-	in.QuickBuildEnv = map[string]string{
-		"EUCLI_CF_WORKTREE": "x",
-		"A":                 "${HOME}",
-		"B":                 "$EUCLI_CF_PORT_BASE",
-	}
-	_, err := NewManifest(in)
+	_, err := NewManifest(ManifestInput{
+		Contract: SupportedContract,
+		Render: []RenderInput{
+			{Template: "/abs", Target: "ok.env"},
+			{Template: "a/../b", Target: ".git/config"},
+			{Template: "same", Target: "same"},
+			{Template: "t1", Target: "dup.env"},
+		},
+		Replace: []ReplaceInput{
+			{File: `win\path`, Match: "x", Value: "y"},
+			{File: "f", Match: "", Value: "y"},
+			{File: "f", Match: "(", Value: "y"},
+			{File: "f", Match: "x", Value: "{{prot.web}}"},
+			{File: "dup.env", Match: "x", Value: "y"},
+		},
+	})
 	var me *ManifestError
 	if !errors.As(err, &me) {
 		t.Fatalf("应返回 *ManifestError，实际：%v", err)
 	}
-	for _, want := range []string{"app.name", "app.ports", "commands.test", "commands.deploy", "../x",
-		"EUCLI_CF_WORKTREE", "quick-build.env.A", "quick-build.env.B"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("错误信息缺少 %s：%v", want, err)
-		}
+	if len(me.Problems) != 9 {
+		t.Fatalf("应一次报告 9 个问题，实际 %d 个：%v", len(me.Problems), me.Problems)
 	}
 }
 
-func TestContextEnvAndExecEnv(t *testing.T) {
-	l := space.NewLayout("root", "my-app")
-	cell, _ := space.TaskCell("012-a", "x")
-	c := Context{Worktree: "wt", Runtime: l.Runtime(cell), Shared: l.Shared(), Suffix: "012-x", PortBase: 20020, PortCount: 2}
-
-	env := c.Env()
-	if len(env) != len(contextVars) {
-		t.Fatalf("注入变量数 = %d，应为 %d", len(env), len(contextVars))
+func TestSources(t *testing.T) {
+	m := mustManifest(t, ManifestInput{
+		Render:  []RenderInput{{Template: ".env.example", Target: ".env.local"}},
+		Replace: []ReplaceInput{{File: "vite.config.ts", Match: `port: \d+`, Value: "port: {{port.web}}"}, {File: ".env.example", Match: "A", Value: "B"}},
+	})
+	// .env.example 同时是模板与替换对象：清单检查只禁止写入同一文件，读取去重。
+	if got, want := m.Sources(), []string{".env.example", "vite.config.ts"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("Sources = %v，应为 %v", got, want)
 	}
-	for _, want := range []string{"EUCLI_CF_CONTRACT=3", "EUCLI_CF_INSTANCE_SUFFIX=012-x", "EUCLI_CF_PORT_BASE=20020"} {
-		if !contains(env, want) {
-			t.Errorf("注入变量缺少 %s：%v", want, env)
-		}
-	}
+}
 
-	m, err := NewManifest(validInput())
+func TestTemplate(t *testing.T) {
+	tpl, err := ParseTemplate(`{"web": {{port.web}}, "api": {{ port.api }}, "id": "{{instance}}", "b": "{{branch}}", "again": {{port.web}}}`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	exec := m.ExecEnv(c)
-	if want := "CARGO_TARGET_DIR=" + c.Runtime.QuickBuild; !contains(exec, want) {
-		t.Errorf("快速构建变量应展开为 %s：%v", want, exec)
+	if got, want := tpl.Ports(), []string{"api", "web"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("Ports = %v，应为 %v", got, want)
 	}
-}
-
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
-}
-
-func TestInterpret(t *testing.T) {
-	ok, err := Interpret(CmdStart, 0, []byte(`  {"status":"ok","data":{"pid":1234}}`+"\n"))
+	out, err := tpl.Render(Vars{Branch: "012-a/x", Instance: "012-x", Ports: map[string]int{"web": 20000, "api": 20001}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ok.Status != StatusOK || string(ok.Data) != `{"pid":1234}` {
-		t.Fatalf("结果不对：%+v", ok)
+	if want := `{"web": 20000, "api": 20001, "id": "012-x", "b": "012-a/x", "again": 20000}`; out != want {
+		t.Fatalf("渲染结果 = %s，应为 %s", out, want)
 	}
-	failed, err := Interpret(CmdTest, 1, []byte(`{"status":"failed","reason":"3 项不通过"}`))
-	if err != nil || failed.Reason != "3 项不通过" {
-		t.Fatalf("失败结果解读不对：%+v，%v", failed, err)
+	if _, err := tpl.Render(Vars{Ports: map[string]int{"web": 1}}); err == nil {
+		t.Error("引用的端口没有值时应当失败")
 	}
-	if na, err := Interpret(CmdSeed, 0, []byte(`{"status":"not-applicable"}`)); err != nil || na.Status != StatusNotApplicable {
-		t.Fatalf("不适用结果解读不对：%+v，%v", na, err)
-	}
-
-	violations := map[string]struct {
-		code int
-		out  string
-	}{
-		"空输出":        {0, " "},
-		"不是 JSON":    {0, "done"},
-		"数组":         {0, `[1]`},
-		"两个对象":       {0, `{"status":"ok"}{"status":"ok"}`},
-		"未知字段":       {0, `{"status":"ok","extra":1}`},
-		"状态不合法":      {0, `{"status":"good"}`},
-		"退出码 0 却失败":  {0, `{"status":"failed","reason":"x"}`},
-		"退出码非 0 却成功": {2, `{"status":"ok"}`},
-		"失败没有原因":     {1, `{"status":"failed"}`},
-		"null":       {0, `null`},
-	}
-	for label, c := range violations {
-		_, err := Interpret(CmdBuild, c.code, []byte(c.out))
-		var cv *ContractViolation
-		if !errors.As(err, &cv) {
-			t.Errorf("%s：应判为违反契约，实际：%v", label, err)
+	for _, bad := range []string{"{{prot.web}}", "{{port.Web}}", "{{port.}}", "{{}}", "{{ unknown }}"} {
+		if _, err := ParseTemplate(bad); err == nil {
+			t.Errorf("ParseTemplate(%q) 应当失败", bad)
 		}
+	}
+	if _, err := ParseTemplate("没有变量 { 单个括号 } 原样保留"); err != nil {
+		t.Errorf("普通花括号不应报错：%v", err)
 	}
 }
 
-func TestExceptions(t *testing.T) {
-	var exs []Exception
-	for _, p := range []string{"node_modules", "**/__pycache__", "*.log"} {
-		e, err := NewException(p, "测试")
-		if err != nil {
-			t.Fatal(err)
-		}
-		exs = append(exs, e)
+func TestPrepareAndRender(t *testing.T) {
+	m := mustManifest(t, ManifestInput{
+		Render:  []RenderInput{{Template: ".env.example", Target: ".env.local"}},
+		Replace: []ReplaceInput{{File: "vite.config.ts", Match: `port: \d+`, Value: "port: {{port.web}}"}},
+	})
+	files := map[string][]byte{
+		".env.example":   []byte("API_PORT={{port.api}}\nAPP_ID=my-app-{{instance}}\n"),
+		"vite.config.ts": []byte("export default { server: { port: 5173 } }\n"),
 	}
-	ignored := []string{
-		"node_modules/",         // 根目录下，已登记
-		"node_modules/pkg/a.js", // 上级目录已登记
-		"web/node_modules",      // 只登记了根目录下的 node_modules
-		"__pycache__",           // ** 匹配零层
-		"src/app/__pycache__/x.pyc",
-		"build.log",     // 根目录下的 *.log
-		"logs/run.log",  // * 只匹配一层
-		".pytest_cache", // 未登记
+	p, err := Prepare(m, files)
+	if err != nil {
+		t.Fatal(err)
 	}
-	got := Unregistered(ignored, exs)
-	want := []string{".pytest_cache", "logs/run.log", "web/node_modules"}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("Unregistered = %v，应为 %v", got, want)
+	if got, want := p.PortNames(), []string{"api", "web"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("PortNames = %v，应为 %v", got, want)
+	}
+	writes, err := p.Render(Vars{Branch: "012-a/x", Instance: "012-x", Ports: map[string]int{"api": 20001, "web": 20000}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Write{
+		{Path: ".env.local", Content: []byte("API_PORT=20001\nAPP_ID=my-app-012-x\n")},
+		{Path: "vite.config.ts", Content: []byte("export default { server: { port: 20000 } }\n")},
+	}
+	if !reflect.DeepEqual(writes, want) {
+		t.Fatalf("写入不对：\n%q\n%q", writes, want)
+	}
+
+	// 替换后的文件仍能被同一条规则命中：刷新端口时可以重新执行。
+	again, err := Prepare(m, map[string][]byte{".env.example": files[".env.example"], "vite.config.ts": writes[1].Content})
+	if err != nil {
+		t.Fatalf("改写后的文件应能再次预检通过：%v", err)
+	}
+	if _, err := again.Render(Vars{Ports: map[string]int{"api": 1, "web": 2}}); err != nil {
+		t.Fatal(err)
 	}
 }
 
-func TestNewExceptionRejectsInvalid(t *testing.T) {
-	for _, p := range []string{"", "/abs", `a\b`, "a//b", "../x", "a/./b", "[bad"} {
-		if _, err := NewException(p, "原因"); err == nil {
-			t.Errorf("NewException(%q) 应当失败", p)
-		}
+func TestPrepareReportsAllProblems(t *testing.T) {
+	m := mustManifest(t, ManifestInput{
+		Render: []RenderInput{{Template: "missing.tpl", Target: "a"}, {Template: "bad.tpl", Target: "b"}},
+		Replace: []ReplaceInput{
+			{File: "missing.txt", Match: "x", Value: "y"},
+			{File: "none.txt", Match: "PORT=\\d+", Value: "y"},
+			{File: "many.txt", Match: "PORT=\\d+", Value: "y"},
+		},
+	})
+	_, err := Prepare(m, map[string][]byte{
+		"bad.tpl":  []byte("{{oops}}"),
+		"none.txt": []byte("nothing here"),
+		"many.txt": []byte("PORT=1\nPORT=2\n"),
+	})
+	var pe *PlanError
+	if !errors.As(err, &pe) {
+		t.Fatalf("应返回 *PlanError，实际：%v", err)
 	}
-	if _, err := NewException("node_modules", " "); err == nil {
-		t.Error("缺少 reason 应当失败")
+	if len(pe.Problems) != 5 {
+		t.Fatalf("应一次报告 5 个问题，实际 %d 个：%v", len(pe.Problems), pe.Problems)
+	}
+}
+
+func TestEmptyManifestPlansNothing(t *testing.T) {
+	p, err := Prepare(Manifest{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writes, err := p.Render(Vars{})
+	if err != nil || len(writes) != 0 || len(p.PortNames()) != 0 {
+		t.Fatalf("空清单不应产生任何写入或端口：%v %v %v", writes, p.PortNames(), err)
 	}
 }

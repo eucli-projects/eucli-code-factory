@@ -22,12 +22,11 @@ import (
 	"eucli-code-factory/internal/infra/git"
 	"eucli-code-factory/internal/infra/httpapi"
 	"eucli-code-factory/internal/infra/oslock"
+	"eucli-code-factory/internal/infra/portprobe"
 	"eucli-code-factory/internal/infra/repoadapter"
 	"eucli-code-factory/internal/infra/serviceprofile"
 	"eucli-code-factory/internal/infra/store"
-	instanceapp "eucli-code-factory/internal/instance/app"
-	jobapp "eucli-code-factory/internal/job/app"
-	job "eucli-code-factory/internal/job/domain"
+	portapp "eucli-code-factory/internal/port/app"
 	prapp "eucli-code-factory/internal/pr/app"
 	spaceapp "eucli-code-factory/internal/space/app"
 	space "eucli-code-factory/internal/space/domain"
@@ -38,7 +37,7 @@ import (
 var version = "0.1.0-dev"
 
 const usage = `用法：
-  eucli-cfd setup     [--data 目录] [--listen 127.0.0.1:9371] [--max-builds 2]
+  eucli-cfd setup     [--data 目录] [--listen 127.0.0.1:9371]
                       初始化服务器，生成 Key；数据目录默认是程序目录下的 data
   eucli-cfd serve     [--data 目录]   运行服务器；尚未初始化时自动初始化并显示一次 Key
   eucli-cfd reset-key [--data 目录]   重新生成 Key
@@ -107,13 +106,16 @@ func serve(args []string) error {
 	// 首次启动：自动初始化并显示一次 Key，让「装了就能启动」。此后 Key 的权威是服务画像，
 	// 平台连接信息面板可查看；换 Key 用 reset-key。
 	if !store.NewServerData(resolved).Initialized() {
-		created, err := initialize(resolved, initialization{Listen: defaultListen, MaxBuilds: defaultMaxBuilds})
+		created, err := initialize(resolved, initialization{Listen: defaultListen})
 		if err != nil {
 			return fmt.Errorf("首次启动自动初始化失败：%w", err)
 		}
 		logger.Printf("首次启动已完成初始化，Key %s（仅显示这一次；可用 eucli-cfd reset-key 更换，平台连接信息可查看）", created.Key)
 	}
 	data := store.NewServerData(resolved)
+	if err := data.Migrate(); err != nil {
+		return err
+	}
 	cfg, err := data.LoadServerConfig()
 	if errors.Is(err, store.ErrNoServerConfig) {
 		return fmt.Errorf("%w；请先执行 eucli-cfd setup", err)
@@ -139,13 +141,7 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
-	jobs, err := jobapp.NewManager(data, job.Limits{MaxBuilds: cfg.MaxBuilds}, time.Now, newJobID, logger.Printf)
-	if err != nil {
-		return err
-	}
-	defer jobs.Shutdown()
-
-	files, dirs, runner := store.SpaceFiles{}, store.Dirs{}, repoadapter.Runner{}
+	files, dirs := store.SpaceFiles{}, store.Dirs{}
 	spaces := spaceapp.New(spaceapp.Deps{
 		Git: gitClient, Files: files, Dirs: dirs, Directory: data,
 		Lock:      lockFile,
@@ -155,13 +151,10 @@ func serve(args []string) error {
 			branchapp.RegistryInitializer{Registries: files},
 		},
 	})
-	timeouts := instanceapp.DefaultTimeouts()
-	steps := instanceapp.NewSteps(runner, dirs, jobs.AcquireBuild, timeouts)
-	tester := instanceapp.NewTester(steps)
+	ports := portapp.New(portapp.Deps{Store: data, Range: cfg.Ports, Free: portprobe.Free})
 	branches := branchapp.New(branchapp.Deps{
-		Spaces: spaces, Registries: files, Git: gitClient, Adapter: runner,
-		Tester: tester, Dirs: dirs,
-		Now: time.Now, DepsTimeout: timeouts.Deps,
+		Spaces: spaces, Registries: files, Git: gitClient,
+		Adapter: repoadapter.Repo{Git: gitClient}, Ports: ports, Dirs: dirs,
 	})
 	feedbackSvc := feedbackapp.New(data, version, func(cwd string) (string, string, string) {
 		loc, err := spaces.Resolve(cwd)
@@ -177,7 +170,7 @@ func serve(args []string) error {
 	tasks := taskapp.New(taskapp.Deps{Spaces: spaces, Branches: branches, Dirs: dirs})
 	prs := prapp.New(prapp.Deps{Spaces: spaces, Store: files, Branches: branchPRAdapter{branches}, Now: time.Now})
 	handler, err := httpapi.New(httpapi.Deps{Spaces: spaces, Branches: branches, Tasks: tasks,
-		Jobs: jobs, Feedback: feedbackSvc, PRs: prs}, version, fmt.Sprintf("%s（%s）", gitClient.Path(), gitClient.Version())).Handler(httpapi.HashKey(profile.Key))
+		Feedback: feedbackSvc, PRs: prs}, version, fmt.Sprintf("%s（%s）", gitClient.Path(), gitClient.Version())).Handler(httpapi.HashKey(profile.Key))
 	if err != nil {
 		return err
 	}
@@ -217,14 +210,6 @@ func newSpaceID() (space.ID, error) {
 	return space.NewID(b), nil
 }
 
-func newJobID() (job.ID, error) {
-	var b [job.IDBytes]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", err
-	}
-	return job.NewID(b), nil
-}
-
 // branchPRAdapter 把分支用例适配为 PR 用例所需的分支侧能力。
 type branchPRAdapter struct {
 	branches *branchapp.Service
@@ -232,9 +217,9 @@ type branchPRAdapter struct {
 
 var _ prapp.Branches = branchPRAdapter{}
 
-// CheckSubmittable 检查分支能否提交为 PR，返回可提交的提交号。
-func (a branchPRAdapter) CheckSubmittable(ctx context.Context, id space.ID, rawBranch string) (string, error) {
-	return a.branches.CheckSubmittable(ctx, id, rawBranch)
+// Head 返回分支当前的提交号。
+func (a branchPRAdapter) Head(ctx context.Context, id space.ID, rawBranch string) (string, error) {
+	return a.branches.Head(ctx, id, rawBranch)
 }
 
 // Snapshot 读取分支的只读快照并映射为 PR 用例的快照类型。
@@ -243,14 +228,5 @@ func (a branchPRAdapter) Snapshot(ctx context.Context, id space.ID, rawBranch st
 	if err != nil {
 		return prapp.BranchSnapshot{}, err
 	}
-	out := prapp.BranchSnapshot{Exists: snap.Exists, Worktree: snap.Worktree, CurrentHead: snap.CurrentHead}
-	if snap.LastVerify != nil {
-		out.LastVerify = &prapp.VerifySummary{
-			Commit: snap.LastVerify.Commit,
-			Result: snap.LastVerify.Result,
-			Reason: snap.LastVerify.Reason,
-			Time:   snap.LastVerify.Time,
-		}
-	}
-	return out, nil
+	return prapp.BranchSnapshot{Exists: snap.Exists, Worktree: snap.Worktree, CurrentHead: snap.CurrentHead}, nil
 }

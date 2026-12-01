@@ -89,7 +89,7 @@ var methods = map[string]handler{
 		if err != nil {
 			return nil, cfdclient.Unreachable(server, err)
 		}
-		return cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON202, resp.JSONDefault)
+		return cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON201, resp.JSONDefault)
 	},
 	"spaces.register": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
 		p, err := decode[pathParams](raw)
@@ -161,22 +161,7 @@ var methods = map[string]handler{
 		if err != nil {
 			return nil, cfdclient.Unreachable(server, err)
 		}
-		return cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON202, resp.JSONDefault)
-	},
-	"branches.verify": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
-		p, err := branchParamsOf(raw)
-		if err != nil {
-			return nil, err
-		}
-		c, server, err := s.connected()
-		if err != nil {
-			return nil, err
-		}
-		resp, err := c.VerifyBranchWithResponse(ctx, p.Space, api.BranchRequest{Branch: p.Branch})
-		if err != nil {
-			return nil, cfdclient.Unreachable(server, err)
-		}
-		return cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON202, resp.JSONDefault)
+		return cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON201, resp.JSONDefault)
 	},
 	"branches.retire": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
 		p, err := branchParamsOf(raw)
@@ -191,9 +176,9 @@ var methods = map[string]handler{
 		if err != nil {
 			return nil, cfdclient.Unreachable(server, err)
 		}
-		return cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON202, resp.JSONDefault)
+		return cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
 	},
-	"branches.seed": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
+	"branches.refreshPorts": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
 		p, err := branchParamsOf(raw)
 		if err != nil {
 			return nil, err
@@ -202,48 +187,11 @@ var methods = map[string]handler{
 		if err != nil {
 			return nil, err
 		}
-		resp, err := c.SeedBranchDataWithResponse(ctx, p.Space, api.BranchRequest{Branch: p.Branch})
+		resp, err := c.RefreshPortsWithResponse(ctx, p.Space, api.BranchRequest{Branch: p.Branch})
 		if err != nil {
 			return nil, cfdclient.Unreachable(server, err)
 		}
-		return cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON202, resp.JSONDefault)
-	},
-	"branches.instanceStart": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
-		p, err := decode[startInstanceParams](raw)
-		if err != nil {
-			return nil, err
-		}
-		if err := required("space", p.Space); err != nil {
-			return nil, err
-		}
-		if err := required("branch", p.Branch); err != nil {
-			return nil, err
-		}
-		c, server, err := s.connected()
-		if err != nil {
-			return nil, err
-		}
-		seed := p.Seed
-		resp, err := c.StartBranchInstanceWithResponse(ctx, p.Space, api.InstanceStartRequest{Branch: p.Branch, Seed: &seed})
-		if err != nil {
-			return nil, cfdclient.Unreachable(server, err)
-		}
-		return cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON202, resp.JSONDefault)
-	},
-	"branches.instanceStop": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
-		p, err := branchParamsOf(raw)
-		if err != nil {
-			return nil, err
-		}
-		c, server, err := s.connected()
-		if err != nil {
-			return nil, err
-		}
-		resp, err := c.StopBranchInstanceWithResponse(ctx, p.Space, api.BranchRequest{Branch: p.Branch})
-		if err != nil {
-			return nil, cfdclient.Unreachable(server, err)
-		}
-		return cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON202, resp.JSONDefault)
+		return cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
 	},
 	"prs.list": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
 		p, err := decode[listPRsParams](raw)
@@ -412,44 +360,6 @@ var methods = map[string]handler{
 		}
 		return cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
 	},
-	"jobs.list": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
-		p, err := decode[listJobsParams](raw)
-		if err != nil {
-			return nil, err
-		}
-		params := &api.ListJobsParams{Space: p.Space, Limit: p.Limit}
-		if p.State != nil {
-			state := api.ListJobsParamsState(*p.State)
-			params.State = &state
-		}
-		c, server, err := s.connected()
-		if err != nil {
-			return nil, err
-		}
-		resp, err := c.ListJobsWithResponse(ctx, params)
-		if err != nil {
-			return nil, cfdclient.Unreachable(server, err)
-		}
-		return cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
-	},
-	"jobs.get": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
-		p, err := decode[jobParams](raw)
-		if err != nil {
-			return nil, err
-		}
-		if err := required("job", p.Job); err != nil {
-			return nil, err
-		}
-		c, server, err := s.connected()
-		if err != nil {
-			return nil, err
-		}
-		resp, err := c.GetJobWithResponse(ctx, p.Job, &api.GetJobParams{})
-		if err != nil {
-			return nil, cfdclient.Unreachable(server, err)
-		}
-		return cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
-	},
 	"guides.list": func(ctx context.Context, s *Service, _ json.RawMessage) (any, error) {
 		c, server, err := s.connected()
 		if err != nil {
@@ -559,13 +469,6 @@ type branchParams struct {
 	Branch string `json:"branch"`
 }
 
-// startInstanceParams 是 branches.instanceStart 的参数。
-type startInstanceParams struct {
-	Space  string `json:"space"`
-	Branch string `json:"branch"`
-	Seed   bool   `json:"seed"`
-}
-
 // listPRsParams 是 prs.list 的参数。
 type listPRsParams struct {
 	Space  string `json:"space"`
@@ -614,18 +517,6 @@ type createTaskParams struct {
 type archiveTaskParams struct {
 	Space string `json:"space"`
 	Task  string `json:"task"`
-}
-
-// listJobsParams 是 jobs.list 的参数。
-type listJobsParams struct {
-	Space *string `json:"space"`
-	State *string `json:"state"`
-	Limit *int    `json:"limit"`
-}
-
-// jobParams 是 jobs.get 的参数。
-type jobParams struct {
-	Job string `json:"job"`
 }
 
 // nameParams 是只带名称的参数，如 guides.get。

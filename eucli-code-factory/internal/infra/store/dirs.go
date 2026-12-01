@@ -21,7 +21,7 @@ func Canonical(path string) (string, error) {
 	return real, nil
 }
 
-// Dirs 操作运行区等目录。
+// Dirs 操作开发空间中的目录。
 type Dirs struct{}
 
 // Ensure 确保目录存在。
@@ -32,14 +32,6 @@ func (Dirs) Ensure(paths ...string) error {
 		}
 	}
 	return nil
-}
-
-// Reset 删除目录后重建为空目录。
-func (d Dirs) Reset(path string) error {
-	if err := d.Remove(path); err != nil {
-		return err
-	}
-	return d.Ensure(path)
 }
 
 // Remove 删除整棵目录；目录不存在时不报错。

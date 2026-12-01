@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 )
@@ -169,21 +168,7 @@ func TestCloneWorktreesAndStatus(t *testing.T) {
 		t.Fatalf("Head = %s，真 git = %s", head, want)
 	}
 
-	if changes, err := c.Changes(ctx, wt); err != nil || len(changes) != 0 {
-		t.Fatalf("新工作树应当干净：%v，%v", changes, err)
-	}
-	write(t, filepath.Join(wt, "new.txt"), "x")
-	write(t, filepath.Join(wt, "cache", "a.bin"), "x")
-	write(t, filepath.Join(wt, "run.log"), "x")
-	changes, err := c.Changes(ctx, wt)
-	if err != nil || !reflect.DeepEqual(changes, []string{"?? new.txt"}) {
-		t.Fatalf("未跟踪文件应算作改动，被忽略的文件不算：%v，%v", changes, err)
-	}
-	ignored, err := c.IgnoredPaths(ctx, wt)
-	if err != nil || !reflect.DeepEqual(ignored, []string{"cache/", "run.log"}) {
-		t.Fatalf("忽略路径不对：%v，%v", ignored, err)
-	}
-
+	write(t, filepath.Join(wt, "new.txt"), "未提交的改动随工作树一起丢弃")
 	if err := c.RemoveWorktree(ctx, repo, wt); err != nil {
 		t.Fatal(err)
 	}
@@ -207,12 +192,35 @@ func TestDetachedHead(t *testing.T) {
 	}
 }
 
-func TestParseStatusSkipsRenameSource(t *testing.T) {
-	out := "R  new.txt\x00old.txt\x00?? b.txt\x00!! cache/\x00"
-	got := parseStatus(out)
-	want := []statusEntry{{"R ", "new.txt"}, {"??", "b.txt"}, {"!!", "cache/"}}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("parseStatus = %+v", got)
+func TestResolveCommitAndShowFile(t *testing.T) {
+	ctx := context.Background()
+	c := newClient(t)
+	src := newSource(t)
+	first := strings.TrimSpace(raw(t, src, "rev-parse", "HEAD"))
+	second := commitFile(t, src, ".dev-tools/adapter.toml", "contract = 4\n")
+
+	got, err := c.ResolveCommit(ctx, src, "trunk")
+	if err != nil || got != second {
+		t.Fatalf("ResolveCommit(trunk) = %q，%v；应为 %s", got, err, second)
+	}
+	if _, err := c.ResolveCommit(ctx, src, "no-such-branch"); err == nil {
+		t.Fatal("不存在的引用应当报错")
+	}
+
+	data, ok, err := c.ShowFile(ctx, src, second, ".dev-tools/adapter.toml")
+	if err != nil || !ok || string(data) != "contract = 4\n" {
+		t.Fatalf("应读到提交中的文件：%q %v %v", data, ok, err)
+	}
+	if _, ok, err := c.ShowFile(ctx, src, first, ".dev-tools/adapter.toml"); err != nil || ok {
+		t.Fatalf("早先的提交中没有这个文件，应返回 false：%v %v", ok, err)
+	}
+	if _, _, err := c.ShowFile(ctx, src, second, ".dev-tools"); err == nil {
+		t.Fatal("目录不是普通文件，应当报错")
+	}
+	// 工作区里未提交的改动不影响按提交读取。
+	write(t, filepath.Join(src, ".dev-tools", "adapter.toml"), "changed\n")
+	if data, _, _ := c.ShowFile(ctx, src, second, ".dev-tools/adapter.toml"); string(data) != "contract = 4\n" {
+		t.Fatalf("应读提交中的内容而不是工作区：%q", data)
 	}
 }
 

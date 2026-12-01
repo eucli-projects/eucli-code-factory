@@ -13,7 +13,7 @@ import (
 	"eucli-code-factory/internal/api"
 )
 
-// DefaultTimeout 是单次请求的超时；要大于服务器单次等待作业的上限（300 秒）。
+// DefaultTimeout 是单次请求的超时。所有操作同步执行，最慢的是创建开发空间时克隆源码仓库，上限按此留足。
 const DefaultTimeout = 6 * time.Minute
 
 // 本地高频并发轮询（如总览页多开发空间并发查询）需要足够大的单主机空闲连接池，

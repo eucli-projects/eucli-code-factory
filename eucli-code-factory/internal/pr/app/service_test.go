@@ -58,11 +58,11 @@ func (m *memStore) SavePRs(_ string, board *pr.Board) error {
 	return nil
 }
 
-// fakeBranches 用内存模拟分支侧检查：可提交提交号、分支快照与退役（登记表中移除）状态。
+// fakeBranches 用内存模拟分支侧信息：当前提交号、分支快照与退役（登记表中移除）状态。
 type fakeBranches struct {
 	commits   map[string]string
 	snapshots map[string]BranchSnapshot
-	submitErr error
+	headErr   error
 	snapErr   error
 	calls     map[string]int
 }
@@ -71,14 +71,14 @@ func newFakeBranches() *fakeBranches {
 	return &fakeBranches{commits: map[string]string{}, snapshots: map[string]BranchSnapshot{}, calls: map[string]int{}}
 }
 
-func (f *fakeBranches) CheckSubmittable(_ context.Context, _ space.ID, rawBranch string) (string, error) {
-	f.calls["CheckSubmittable:"+rawBranch]++
-	if f.submitErr != nil {
-		return "", f.submitErr
+func (f *fakeBranches) Head(_ context.Context, _ space.ID, rawBranch string) (string, error) {
+	f.calls["Head:"+rawBranch]++
+	if f.headErr != nil {
+		return "", f.headErr
 	}
 	commit, ok := f.commits[rawBranch]
 	if !ok {
-		return "", fmt.Errorf("分支 %s 的当前提交没有自测通过记录", rawBranch)
+		return "", fmt.Errorf("分支 %s 未登记", rawBranch)
 	}
 	return commit, nil
 }
@@ -97,7 +97,6 @@ func (f *fakeBranches) registered(rawBranch, head string) {
 		Exists:      true,
 		Worktree:    "wt/" + rawBranch,
 		CurrentHead: head,
-		LastVerify:  &VerifySummary{Commit: head, Result: "passed", Time: now},
 	}
 }
 
@@ -145,7 +144,7 @@ func TestCreate(t *testing.T) {
 		t.Fatalf("创建的 PR 不对：%+v", view.PR)
 	}
 	if !view.BranchExists || view.Worktree != "wt/012-a/x" || view.CurrentHead != commit('a') ||
-		!view.HeadMatchesPR || view.LastVerify == nil {
+		!view.HeadMatchesPR {
 		t.Fatalf("动态字段不对：%+v", view)
 	}
 	if f.store.saves != 1 || len(f.store.board.State().Items) != 1 {
@@ -153,15 +152,15 @@ func TestCreate(t *testing.T) {
 	}
 }
 
-func TestCreateRejectsUnsubmittedBranchAndKeepsLedger(t *testing.T) {
+func TestCreateRejectsUnregisteredBranchAndKeepsLedger(t *testing.T) {
 	f := newFixture(t)
 	f.branches.registered("012-a/x", commit('a'))
 
 	_, err := f.svc.Create(context.Background(), spaceID, CreateInput{
 		Branch: "012-a/y", Title: "标题", Description: "描述",
 	})
-	if err == nil || !strings.Contains(err.Error(), "没有自测通过记录") {
-		t.Fatalf("未自测的分支应被拦截：%v", err)
+	if err == nil || !strings.Contains(err.Error(), "未登记") {
+		t.Fatalf("未登记的分支应被拦截：%v", err)
 	}
 	if f.store.saves != 0 || len(f.store.board.State().Items) != 0 {
 		t.Fatal("失败时不应写入账本")
@@ -242,7 +241,6 @@ func TestListComputesDynamicFields(t *testing.T) {
 	f.create(t, "012-a/x", "标题")
 	f.branches.snapshots["012-a/x"] = BranchSnapshot{
 		Exists: true, Worktree: "wt/012-a/x", CurrentHead: commit('b'),
-		LastVerify: &VerifySummary{Commit: commit('b'), Result: "passed", Time: now},
 	}
 	views, err := f.svc.List(context.Background(), spaceID, pr.Filter{})
 	if err != nil || len(views) != 1 {
@@ -305,15 +303,15 @@ func TestUpdateTextAndSync(t *testing.T) {
 	}
 }
 
-func TestUpdateSyncRejectsUnsubmittedHead(t *testing.T) {
+func TestUpdateSyncRejectsUnregisteredBranch(t *testing.T) {
 	f := newFixture(t)
 	f.branches.registered("012-a/x", commit('a'))
 	view := f.create(t, "012-a/x", "标题")
 
 	delete(f.branches.commits, "012-a/x")
 	if _, err := f.svc.Update(context.Background(), spaceID, view.PR.ID, UpdateInput{Sync: true}); err == nil ||
-		!strings.Contains(err.Error(), "没有自测通过记录") {
-		t.Fatalf("未自测的新 HEAD 应被拦截：%v", err)
+		!strings.Contains(err.Error(), "未登记") {
+		t.Fatalf("分支已不在登记表中时同步应失败：%v", err)
 	}
 	if f.store.board.State().Items[0].Commit != commit('a') {
 		t.Fatal("同步失败不应改动提交号")
@@ -372,7 +370,7 @@ func TestRetiredBranchView(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.BranchExists || got.Worktree != "" || got.CurrentHead != "" || got.HeadMatchesPR || got.LastVerify != nil {
+	if got.BranchExists || got.Worktree != "" || got.CurrentHead != "" || got.HeadMatchesPR {
 		t.Fatalf("退役后的动态字段应全部为空：%+v", got)
 	}
 	if got.PR.Status != pr.StatusOpen {

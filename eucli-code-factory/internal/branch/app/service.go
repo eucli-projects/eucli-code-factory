@@ -1,20 +1,16 @@
-// Package app 实现分支的用例：开分支、自测、提交检查、退役、取得执行环境、查看状态。
+// Package app 实现分支的用例：开分支、退役、刷新端口、查看状态，以及供 PR 与任务使用的只读查询。
 package app
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 
 	adapter "eucli-code-factory/internal/adapter/domain"
 	branch "eucli-code-factory/internal/branch/domain"
-	instanceapp "eucli-code-factory/internal/instance/app"
-	instance "eucli-code-factory/internal/instance/domain"
 	spaceapp "eucli-code-factory/internal/space/app"
 	space "eucli-code-factory/internal/space/domain"
 )
@@ -23,8 +19,7 @@ import (
 type Git interface {
 	CurrentBranch(ctx context.Context, dir string) (string, error)
 	Head(ctx context.Context, dir string) (string, error)
-	Changes(ctx context.Context, dir string) ([]string, error)
-	IgnoredPaths(ctx context.Context, dir string) ([]string, error)
+	ResolveCommit(ctx context.Context, repo, ref string) (string, error)
 	BranchExists(ctx context.Context, repo, branch string) (bool, error)
 	AddWorktree(ctx context.Context, repo, path, branch, startPoint string) error
 	RemoveWorktree(ctx context.Context, repo, path string) error
@@ -45,38 +40,36 @@ type Registries interface {
 	SaveRegistry(root string, r *branch.Registry) error
 }
 
-// Adapter 读取适配器清单并执行适配器命令。
+// Adapter 读取适配器相关文件并写入改写结果。路径一律相对工作树根、以 / 分隔。
 type Adapter interface {
-	instanceapp.Adapter
-	LoadManifest(worktree string) (adapter.Manifest, error)
+	ReadAtCommit(ctx context.Context, repo, commit, rel string) ([]byte, bool, error)
+	ReadInWorktree(dir, rel string) ([]byte, bool, error)
+	ParseManifest(data []byte, source string) (adapter.Manifest, error)
+	Write(dir string, writes []adapter.Write) error
+}
+
+// Ports 是全局端口分配能力，端口按“开发空间 ID + 分支名”归属。
+type Ports interface {
+	Ensure(space, branch string, names []string) (map[string]int, error)
+	Release(space, branch string) (map[string]int, error)
+	Of(space, branch string) (map[string]int, error)
+	OfSpace(space string) (map[string]map[string]int, error)
 }
 
 // Dirs 操作目录。
 type Dirs interface {
-	Ensure(paths ...string) error
-	Remove(path string) error
 	RemoveIfEmpty(path string) error
 	Exists(path string) (bool, error)
 }
 
-// Tester 执行门禁实例测试与开发期数据准备/调试实例控制。
-type Tester interface {
-	Run(ctx context.Context, m adapter.Manifest, c adapter.Context) error
-	RunDataSeed(ctx context.Context, m adapter.Manifest, c adapter.Context) (applicable bool, err error)
-	StartDebug(ctx context.Context, m adapter.Manifest, c adapter.Context, withSeed bool) (applicable bool, startData json.RawMessage, err error)
-	StopDebug(ctx context.Context, m adapter.Manifest, c adapter.Context) error
-}
-
 // Deps 汇集分支用例依赖的外部能力。
 type Deps struct {
-	Spaces      Spaces
-	Registries  Registries
-	Git         Git
-	Adapter     Adapter
-	Tester      Tester
-	Dirs        Dirs
-	Now         func() time.Time
-	DepsTimeout time.Duration
+	Spaces     Spaces
+	Registries Registries
+	Git        Git
+	Adapter    Adapter
+	Ports      Ports
+	Dirs       Dirs
 }
 
 // Service 实现分支用例。
@@ -97,35 +90,19 @@ func (r RegistryInitializer) InitSpace(_ context.Context, sp spaceapp.Space) err
 	return r.Registries.SaveRegistry(sp.Layout.Root(), branch.NewRegistry())
 }
 
-// BranchesForTask 返回开发空间登记表中属于指定任务的活跃分支名（不含已退役分支）。
-// 调用方可在开发空间串行化内或只读查询中直接调用，不重复进入串行化。
-func (s *Service) BranchesForTask(spaceRoot, taskName string) ([]string, error) {
-	reg, err := s.d.Registries.LoadRegistry(spaceRoot)
-	if err != nil {
-		return nil, err
-	}
-	var out []string
-	for _, b := range reg.Entries() {
-		if b.Name.Task() == taskName {
-			out = append(out, b.Name.String())
-		}
-	}
-	return out, nil
-}
-
 // Opened 是开分支的结果。
 type Opened struct {
-	Branch     string `json:"branch"`
-	Slot       int    `json:"slot"`
-	Suffix     string `json:"suffix"`
-	PortBase   int    `json:"portBase"`
-	Worktree   string `json:"worktree"`
-	DepsStatus string `json:"depsStatus"` // ok、not-applicable 或 failed
-	DepsReason string `json:"depsReason,omitempty"`
+	Branch   string
+	Instance string
+	Worktree string
+	Commit   string         // 分支的起点提交
+	Ports    map[string]int // 端口名 → 端口
+	Files    []string       // 按适配器改写的文件
 }
 
-// Open 从 main 开出分支：登记并分配槽位、创建工作树与运行区，然后准备依赖。
-// 依赖准备失败不撤销分支：适配器可能需要在这个分支上修复；结果中如实报告失败原因。
+// Open 从 main 当前提交开出分支：先按起点提交中的适配器预检，再分配端口、创建工作树、改写文件并登记。
+// 改写以工作树实际检出的内容为准（保留换行转换等检出行为），预检只用于在动手之前发现问题。
+// 任一步失败都撤销本次已做的部分，不留下半个分支。
 func (s *Service) Open(ctx context.Context, id space.ID, raw string) (Opened, error) {
 	name, err := branch.ParseName(raw)
 	if err != nil {
@@ -137,9 +114,8 @@ func (s *Service) Open(ctx context.Context, id space.ID, raw string) (Opened, er
 	}
 	root, repo := sp.Layout.Root(), sp.Layout.SourceRepo()
 	wt := sp.Layout.Worktree(name.Cell())
-	rt := sp.Layout.Runtime(name.Cell())
 
-	var entry branch.Entry
+	var opened Opened
 	err = s.d.Spaces.Serialize(id, func() error {
 		reg, err := s.d.Registries.LoadRegistry(root)
 		if err != nil {
@@ -148,7 +124,7 @@ func (s *Service) Open(ctx context.Context, id space.ID, raw string) (Opened, er
 		if err := s.checkConsistency(ctx, sp, reg); err != nil {
 			return err
 		}
-		if entry, err = reg.Open(name, sp.Config.Ports); err != nil {
+		if err := reg.Open(name); err != nil {
 			return err
 		}
 		if exists, err := s.d.Git.BranchExists(ctx, repo, name.String()); err != nil {
@@ -156,448 +132,146 @@ func (s *Service) Open(ctx context.Context, id space.ID, raw string) (Opened, er
 		} else if exists {
 			return fmt.Errorf("git 中已有分支 %s，但登记表中没有它；请先处理这个分支", name)
 		}
-		if err := s.d.Git.AddWorktree(ctx, repo, wt, name.String(), sp.Config.MainBranch); err != nil {
+		commit, err := s.d.Git.ResolveCommit(ctx, repo, sp.Config.MainBranch)
+		if err != nil {
 			return err
 		}
-		if err := s.d.Dirs.Ensure(rt.Build, rt.Instance, rt.Deps, rt.QuickBuild, rt.Tools); err != nil {
-			return errors.Join(err, s.undoWorktree(ctx, repo, wt, name))
+		plan, err := s.planAtCommit(ctx, repo, commit)
+		if err != nil {
+			return err
+		}
+		ports, err := s.d.Ports.Ensure(id.String(), name.String(), plan.PortNames())
+		if err != nil {
+			return err
+		}
+		undoPorts := func(cause error) error {
+			_, rerr := s.d.Ports.Release(id.String(), name.String())
+			return errors.Join(cause, rerr)
+		}
+		if err := s.d.Git.AddWorktree(ctx, repo, wt, name.String(), commit); err != nil {
+			return undoPorts(err)
+		}
+		undoAll := func(cause error) error {
+			return undoPorts(errors.Join(cause, s.undoWorktree(ctx, repo, wt, name)))
+		}
+		writes, err := s.renderInWorktree(wt, name, ports, plan.PortNames())
+		if err != nil {
+			return undoAll(err)
+		}
+		if err := s.d.Adapter.Write(wt, writes); err != nil {
+			return undoAll(err)
 		}
 		if err := s.d.Registries.SaveRegistry(root, reg); err != nil {
-			return errors.Join(err, s.undoWorktree(ctx, repo, wt, name))
+			return undoAll(err)
 		}
+		opened = Opened{Branch: name.String(), Instance: name.Instance().String(), Worktree: wt,
+			Commit: commit, Ports: ports, Files: paths(writes)}
 		return nil
 	})
 	if err != nil {
 		return Opened{}, err
 	}
-
-	base, _ := instance.PortsFor(sp.Config.Ports, entry.Slot, 0)
-	opened := Opened{Branch: name.String(), Slot: entry.Slot, Suffix: name.InstanceSuffix().String(),
-		PortBase: base.Base, Worktree: wt}
-	out, err := s.prepareDeps(ctx, sp, entry, wt)
-	if err != nil {
-		opened.DepsStatus, opened.DepsReason = string(adapter.StatusFailed), err.Error()
-		return opened, nil
-	}
-	opened.DepsStatus, opened.DepsReason = string(out.Status), out.Reason
 	return opened, nil
+}
+
+// renderInWorktree 按工作树中的适配器与文件渲染改写结果；引用的端口必须与预检时一致。
+func (s *Service) renderInWorktree(wt string, name branch.Name, ports map[string]int, want []string) ([]adapter.Write, error) {
+	plan, err := s.planInWorktree(wt)
+	if err != nil {
+		return nil, err
+	}
+	if got := plan.PortNames(); strings.Join(got, ",") != strings.Join(want, ",") {
+		return nil, fmt.Errorf("工作树中适配器引用的端口 %v 与起点提交中的 %v 不一致", got, want)
+	}
+	return plan.Render(vars(name, ports))
+}
+
+// planAtCommit 读取提交中的适配器清单与它引用的文件并预检。没有适配器时返回空计划。
+func (s *Service) planAtCommit(ctx context.Context, repo, commit string) (adapter.Plan, error) {
+	return s.plan(func(rel string) ([]byte, bool, error) {
+		return s.d.Adapter.ReadAtCommit(ctx, repo, commit, rel)
+	}, fmt.Sprintf("%s（提交 %s）", adapter.ManifestPath, short(commit)))
+}
+
+// planInWorktree 读取工作树中的适配器清单与它引用的文件并预检。没有适配器时返回空计划。
+func (s *Service) planInWorktree(wt string) (adapter.Plan, error) {
+	return s.plan(func(rel string) ([]byte, bool, error) {
+		return s.d.Adapter.ReadInWorktree(wt, rel)
+	}, filepath.Join(wt, filepath.FromSlash(adapter.ManifestPath)))
+}
+
+func (s *Service) plan(read func(rel string) ([]byte, bool, error), source string) (adapter.Plan, error) {
+	data, ok, err := read(adapter.ManifestPath)
+	if err != nil {
+		return adapter.Plan{}, err
+	}
+	var m adapter.Manifest
+	if ok {
+		if m, err = s.d.Adapter.ParseManifest(data, source); err != nil {
+			return adapter.Plan{}, err
+		}
+	}
+	files := map[string][]byte{}
+	for _, rel := range m.Sources() {
+		content, ok, err := read(rel)
+		if err != nil {
+			return adapter.Plan{}, err
+		}
+		if ok {
+			files[rel] = content
+		}
+	}
+	return adapter.Prepare(m, files)
+}
+
+func vars(name branch.Name, ports map[string]int) adapter.Vars {
+	return adapter.Vars{Branch: name.String(), Instance: name.Instance().String(), Ports: ports}
+}
+
+func paths(writes []adapter.Write) []string {
+	out := make([]string, 0, len(writes))
+	for _, w := range writes {
+		out = append(out, w.Path)
+	}
+	sort.Strings(out)
+	return out
 }
 
 func (s *Service) undoWorktree(ctx context.Context, repo, wt string, name branch.Name) error {
 	return errors.Join(s.d.Git.RemoveWorktree(ctx, repo, wt), s.d.Git.DeleteBranch(ctx, repo, name.String()))
 }
 
-func (s *Service) prepareDeps(ctx context.Context, sp spaceapp.Space, entry branch.Entry, wt string) (adapter.Outcome, error) {
-	m, err := s.d.Adapter.LoadManifest(wt)
-	if err != nil {
-		return adapter.Outcome{}, err
-	}
-	c, err := s.context(sp, entry, m)
-	if err != nil {
-		return adapter.Outcome{}, err
-	}
-	logPath := filepath.Join(c.Runtime.Tools, "open", "deps.log")
-	return s.d.Adapter.Run(ctx, m, adapter.CmdDeps, c, s.d.DepsTimeout, logPath)
+// Retired 是退役的结果。
+type Retired struct {
+	Branch        string
+	ReleasedPorts map[string]int
 }
 
-// context 组装注入给适配器命令的信息。
-func (s *Service) context(sp spaceapp.Space, entry branch.Entry, m adapter.Manifest) (adapter.Context, error) {
-	return instance.AdapterContext(sp.Layout, entry.Name.Cell(), entry.Slot, entry.Name.InstanceSuffix(), sp.Config.Ports, m.Ports)
-}
-
-// DataSeeded 是开发期按当前分支基线脚本生成数据的结果。
-type DataSeeded struct {
-	Branch     string `json:"branch"`
-	Applicable bool   `json:"applicable"`
-	DataRoot   string `json:"dataRoot"`
-}
-
-// DebugStarted 是开发期启动调试实例的结果。
-type DebugStarted struct {
-	Branch     string          `json:"branch"`
-	Applicable bool            `json:"applicable"`
-	Suffix     string          `json:"suffix"`
-	PortBase   int             `json:"portBase"`
-	PortCount  int             `json:"portCount"`
-	DataRoot   string          `json:"dataRoot"`
-	StartData  json.RawMessage `json:"startData,omitempty"`
-}
-
-// DebugStopped 是开发期停止调试实例的结果。
-type DebugStopped struct {
-	Branch  string `json:"branch"`
-	Stopped bool   `json:"stopped"` // 本次是否实际停止了运行中的调试实例
-}
-
-// DataSeed 在开发期用当前分支的基线数据脚本重新生成基线数据（允许工作树存在未提交改动，不写自测记录）。
-// 开始前若该分支有运行中的调试实例则先自动停止。
-func (s *Service) DataSeed(ctx context.Context, id space.ID, raw string) (DataSeeded, error) {
-	sp, reg, entry, wt, err := s.openBranch(ctx, id, raw)
-	if err != nil {
-		return DataSeeded{}, err
-	}
-	if reg.DebugRunning(entry.Name) {
-		if err := s.stopDebug(ctx, id, sp, entry, wt); err != nil {
-			return DataSeeded{}, fmt.Errorf("生成基线数据前停止调试实例失败：%w", err)
-		}
-	}
-	m, c, err := s.loadContext(sp, entry, wt)
-	if err != nil {
-		return DataSeeded{}, err
-	}
-	applicable, err := s.d.Tester.RunDataSeed(ctx, m, c)
-	if err != nil {
-		return DataSeeded{}, fmt.Errorf("%w（日志：%s）", err, instanceapp.SeedLogDir(c))
-	}
-	return DataSeeded{Branch: entry.Name.String(), Applicable: applicable, DataRoot: c.Runtime.Instance}, nil
-}
-
-// InstanceStart 在开发期构建并启动当前分支的调试实例挂在后台运行（允许工作树存在未提交改动，不写自测记录）。
-// 若已有运行中的调试实例则先自动停止；withSeed 为真时先清空数据根并在就绪后执行 seed。
-func (s *Service) InstanceStart(ctx context.Context, id space.ID, raw string, withSeed bool) (DebugStarted, error) {
-	sp, reg, entry, wt, err := s.openBranch(ctx, id, raw)
-	if err != nil {
-		return DebugStarted{}, err
-	}
-	if reg.DebugRunning(entry.Name) {
-		if err := s.stopDebug(ctx, id, sp, entry, wt); err != nil {
-			return DebugStarted{}, fmt.Errorf("启动前停止旧调试实例失败：%w", err)
-		}
-	}
-	m, c, err := s.loadContext(sp, entry, wt)
-	if err != nil {
-		return DebugStarted{}, err
-	}
-	applicable, startData, err := s.d.Tester.StartDebug(ctx, m, c, withSeed)
-	if err != nil {
-		return DebugStarted{}, fmt.Errorf("%w（日志：%s）", err, instanceapp.DebugLogDir(c))
-	}
-	if !applicable {
-		return DebugStarted{
-			Branch: entry.Name.String(), Applicable: false, Suffix: c.Suffix,
-			PortBase: c.PortBase, PortCount: c.PortCount, DataRoot: c.Runtime.Instance,
-		}, nil
-	}
-	if err := s.setDebugRunning(id, sp.Layout.Root(), entry.Name, true); err != nil {
-		return DebugStarted{}, errors.Join(err, s.d.Tester.StopDebug(ctx, m, c))
-	}
-	return DebugStarted{
-		Branch: entry.Name.String(), Applicable: true, Suffix: c.Suffix,
-		PortBase: c.PortBase, PortCount: c.PortCount, DataRoot: c.Runtime.Instance, StartData: startData,
-	}, nil
-}
-
-// InstanceStop 停止当前分支运行中的调试实例；未运行时幂等返回成功。
-func (s *Service) InstanceStop(ctx context.Context, id space.ID, raw string) (DebugStopped, error) {
-	sp, reg, entry, wt, err := s.openBranch(ctx, id, raw)
-	if err != nil {
-		return DebugStopped{}, err
-	}
-	if !reg.DebugRunning(entry.Name) {
-		return DebugStopped{Branch: entry.Name.String(), Stopped: false}, nil
-	}
-	if err := s.stopDebug(ctx, id, sp, entry, wt); err != nil {
-		return DebugStopped{}, err
-	}
-	return DebugStopped{Branch: entry.Name.String(), Stopped: true}, nil
-}
-
-func (s *Service) openBranch(ctx context.Context, id space.ID, raw string) (spaceapp.Space, *branch.Registry, branch.Entry, string, error) {
+// Retire 手动退役分支：强制删除工作树（未提交的改动一并丢弃）与本地分支，注销登记并释放端口。
+// 工作树已不存在时照常完成退役。
+func (s *Service) Retire(ctx context.Context, id space.ID, raw string) (Retired, error) {
 	name, err := branch.ParseName(raw)
 	if err != nil {
-		return spaceapp.Space{}, nil, branch.Entry{}, "", err
+		return Retired{}, err
 	}
 	sp, err := s.d.Spaces.Open(id)
 	if err != nil {
-		return spaceapp.Space{}, nil, branch.Entry{}, "", err
-	}
-	reg, err := s.d.Registries.LoadRegistry(sp.Layout.Root())
-	if err != nil {
-		return spaceapp.Space{}, nil, branch.Entry{}, "", err
-	}
-	entry, ok := reg.Entry(name)
-	if !ok {
-		return spaceapp.Space{}, nil, branch.Entry{}, "", fmt.Errorf("分支 %s 未登记", name)
-	}
-	wt := sp.Layout.Worktree(name.Cell())
-	current, err := s.d.Git.CurrentBranch(ctx, wt)
-	if err != nil {
-		return spaceapp.Space{}, nil, branch.Entry{}, "", err
-	}
-	if current != name.String() {
-		return spaceapp.Space{}, nil, branch.Entry{}, "", fmt.Errorf("工作树 %s 应在分支 %s 上，实际在 %s", wt, name, current)
-	}
-	return sp, reg, entry, wt, nil
-}
-
-func (s *Service) loadContext(sp spaceapp.Space, entry branch.Entry, wt string) (adapter.Manifest, adapter.Context, error) {
-	m, err := s.d.Adapter.LoadManifest(wt)
-	if err != nil {
-		return adapter.Manifest{}, adapter.Context{}, err
-	}
-	c, err := s.context(sp, entry, m)
-	if err != nil {
-		return adapter.Manifest{}, adapter.Context{}, err
-	}
-	return m, c, nil
-}
-
-func (s *Service) stopDebug(ctx context.Context, id space.ID, sp spaceapp.Space, entry branch.Entry, wt string) error {
-	m, c, err := s.loadContext(sp, entry, wt)
-	if err != nil {
-		return err
-	}
-	if err := s.d.Tester.StopDebug(ctx, m, c); err != nil {
-		return fmt.Errorf("%w（日志：%s）", err, instanceapp.DebugLogDir(c))
-	}
-	return s.setDebugRunning(id, sp.Layout.Root(), entry.Name, false)
-}
-
-func (s *Service) setDebugRunning(id space.ID, root string, name branch.Name, running bool) error {
-	return s.d.Spaces.Serialize(id, func() error {
-		reg, err := s.d.Registries.LoadRegistry(root)
-		if err != nil {
-			return err
-		}
-		if err := reg.SetDebugRunning(name, running); err != nil {
-			return err
-		}
-		return s.d.Registries.SaveRegistry(root, reg)
-	})
-}
-
-// Verified 是一次通过的自测。
-type Verified struct {
-	Branch string `json:"branch"`
-	Commit string `json:"commit"`
-}
-
-// Verify 对分支当前提交执行自测，并把结果写入登记表。
-// 工作树有未提交的改动或不在登记的分支上时拒绝自测，不写记录。自测前若分支有运行中的调试实例则先自动停止。
-func (s *Service) Verify(ctx context.Context, id space.ID, raw string) (Verified, error) {
-	name, err := branch.ParseName(raw)
-	if err != nil {
-		return Verified{}, err
-	}
-	sp, err := s.d.Spaces.Open(id)
-	if err != nil {
-		return Verified{}, err
-	}
-	reg, err := s.d.Registries.LoadRegistry(sp.Layout.Root())
-	if err != nil {
-		return Verified{}, err
-	}
-	entry, ok := reg.Entry(name)
-	if !ok {
-		return Verified{}, fmt.Errorf("分支 %s 未登记", name)
-	}
-	wt := sp.Layout.Worktree(name.Cell())
-	head, err := s.snapshot(ctx, wt, name)
-	if err != nil {
-		return Verified{}, fmt.Errorf("拒绝自测：%w", err)
-	}
-	if reg.DebugRunning(name) {
-		if err := s.stopDebug(ctx, id, sp, entry, wt); err != nil {
-			return Verified{}, fmt.Errorf("自测前停止调试实例失败：%w", err)
-		}
-	}
-
-	verr := s.runVerify(ctx, sp, entry, wt)
-
-	// 自测期间工作树必须保持不变，否则测试的内容与提交对不上。
-	after, err := s.snapshot(ctx, wt, name)
-	if err != nil {
-		return Verified{}, errors.Join(verr, fmt.Errorf("自测期间工作树发生了变化，本次结果作废：%w", err))
-	}
-	if after != head {
-		return Verified{}, errors.Join(verr, fmt.Errorf("自测期间提交从 %s 变为 %s，本次结果作废", head, after))
-	}
-
-	rec := branch.VerifyRecord{Commit: head, Result: branch.VerifyPassed, Time: s.d.Now()}
-	if verr != nil {
-		rec.Result, rec.Reason = branch.VerifyFailed, verr.Error()
-	}
-	err = s.d.Spaces.Serialize(id, func() error {
-		reg, err := s.d.Registries.LoadRegistry(sp.Layout.Root())
-		if err != nil {
-			return err
-		}
-		if err := reg.RecordVerify(name, rec); err != nil {
-			return err
-		}
-		return s.d.Registries.SaveRegistry(sp.Layout.Root(), reg)
-	})
-	if err != nil {
-		return Verified{}, errors.Join(verr, fmt.Errorf("写入自测记录失败：%w", err))
-	}
-	if verr != nil {
-		return Verified{}, verr
-	}
-	return Verified{Branch: name.String(), Commit: head}, nil
-}
-
-// snapshot 检查工作树在登记的分支上且没有未提交的改动，返回当前提交号。
-func (s *Service) snapshot(ctx context.Context, wt string, name branch.Name) (string, error) {
-	current, err := s.d.Git.CurrentBranch(ctx, wt)
-	if err != nil {
-		return "", err
-	}
-	if current != name.String() {
-		return "", fmt.Errorf("工作树 %s 应在分支 %s 上，实际在 %s", wt, name, current)
-	}
-	changes, err := s.d.Git.Changes(ctx, wt)
-	if err != nil {
-		return "", err
-	}
-	if len(changes) > 0 {
-		return "", fmt.Errorf("工作树有未提交的改动：%s；测试与提交的内容必须与某个提交完全一致，请先提交或丢弃这些改动",
-			summarize(changes))
-	}
-	return s.d.Git.Head(ctx, wt)
-}
-
-func (s *Service) runVerify(ctx context.Context, sp spaceapp.Space, entry branch.Entry, wt string) error {
-	m, err := s.d.Adapter.LoadManifest(wt)
-	if err != nil {
-		return err
-	}
-	if err := s.checkExceptions(ctx, wt, m); err != nil {
-		return err
-	}
-	c, err := s.context(sp, entry, m)
-	if err != nil {
-		return err
-	}
-	if err := s.d.Tester.Run(ctx, m, c); err != nil {
-		return fmt.Errorf("%w（日志：%s）", err, instanceapp.LogDir(c))
-	}
-	// 构建与测试不得在工作树中留下未登记的产物。
-	return s.checkExceptions(ctx, wt, m)
-}
-
-func (s *Service) checkExceptions(ctx context.Context, wt string, m adapter.Manifest) error {
-	ignored, err := s.d.Git.IgnoredPaths(ctx, wt)
-	if err != nil {
-		return err
-	}
-	if unregistered := adapter.Unregistered(ignored, m.Exceptions); len(unregistered) > 0 {
-		return fmt.Errorf("工作树中有未登记的例外：%s；请登记到 .dev-tools/adapter.toml 的 [[exceptions]]，或移出工作树",
-			summarize(unregistered))
-	}
-	return nil
-}
-
-func summarize(items []string) string {
-	const limit = 10
-	if len(items) <= limit {
-		return strings.Join(items, "、")
-	}
-	return strings.Join(items[:limit], "、") + fmt.Sprintf(" 等 %d 项", len(items))
-}
-
-// CheckSubmittable 检查分支能否提交为 PR，返回可提交的提交号。依次检查：分支已登记；
-// 工作树在该分支上且没有未提交的改动；工作树中没有未登记的例外；当前提交有自测通过记录。只读取，不修改登记表。
-func (s *Service) CheckSubmittable(ctx context.Context, id space.ID, raw string) (string, error) {
-	name, err := branch.ParseName(raw)
-	if err != nil {
-		return "", err
-	}
-	sp, err := s.d.Spaces.Open(id)
-	if err != nil {
-		return "", err
-	}
-	reg, err := s.d.Registries.LoadRegistry(sp.Layout.Root())
-	if err != nil {
-		return "", err
-	}
-	if _, ok := reg.Entry(name); !ok {
-		return "", fmt.Errorf("分支 %s 未登记", name)
-	}
-	wt := sp.Layout.Worktree(name.Cell())
-	head, err := s.snapshot(ctx, wt, name)
-	if err != nil {
-		return "", err
-	}
-	m, err := s.d.Adapter.LoadManifest(wt)
-	if err != nil {
-		return "", err
-	}
-	if err := s.checkExceptions(ctx, wt, m); err != nil {
-		return "", err
-	}
-	if err := reg.CheckSubmittable(name, head); err != nil {
-		return "", fmt.Errorf("%w；请先自测通过后再提交 PR", err)
-	}
-	return head, nil
-}
-
-// BranchSnapshot 是分支在某一时刻的只读快照，供 PR 的实时动态视图使用。
-type BranchSnapshot struct {
-	Exists      bool
-	Worktree    string
-	CurrentHead string
-	LastVerify  *VerifyInfo
-}
-
-// Snapshot 读取分支的只读快照：工作树路径、当前 HEAD 与最近一次自测记录。
-// 分支不在登记表中时 Exists 为 false；读取 HEAD 失败时 CurrentHead 留空而不报错，
-// 以免异常工作树阻断 PR 列表。
-func (s *Service) Snapshot(ctx context.Context, id space.ID, raw string) (BranchSnapshot, error) {
-	name, err := branch.ParseName(raw)
-	if err != nil {
-		return BranchSnapshot{}, err
-	}
-	sp, err := s.d.Spaces.Open(id)
-	if err != nil {
-		return BranchSnapshot{}, err
-	}
-	reg, err := s.d.Registries.LoadRegistry(sp.Layout.Root())
-	if err != nil {
-		return BranchSnapshot{}, err
-	}
-	if _, ok := reg.Entry(name); !ok {
-		return BranchSnapshot{Exists: false}, nil
-	}
-	wt := sp.Layout.Worktree(name.Cell())
-	snap := BranchSnapshot{Exists: true, Worktree: wt, LastVerify: lastVerifyInfo(reg, name)}
-	if head, err := s.d.Git.Head(ctx, wt); err == nil {
-		snap.CurrentHead = head
-	}
-	return snap, nil
-}
-
-// Retire 手动退役分支：删除工作树、分支与运行区，释放槽位。工作树已不存在时照常完成退役。
-func (s *Service) Retire(ctx context.Context, id space.ID, raw string) error {
-	name, err := branch.ParseName(raw)
-	if err != nil {
-		return err
-	}
-	sp, err := s.d.Spaces.Open(id)
-	if err != nil {
-		return err
+		return Retired{}, err
 	}
 	root, repo := sp.Layout.Root(), sp.Layout.SourceRepo()
 	wt := sp.Layout.Worktree(name.Cell())
-	rt := sp.Layout.Runtime(name.Cell())
-	return s.d.Spaces.Serialize(id, func() error {
+	var retired Retired
+	err = s.d.Spaces.Serialize(id, func() error {
 		reg, err := s.d.Registries.LoadRegistry(root)
 		if err != nil {
 			return err
 		}
-		entry, ok := reg.Entry(name)
-		if !ok {
+		if !reg.Has(name) {
 			return fmt.Errorf("分支 %s 未登记", name)
 		}
 		if exists, err := s.d.Dirs.Exists(wt); err != nil {
 			return err
 		} else if exists {
-			if reg.DebugRunning(name) {
-				if m, c, err := s.loadContext(sp, entry, wt); err == nil {
-					if serr := s.d.Tester.StopDebug(ctx, m, c); serr != nil {
-						return fmt.Errorf("退役前停止调试实例失败：%w（日志：%s）", serr, instanceapp.DebugLogDir(c))
-					}
-				}
-			}
 			if err := s.d.Git.RemoveWorktree(ctx, repo, wt); err != nil {
 				return err
 			}
@@ -611,117 +285,26 @@ func (s *Service) Retire(ctx context.Context, id space.ID, raw string) error {
 				return err
 			}
 		}
-		if err := s.d.Dirs.Remove(rt.Root); err != nil {
-			return err
-		}
 		if err := reg.Retire(name); err != nil {
 			return err
 		}
 		if err := s.d.Registries.SaveRegistry(root, reg); err != nil {
 			return err
 		}
-		return errors.Join(s.d.Dirs.RemoveIfEmpty(filepath.Dir(wt)), s.d.Dirs.RemoveIfEmpty(filepath.Dir(rt.Root)))
+		released, err := s.d.Ports.Release(id.String(), name.String())
+		if err != nil {
+			return fmt.Errorf("分支 %s 已注销，但释放端口失败：%w", name, err)
+		}
+		retired = Retired{Branch: name.String(), ReleasedPorts: released}
+		return s.d.Dirs.RemoveIfEmpty(filepath.Dir(wt))
 	})
+	if err != nil {
+		return Retired{}, err
+	}
+	return retired, nil
 }
 
-// Env 返回在分支上执行本地命令（如快速构建）所用的环境变量。
-func (s *Service) Env(ctx context.Context, id space.ID, raw string) ([]string, error) {
-	name, err := branch.ParseName(raw)
-	if err != nil {
-		return nil, err
-	}
-	sp, err := s.d.Spaces.Open(id)
-	if err != nil {
-		return nil, err
-	}
-	reg, err := s.d.Registries.LoadRegistry(sp.Layout.Root())
-	if err != nil {
-		return nil, err
-	}
-	entry, ok := reg.Entry(name)
-	if !ok {
-		return nil, fmt.Errorf("分支 %s 未登记", name)
-	}
-	m, err := s.d.Adapter.LoadManifest(sp.Layout.Worktree(name.Cell()))
-	if err != nil {
-		return nil, err
-	}
-	c, err := s.context(sp, entry, m)
-	if err != nil {
-		return nil, err
-	}
-	return m.ExecEnv(c), nil
-}
-
-// VerifyInfo 是一条自测记录。
-type VerifyInfo struct {
-	Commit string    `json:"commit"`
-	Result string    `json:"result"`
-	Reason string    `json:"reason,omitempty"`
-	Time   time.Time `json:"time"`
-}
-
-// BranchStatus 是一个分支的状态。
-type BranchStatus struct {
-	Name         string      `json:"name"`
-	Slot         int         `json:"slot"`
-	Suffix       string      `json:"suffix"`
-	PortBase     int         `json:"portBase"`
-	Worktree     string      `json:"worktree"`
-	DebugRunning bool        `json:"debugRunning,omitempty"`
-	LastVerify   *VerifyInfo `json:"lastVerify,omitempty"`
-}
-
-// Status 是开发空间的状态。
-type Status struct {
-	ID         string         `json:"id"`
-	Root       string         `json:"root"`
-	MainBranch string         `json:"mainBranch"`
-	MainCommit string         `json:"mainCommit,omitempty"`
-	Branches   []BranchStatus `json:"branches"`
-	Problems   []string       `json:"problems"`
-}
-
-// lastVerifyInfo 返回分支最近一次自测记录，没有记录时返回 nil。
-func lastVerifyInfo(reg *branch.Registry, name branch.Name) *VerifyInfo {
-	records, err := reg.Verifications(name)
-	if err != nil || len(records) == 0 {
-		return nil
-	}
-	last := records[len(records)-1]
-	return &VerifyInfo{Commit: last.Commit, Result: string(last.Result), Reason: last.Reason, Time: last.Time}
-}
-
-// Status 返回开发空间的状态，包括一致性检查发现的问题。
-func (s *Service) Status(ctx context.Context, id space.ID) (Status, error) {
-	sp, err := s.d.Spaces.Open(id)
-	if err != nil {
-		return Status{}, err
-	}
-	reg, err := s.d.Registries.LoadRegistry(sp.Layout.Root())
-	if err != nil {
-		return Status{}, err
-	}
-	problems, err := s.problems(ctx, sp, reg)
-	if err != nil {
-		return Status{}, err
-	}
-	st := Status{ID: sp.Config.ID.String(), Root: sp.Layout.Root(), MainBranch: sp.Config.MainBranch,
-		Branches: []BranchStatus{}, Problems: problems}
-	// 主分支 HEAD 仅供展示，读取失败不阻断状态查询。
-	if head, err := s.d.Git.Head(ctx, sp.Layout.SourceRepo()); err == nil {
-		st.MainCommit = head
-	}
-	for _, e := range reg.Entries() {
-		base, _ := instance.PortsFor(sp.Config.Ports, e.Slot, 0)
-		bs := BranchStatus{Name: e.Name.String(), Slot: e.Slot, Suffix: e.Name.InstanceSuffix().String(),
-			PortBase: base.Base, Worktree: sp.Layout.Worktree(e.Name.Cell()), DebugRunning: reg.DebugRunning(e.Name),
-			LastVerify: lastVerifyInfo(reg, e.Name)}
-		st.Branches = append(st.Branches, bs)
-	}
-	return st, nil
-}
-
+// checkConsistency 确认登记表与实际的工作树一致，不一致时拒绝修改登记表。
 func (s *Service) checkConsistency(ctx context.Context, sp spaceapp.Space, reg *branch.Registry) error {
 	problems, err := s.problems(ctx, sp, reg)
 	if err != nil {
@@ -733,14 +316,9 @@ func (s *Service) checkConsistency(ctx context.Context, sp spaceapp.Space, reg *
 	return nil
 }
 
-// problems 检查端口参数与登记表一致，并确认每个已登记分支的工作树存在且仍在该分支上。
-// 源码仓库的位置与外部自建的工作树/分支都由外部自由管理，不在此校验。
+// problems 确认每个已登记分支的工作树存在且仍在该分支上。
+// 源码仓库停在哪里、外部自建的工作树与分支都由外部自由管理，不在此校验。
 func (s *Service) problems(ctx context.Context, sp spaceapp.Space, reg *branch.Registry) ([]string, error) {
-	var problems []string
-	if err := reg.CheckPorts(sp.Config.Ports); err != nil {
-		problems = append(problems, err.Error())
-	}
-
 	registered, err := s.d.Git.WorktreeBranches(ctx, sp.Layout.SourceRepo())
 	if err != nil {
 		return nil, err
@@ -749,16 +327,24 @@ func (s *Service) problems(ctx context.Context, sp spaceapp.Space, reg *branch.R
 	for path, b := range registered {
 		actual[space.PathKey(path)] = b
 	}
-	for _, e := range reg.Entries() {
-		wt := sp.Layout.Worktree(e.Name.Cell())
+	var problems []string
+	for _, n := range reg.Names() {
+		wt := sp.Layout.Worktree(n.Cell())
 		b, ok := actual[space.PathKey(wt)]
 		switch {
 		case !ok:
-			problems = append(problems, fmt.Sprintf("登记的工作树 %s（分支 %s）不存在", wt, e.Name))
-		case b != e.Name.String():
-			problems = append(problems, fmt.Sprintf("工作树 %s 应在分支 %s 上，实际在 %q", wt, e.Name, b))
+			problems = append(problems, fmt.Sprintf("登记的工作树 %s（分支 %s）不存在", wt, n))
+		case b != n.String():
+			problems = append(problems, fmt.Sprintf("工作树 %s 应在分支 %s 上，实际在 %q", wt, n, b))
 		}
 	}
 	sort.Strings(problems)
 	return problems, nil
+}
+
+func short(commit string) string {
+	if len(commit) > 7 {
+		return commit[:7]
+	}
+	return commit
 }

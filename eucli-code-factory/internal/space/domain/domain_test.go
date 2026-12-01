@@ -3,7 +3,6 @@ package domain
 import (
 	"errors"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -22,22 +21,11 @@ func TestNewIDAndParseID(t *testing.T) {
 	}
 }
 
-func TestNewConfigUsesDefaultPorts(t *testing.T) {
-	c, err := NewConfig("0123456789abcdef", "my-app", "master")
-	if err != nil {
-		t.Fatalf("NewConfig 失败：%v", err)
-	}
-	if c.Ports != DefaultPorts() {
-		t.Fatalf("Ports = %+v，应为默认值", c.Ports)
-	}
-}
-
 func TestValidateReportsEveryInvalidField(t *testing.T) {
 	c := Config{
 		ID:         "bad",
-		Repo:       "runtime",
+		Repo:       "worktrees",
 		MainBranch: "  ",
-		Ports:      PortConfig{Base: 80, Step: 0, Slots: 1},
 	}
 	err := c.Validate()
 	var ce *ConfigError
@@ -48,25 +36,16 @@ func TestValidateReportsEveryInvalidField(t *testing.T) {
 	for _, f := range ce.Fields {
 		got[f.Field] = true
 	}
-	for _, want := range []string{"id", "repo", "main-branch", "ports.base", "ports.step", "ports.slots"} {
+	for _, want := range []string{"id", "repo", "main-branch"} {
 		if !got[want] {
 			t.Errorf("缺少配置项 %s 的错误，实际：%v", want, err)
 		}
 	}
 }
 
-func TestValidatePortOverflow(t *testing.T) {
-	c := Config{ID: "0123456789abcdef", Repo: "my-app", MainBranch: "main",
-		Ports: PortConfig{Base: 65000, Step: 10, Slots: 100}}
-	err := c.Validate()
-	if err == nil || !strings.Contains(err.Error(), "ports：") {
-		t.Fatalf("应报告端口超出范围，实际：%v", err)
-	}
-}
-
 func TestRepoNameRules(t *testing.T) {
-	valid := []string{"my-app", "eucli_box", "Foo.Bar", "app2"}
-	invalid := []string{"", ".hidden", "-x", "a/b", `a\b`, "trailing.", "Worktrees", "shared", "management", "runtime"}
+	valid := []string{"my-app", "eucli_box", "Foo.Bar", "app2", "runtime", "shared"}
+	invalid := []string{"", ".hidden", "-x", "a/b", `a\b`, "trailing.", "Worktrees", "management"}
 	for _, n := range valid {
 		if r := checkRepoName(n); r != "" {
 			t.Errorf("%q 应合法，实际：%s", n, r)
@@ -96,13 +75,6 @@ func TestLayout(t *testing.T) {
 	}
 	if got, want := l.Worktree(cell), filepath.Join(root, "worktrees", "012-sync-engine", "storage"); got != want {
 		t.Errorf("分支工作树 = %s，应为 %s", got, want)
-	}
-	rt := l.Runtime(cell)
-	if want := filepath.Join(root, "runtime", "012-sync-engine", "storage", "quick-build"); rt.QuickBuild != want {
-		t.Errorf("QuickBuild = %s，应为 %s", rt.QuickBuild, want)
-	}
-	if want := filepath.Join(root, "shared", "deps"); l.Shared().Deps != want {
-		t.Errorf("Shared().Deps = %s，应为 %s", l.Shared().Deps, want)
 	}
 }
 
@@ -138,7 +110,7 @@ func TestRepoNameFromSource(t *testing.T) {
 			t.Errorf("RepoNameFromSource(%q) = %q，%v；应为 %q", src, got, err, want)
 		}
 	}
-	for _, bad := range []string{"", "https://x.com/owner/runtime.git", `E:\x\.git`} {
+	for _, bad := range []string{"", "https://x.com/owner/worktrees.git", `E:\x\.git`} {
 		if _, err := RepoNameFromSource(bad); err == nil {
 			t.Errorf("RepoNameFromSource(%q) 应当失败", bad)
 		}

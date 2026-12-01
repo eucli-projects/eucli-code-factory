@@ -21,8 +21,9 @@ type Git interface {
 	SetConfig(ctx context.Context, repo, key, value string) error
 }
 
-// Files 读写开发空间配置。
+// Files 读写开发空间配置。Migrate 把开发空间内的持久化数据迁移到当前格式，已是当前格式时不做任何事。
 type Files interface {
+	Migrate(root string) error
 	LoadConfig(root string) (space.Config, error)
 	SaveConfig(root string, c space.Config) error
 }
@@ -135,11 +136,8 @@ func (s *Service) create(ctx context.Context, source, root, repo string) (space.
 		return space.Registration{}, err
 	}
 
-	shared := layout.Shared()
 	dirs := []string{layout.RegistryDir(), filepath.Join(root, space.WorktreesDir),
-		shared.Credentials, shared.Deps, layout.Management(), layout.ManagementTasks(), layout.ManagementArchive()}
-	rt := layout.Runtime(space.MainCell())
-	dirs = append(dirs, rt.Build, rt.Instance, rt.Deps, rt.QuickBuild, rt.Tools)
+		layout.Management(), layout.ManagementTasks(), layout.ManagementArchive()}
 	if err := s.d.Dirs.Ensure(dirs...); err != nil {
 		return space.Registration{}, err
 	}
@@ -176,12 +174,20 @@ func (s *Service) Register(root string) (space.Registration, error) {
 	if err != nil {
 		return space.Registration{}, err
 	}
-	cfg, err := s.d.Files.LoadConfig(root)
+	cfg, err := s.loadConfig(root)
 	if err != nil {
 		return space.Registration{}, fmt.Errorf("%s 不是有效的开发空间：%w", root, err)
 	}
 	reg := space.Registration{ID: cfg.ID, Root: root}
 	return reg, s.register(reg)
+}
+
+// loadConfig 先把开发空间数据迁移到当前格式，再读取配置。
+func (s *Service) loadConfig(root string) (space.Config, error) {
+	if err := s.d.Files.Migrate(root); err != nil {
+		return space.Config{}, err
+	}
+	return s.d.Files.LoadConfig(root)
 }
 
 func (s *Service) register(reg space.Registration) error {
@@ -272,7 +278,7 @@ func (s *Service) openLocked(reg space.Registration) (Space, error) {
 		return Space{}, fmt.Errorf("登记的路径 %s 下找不到开发空间 %s；开发空间搬移后，请用 eucli-cf space register <新路径> 重新登记",
 			reg.Root, reg.ID)
 	}
-	cfg, err := s.d.Files.LoadConfig(reg.Root)
+	cfg, err := s.loadConfig(reg.Root)
 	if err != nil {
 		return Space{}, err
 	}

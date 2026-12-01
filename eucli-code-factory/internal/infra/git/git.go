@@ -172,53 +172,37 @@ func (c *Client) DeleteBranch(ctx context.Context, repo, branch string) error {
 	return err
 }
 
-// Changes 返回工作树中未提交的改动（含未跟踪文件，不含被忽略的文件）。
-func (c *Client) Changes(ctx context.Context, dir string) ([]string, error) {
-	out, err := c.run(ctx, dir, "status", "--porcelain=v1", "-z", "--untracked-files=all")
+// ResolveCommit 把 ref 解析为完整提交号。
+func (c *Client) ResolveCommit(ctx context.Context, repo, ref string) (string, error) {
+	out, err := c.run(ctx, repo, "rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	var changes []string
-	for _, e := range parseStatus(out) {
-		changes = append(changes, e.code+" "+e.path)
-	}
-	return changes, nil
+	return strings.TrimSpace(out), nil
 }
 
-// IgnoredPaths 返回工作树中被 .gitignore 忽略、且实际存在的路径（以 / 分隔，目录带结尾 /）。
-func (c *Client) IgnoredPaths(ctx context.Context, dir string) ([]string, error) {
-	out, err := c.run(ctx, dir, "status", "--porcelain=v1", "-z", "--ignored=traditional", "--untracked-files=normal")
+// ShowFile 读取提交 commit 中的文件 path（相对仓库根、以 / 分隔）；文件不存在时返回 false。
+// path 指向目录或子模块等非普通文件时报错。
+func (c *Client) ShowFile(ctx context.Context, repo, commit, path string) ([]byte, bool, error) {
+	out, err := c.run(ctx, repo, "ls-tree", "-z", "--full-tree", commit, "--", path)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	var paths []string
-	for _, e := range parseStatus(out) {
-		if e.code == "!!" {
-			paths = append(paths, e.path)
-		}
+	entry := strings.TrimSuffix(out, "\x00")
+	if entry == "" {
+		return nil, false, nil
 	}
-	return paths, nil
-}
-
-type statusEntry struct {
-	code string
-	path string
-}
-
-// parseStatus 解析 status --porcelain=v1 -z 的输出。改名与复制的记录后面跟着原路径，跳过。
-func parseStatus(out string) []statusEntry {
-	var entries []statusEntry
-	fields := strings.Split(out, "\x00")
-	for i := 0; i < len(fields); i++ {
-		f := fields[i]
-		if len(f) < 4 {
-			continue
-		}
-		e := statusEntry{code: f[:2], path: f[3:]}
-		entries = append(entries, e)
-		if e.code[0] == 'R' || e.code[0] == 'C' {
-			i++
-		}
+	meta, name, ok := strings.Cut(entry, "\t")
+	fields := strings.Fields(meta)
+	if !ok || name != path || len(fields) != 3 {
+		return nil, false, fmt.Errorf("无法解析 git ls-tree 对 %s 的输出：%q", path, entry)
 	}
-	return entries
+	if fields[1] != "blob" {
+		return nil, false, fmt.Errorf("提交 %s 中的 %s 不是普通文件（%s）", commit, path, fields[1])
+	}
+	content, err := c.run(ctx, repo, "cat-file", "blob", fields[2])
+	if err != nil {
+		return nil, false, err
+	}
+	return []byte(content), true, nil
 }

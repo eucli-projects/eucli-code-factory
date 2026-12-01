@@ -231,38 +231,42 @@ func TestSpaceStatusForwardsRequest(t *testing.T) {
 	}
 }
 
-func TestInstanceStartForwardsSeed(t *testing.T) {
-	f := newFakeServer(t)
-	f.handle("/v1/spaces/abc/branches/instance/start", http.StatusAccepted,
-		`{"id":"j-1","kind":"instance-start","state":"queued","created":"2026-11-19T09:00:00Z"}`)
-	s := newTestService(t)
-	saveConn(t, s, f.srv.URL, "k")
+func TestBranchMethodsForwardResults(t *testing.T) {
+	cases := []struct {
+		method, path string
+		status       int
+		body         string
+	}{
+		{"branches.open", "/v1/spaces/abc/branches/open", http.StatusCreated,
+			`{"branch":"001-a/x","instance":"001-x","worktree":"E:/s/w","commit":"` + strings.Repeat("a", 40) + `","ports":[{"name":"web","port":20000}],"files":[".env.local"]}`},
+		{"branches.retire", "/v1/spaces/abc/branches/retire", http.StatusOK,
+			`{"branch":"001-a/x","releasedPorts":[{"name":"web","port":20000}]}`},
+		{"branches.refreshPorts", "/v1/spaces/abc/branches/ports/refresh", http.StatusOK,
+			`{"branch":"001-a/x","ports":[{"name":"web","port":20001}],"changes":[{"name":"web","old":20000,"new":20001}],"files":[".env.local"]}`},
+	}
+	for _, c := range cases {
+		t.Run(c.method, func(t *testing.T) {
+			f := newFakeServer(t)
+			f.handle(c.path, c.status, c.body)
+			s := newTestService(t)
+			saveConn(t, s, f.srv.URL, "k")
 
-	if _, err := callJSON(t, s, "branches.instanceStart", startInstanceParams{Space: "abc", Branch: "001-a/x", Seed: true}); err != nil {
-		t.Fatal(err)
-	}
-	var body api.InstanceStartRequest
-	if err := json.Unmarshal([]byte(f.last(t).Body), &body); err != nil {
-		t.Fatal(err)
-	}
-	if body.Branch != "001-a/x" || body.Seed == nil || !*body.Seed {
-		t.Fatalf("请求体不对：%s", f.last(t).Body)
-	}
-}
-
-func TestJobsListForwardsQuery(t *testing.T) {
-	f := newFakeServer(t)
-	f.handle("/v1/jobs", http.StatusOK, `{"items":[]}`)
-	s := newTestService(t)
-	saveConn(t, s, f.srv.URL, "k")
-
-	space, state, limit := "s1", "active", 5
-	if _, err := callJSON(t, s, "jobs.list", listJobsParams{Space: &space, State: &state, Limit: &limit}); err != nil {
-		t.Fatal(err)
-	}
-	query := f.last(t).Query
-	if query.Get("space") != "s1" || query.Get("state") != "active" || query.Get("limit") != "5" {
-		t.Fatalf("查询参数不对：%v", query)
+			data, err := callJSON(t, s, c.method, branchParams{Space: "abc", Branch: "001-a/x"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := f.last(t)
+			if got.Method != http.MethodPost || got.Path != c.path {
+				t.Fatalf("请求不对：%s %s", got.Method, got.Path)
+			}
+			var body api.BranchRequest
+			if err := json.Unmarshal([]byte(got.Body), &body); err != nil || body.Branch != "001-a/x" {
+				t.Fatalf("请求体不对：%s，%v", got.Body, err)
+			}
+			if !sameJSON(t, data, c.body) {
+				t.Fatalf("结果应原样返回服务器响应：%s，应为 %s", data, c.body)
+			}
+		})
 	}
 }
 
@@ -457,9 +461,10 @@ func TestUnknownMethod(t *testing.T) {
 	}
 }
 
-func TestQueueMethodsRemoved(t *testing.T) {
+func TestRemovedMethods(t *testing.T) {
 	s := newTestService(t)
-	for _, method := range []string{"queue.status", "queue.add", "queue.run"} {
+	for _, method := range []string{"queue.status", "queue.add", "queue.run", "branches.verify", "branches.seed",
+		"branches.instanceStart", "branches.instanceStop", "jobs.list", "jobs.get"} {
 		if _, err := s.Call(context.Background(), method, nil); ErrorCode(err) != "unknown-method" {
 			t.Errorf("已移除的 %s 应为 unknown-method，实际 %s：%v", method, ErrorCode(err), err)
 		}

@@ -1,93 +1,119 @@
-// Package repoadapter 调用源码仓库的适配器：读取适配器清单，按契约执行命令并解读结果。
+// Package repoadapter 读写源码仓库中与适配器相关的文件：从某个提交或工作树读取文件、解析适配器清单、
+// 把改写结果写入工作树。
 package repoadapter
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
-	"time"
 
 	adapter "eucli-code-factory/internal/adapter/domain"
-	"eucli-code-factory/internal/infra/process"
 	"eucli-code-factory/internal/infra/tomlfile"
 )
 
-// ManifestPath 是适配器清单相对工作树根的位置。
-var ManifestPath = filepath.Join(".dev-tools", "adapter.toml")
+// Git 是从提交中读取文件所需的 git 能力。
+type Git interface {
+	ShowFile(ctx context.Context, repo, commit, path string) ([]byte, bool, error)
+}
 
-// Runner 读取适配器清单并执行适配器命令。
-type Runner struct{}
+// Repo 读写源码仓库中的适配器相关文件。
+type Repo struct {
+	Git Git
+}
 
 type manifestTOML struct {
 	Contract int `toml:"contract"`
-	App      struct {
-		Name  string `toml:"name"`
-		Ports int    `toml:"ports"`
-	} `toml:"app"`
-	Commands   map[string]string `toml:"commands"`
-	Exceptions []struct {
-		Path   string `toml:"path"`
-		Reason string `toml:"reason"`
-	} `toml:"exceptions"`
-	QuickBuild struct {
-		Env map[string]string `toml:"env"`
-	} `toml:"quick-build"`
+	Render   []struct {
+		Template string `toml:"template"`
+		Target   string `toml:"target"`
+	} `toml:"render"`
+	Replace []struct {
+		File  string `toml:"file"`
+		Match string `toml:"match"`
+		Value string `toml:"value"`
+	} `toml:"replace"`
 }
 
-// LoadManifest 读取并校验工作树中的适配器清单。
-func (Runner) LoadManifest(worktree string) (adapter.Manifest, error) {
-	path := filepath.Join(worktree, ManifestPath)
-	var t manifestTOML
-	if err := tomlfile.Read(path, &t); err != nil {
+// ParseManifest 解析并校验适配器清单。先只读契约版本：版本不被支持时，其余内容按旧格式写成，
+// 严格解析只会报一堆无关的未知键，因此直接按版本报错。
+func (Repo) ParseManifest(data []byte, source string) (adapter.Manifest, error) {
+	var head struct {
+		Contract int `toml:"contract"`
+	}
+	if err := tomlfile.DecodeLoose(data, source, &head); err != nil {
 		return adapter.Manifest{}, err
 	}
-	in := adapter.ManifestInput{
-		Contract:      t.Contract,
-		AppName:       t.App.Name,
-		Ports:         t.App.Ports,
-		Commands:      t.Commands,
-		QuickBuildEnv: t.QuickBuild.Env,
+	if err := adapter.CheckContract(head.Contract); err != nil {
+		return adapter.Manifest{}, fmt.Errorf("%s：%w", source, err)
 	}
-	for _, e := range t.Exceptions {
-		in.Exceptions = append(in.Exceptions, adapter.ExceptionInput{Path: e.Path, Reason: e.Reason})
+	var t manifestTOML
+	if err := tomlfile.Decode(data, source, &t); err != nil {
+		return adapter.Manifest{}, err
+	}
+	in := adapter.ManifestInput{Contract: t.Contract}
+	for _, r := range t.Render {
+		in.Render = append(in.Render, adapter.RenderInput{Template: r.Template, Target: r.Target})
+	}
+	for _, r := range t.Replace {
+		in.Replace = append(in.Replace, adapter.ReplaceInput{File: r.File, Match: r.Match, Value: r.Value})
 	}
 	m, err := adapter.NewManifest(in)
 	if err != nil {
-		return adapter.Manifest{}, fmt.Errorf("%s：%w", path, err)
+		return adapter.Manifest{}, fmt.Errorf("%s：%w", source, err)
 	}
 	return m, nil
 }
 
-// Run 在工作树中执行一条适配器命令，按契约解读结果。命令的标准错误写入 logPath。
-func (Runner) Run(ctx context.Context, m adapter.Manifest, cmd adapter.Command, c adapter.Context,
-	timeout time.Duration, logPath string) (adapter.Outcome, error) {
-	line, ok := m.Commands[cmd]
-	if !ok {
-		return adapter.Outcome{}, fmt.Errorf("适配器清单中没有命令 %s", cmd)
-	}
-	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
-		return adapter.Outcome{}, fmt.Errorf("创建日志目录失败：%w", err)
-	}
-	log, err := os.Create(logPath)
-	if err != nil {
-		return adapter.Outcome{}, fmt.Errorf("创建日志 %s 失败：%w", logPath, err)
-	}
-	defer log.Close()
+// ReadAtCommit 读取 repo 中提交 commit 里的文件 rel（以 / 分隔）；文件不存在时返回 false。
+func (r Repo) ReadAtCommit(ctx context.Context, repo, commit, rel string) ([]byte, bool, error) {
+	return r.Git.ShowFile(ctx, repo, commit, rel)
+}
 
-	res, err := process.Run(ctx, process.Spec{
-		Shell:   line,
-		Dir:     c.Worktree,
-		Env:     m.Env(c),
-		Timeout: timeout,
-		Stderr:  log,
-	})
-	if err != nil {
-		return adapter.Outcome{}, fmt.Errorf("适配器命令 %s：%w（日志：%s）", cmd, err, logPath)
+// ReadInWorktree 读取工作树中的文件 rel（以 / 分隔）；文件不存在时返回 false。
+func (Repo) ReadInWorktree(dir, rel string) ([]byte, bool, error) {
+	path := filepath.Join(dir, filepath.FromSlash(rel))
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, false, nil
 	}
-	out, err := adapter.Interpret(cmd, res.ExitCode, res.Stdout)
 	if err != nil {
-		return adapter.Outcome{}, fmt.Errorf("%w（日志：%s）", err, logPath)
+		return nil, false, fmt.Errorf("读取 %s 失败：%w", path, err)
 	}
-	return out, nil
+	return data, true, nil
+}
+
+// Write 把改写结果写入工作树 dir：每个文件先写临时文件再改名，必要时创建上级目录。
+func (Repo) Write(dir string, writes []adapter.Write) error {
+	for _, w := range writes {
+		path := filepath.Join(dir, filepath.FromSlash(w.Path))
+		if err := writeAtomic(path, w.Content); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func writeAtomic(path string, data []byte) error {
+	parent := filepath.Dir(path)
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		return fmt.Errorf("创建目录 %s 失败：%w", parent, err)
+	}
+	tmp, err := os.CreateTemp(parent, filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return fmt.Errorf("创建临时文件失败：%w", err)
+	}
+	_, werr := tmp.Write(data)
+	cerr := tmp.Close()
+	if err := errors.Join(werr, cerr); err != nil {
+		_ = os.Remove(tmp.Name())
+		return fmt.Errorf("写入 %s 失败：%w", path, err)
+	}
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		_ = os.Remove(tmp.Name())
+		return fmt.Errorf("写入 %s 失败：%w", path, err)
+	}
+	return nil
 }

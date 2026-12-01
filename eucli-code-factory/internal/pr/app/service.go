@@ -24,26 +24,17 @@ type Store interface {
 	SavePRs(spaceRoot string, board *pr.Board) error
 }
 
-// Branches 提供分支侧的检查：自测准入门槛与分支实时快照。
+// Branches 提供分支侧的只读信息：当前提交与实时快照。
 type Branches interface {
-	CheckSubmittable(ctx context.Context, id space.ID, rawBranch string) (commit string, err error)
+	Head(ctx context.Context, id space.ID, rawBranch string) (commit string, err error)
 	Snapshot(ctx context.Context, id space.ID, rawBranch string) (BranchSnapshot, error)
 }
 
-// VerifySummary 是分支最近一次自测的结果摘要。
-type VerifySummary struct {
-	Commit string
-	Result string
-	Reason string
-	Time   time.Time
-}
-
-// BranchSnapshot 是分支的实时状态：是否仍在登记表中、工作树路径、当前 HEAD 与最近一次自测。
+// BranchSnapshot 是分支的实时状态：是否仍在登记表中、工作树路径与当前 HEAD。
 type BranchSnapshot struct {
 	Exists      bool
 	Worktree    string
 	CurrentHead string
-	LastVerify  *VerifySummary
 }
 
 // Deps 汇集 PR 用例依赖的外部能力。
@@ -74,7 +65,7 @@ type CreateInput struct {
 	Description string
 }
 
-// UpdateInput 是更新 PR 的输入参数：字段为 nil 表示不修改，Sync 为真时校验当前 HEAD 已自测通过并刷新提交号。
+// UpdateInput 是更新 PR 的输入参数：字段为 nil 表示不修改，Sync 为真时把提交号刷新为分支当前 HEAD。
 type UpdateInput struct {
 	Title       *string
 	Description *string
@@ -90,10 +81,9 @@ type View struct {
 	Worktree      string
 	CurrentHead   string
 	HeadMatchesPR bool
-	LastVerify    *VerifySummary
 }
 
-// Create 为已通过自测的分支创建 PR：校验输入与自测门槛后写入账本，不触发任何合并。
+// Create 为分支创建 PR：校验输入后以分支当前 HEAD 为提交号写入账本，不触发任何合并。
 func (s *Service) Create(ctx context.Context, id space.ID, in CreateInput) (View, error) {
 	name, err := branch.ParseName(in.Branch)
 	if err != nil {
@@ -111,7 +101,7 @@ func (s *Service) Create(ctx context.Context, id space.ID, in CreateInput) (View
 	if err != nil {
 		return View{}, err
 	}
-	commit, err := s.d.Branches.CheckSubmittable(ctx, id, name.String())
+	commit, err := s.d.Branches.Head(ctx, id, name.String())
 	if err != nil {
 		return View{}, err
 	}
@@ -178,7 +168,7 @@ func (s *Service) Get(ctx context.Context, id space.ID, selector string) (View, 
 	return s.view(ctx, id, item)
 }
 
-// Update 更新 PR 的内容或状态；Sync 为真时先校验分支当前 HEAD 已自测通过并刷新提交号。
+// Update 更新 PR 的内容或状态；Sync 为真时把提交号刷新为分支当前 HEAD。
 func (s *Service) Update(ctx context.Context, id space.ID, selector string, in UpdateInput) (View, error) {
 	sp, err := s.d.Spaces.Open(id)
 	if err != nil {
@@ -211,8 +201,8 @@ func (s *Service) Update(ctx context.Context, id space.ID, selector string, in U
 	return s.view(ctx, id, updated)
 }
 
-// syncedCommit 在进入串行化前取得同步所需的目标 PR 规范编号与提交号：只允许对 open 的 PR 同步，
-// 且当前 HEAD 必须已自测通过。返回编号后，锁内直接按编号更新，不再按 selector 二次解析。
+// syncedCommit 在进入串行化前取得同步所需的目标 PR 规范编号与分支当前提交号：只允许对 open 的 PR 同步。
+// 返回编号后，锁内直接按编号更新，不再按 selector 二次解析。
 func (s *Service) syncedCommit(ctx context.Context, id space.ID, sp spaceapp.Space, selector string) (string, string, error) {
 	board, err := s.d.Store.LoadPRs(sp.Layout.Root())
 	if err != nil {
@@ -225,7 +215,7 @@ func (s *Service) syncedCommit(ctx context.Context, id space.ID, sp spaceapp.Spa
 	if target.Status != pr.StatusOpen {
 		return "", "", fmt.Errorf("PR %s 当前为 %s 状态，只有 open 的 PR 才能同步提交", target.ID, target.Status)
 	}
-	commit, err := s.d.Branches.CheckSubmittable(ctx, id, target.Branch)
+	commit, err := s.d.Branches.Head(ctx, id, target.Branch)
 	if err != nil {
 		return "", "", err
 	}
@@ -248,6 +238,5 @@ func buildView(item pr.PR, snap BranchSnapshot) View {
 		Worktree:      snap.Worktree,
 		CurrentHead:   snap.CurrentHead,
 		HeadMatchesPR: snap.Exists && snap.CurrentHead != "" && snap.CurrentHead == item.Commit,
-		LastVerify:    snap.LastVerify,
 	}
 }

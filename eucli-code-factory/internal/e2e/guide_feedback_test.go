@@ -14,7 +14,7 @@ func TestGuideAndFeedback(t *testing.T) {
 
 	// 1. eucli-cf guide 默认输出 Markdown 目录
 	code, raw := h.cliRaw(h.base, "guide")
-	if code != 0 || !strings.HasPrefix(raw, "# 可用指南目录") || !strings.Contains(raw, "eucli-cf guide mindset") || !strings.Contains(raw, "eucli-cf guide usage") || !strings.Contains(raw, "eucli-cf guide adapter") || !strings.Contains(raw, "eucli-cf guide perf") {
+	if code != 0 || !strings.HasPrefix(raw, "# 可用指南目录") || !strings.Contains(raw, "eucli-cf guide mindset") || !strings.Contains(raw, "eucli-cf guide usage") || !strings.Contains(raw, "eucli-cf guide adapter") || strings.Contains(raw, "eucli-cf guide perf") {
 		t.Fatalf("guide 默认目录输出异常（code=%d）：%s", code, raw)
 	}
 
@@ -23,7 +23,6 @@ func TestGuideAndFeedback(t *testing.T) {
 		"mindset": "# 体系心智与原理解析",
 		"usage":   "# AI 使用指南",
 		"adapter": "# 仓库接入与适配器维护指南",
-		"perf":    "# 多分支效率与构建提速指南",
 	} {
 		code, md := h.cliRaw(h.base, "guide", name)
 		if code != 0 || !strings.HasPrefix(md, heading) {

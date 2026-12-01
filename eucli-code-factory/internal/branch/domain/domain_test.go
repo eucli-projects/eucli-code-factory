@@ -1,16 +1,10 @@
 package domain
 
 import (
-	"errors"
 	"reflect"
 	"strings"
 	"testing"
-	"time"
-
-	space "eucli-code-factory/internal/space/domain"
 )
-
-var defaultPorts = space.DefaultPorts()
 
 func mustName(t *testing.T, s string) Name {
 	t.Helper()
@@ -21,16 +15,14 @@ func mustName(t *testing.T, s string) Name {
 	return n
 }
 
-func commit(c byte) string { return strings.Repeat(string(c), 40) }
-
 func TestParseName(t *testing.T) {
 	n := mustName(t, "012-sync-engine/storage")
 	if n.String() != "012-sync-engine/storage" || n.Task() != "012-sync-engine" ||
 		n.TaskNumber() != "012" || n.Topic() != "storage" {
 		t.Fatalf("解析结果不对：%+v", n)
 	}
-	if n.InstanceSuffix() != "012-storage" {
-		t.Errorf("实例身份后缀 = %s", n.InstanceSuffix())
+	if n.Instance() != "012-storage" {
+		t.Errorf("实例身份 = %s", n.Instance())
 	}
 	if n.Cell().String() != "012-sync-engine/storage" {
 		t.Errorf("格子 = %s", n.Cell())
@@ -47,146 +39,79 @@ func TestParseName(t *testing.T) {
 	}
 }
 
-func TestOpenAllocatesLowestFreeSlot(t *testing.T) {
-	r := NewRegistry()
-	a, err := r.Open(mustName(t, "012-sync-engine/storage"), defaultPorts)
-	if err != nil {
-		t.Fatal(err)
+func TestParseInstance(t *testing.T) {
+	for _, ok := range []string{"main", "012-storage", "a1-b2-c3"} {
+		if _, err := ParseInstance(ok); err != nil {
+			t.Errorf("ParseInstance(%q) 应成功：%v", ok, err)
+		}
 	}
-	b, err := r.Open(mustName(t, "012-sync-engine/export"), defaultPorts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if a.Slot != FirstBranchSlot || b.Slot != FirstBranchSlot+1 {
-		t.Fatalf("槽位分配 = %d、%d", a.Slot, b.Slot)
-	}
-	if err := r.Retire(a.Name); err != nil {
-		t.Fatal(err)
-	}
-	c, err := r.Open(mustName(t, "015-dark-mode/ui"), defaultPorts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if c.Slot != FirstBranchSlot {
-		t.Fatalf("释放的槽位应被复用，实际：%d", c.Slot)
+	for _, bad := range []string{"", "Main", "a--b", "-a", "a-", "a_b", strings.Repeat("a", maxInstanceLen+1)} {
+		if _, err := ParseInstance(bad); err == nil {
+			t.Errorf("ParseInstance(%q) 应当失败", bad)
+		}
 	}
 }
 
-func TestOpenRejectsDuplicatesAndSuffixConflicts(t *testing.T) {
+func TestValidateCommit(t *testing.T) {
+	for _, ok := range []string{strings.Repeat("a", 40), strings.Repeat("0", 64)} {
+		if err := ValidateCommit(ok); err != nil {
+			t.Errorf("ValidateCommit(%q) 应成功：%v", ok, err)
+		}
+	}
+	for _, bad := range []string{"", "abc", strings.Repeat("A", 40), strings.Repeat("a", 41)} {
+		if err := ValidateCommit(bad); err == nil {
+			t.Errorf("ValidateCommit(%q) 应当失败", bad)
+		}
+	}
+}
+
+func TestOpenRetireAndNames(t *testing.T) {
 	r := NewRegistry()
-	if _, err := r.Open(mustName(t, "012-a/x"), defaultPorts); err != nil {
+	b := mustName(t, "015-dark-mode/ui")
+	a := mustName(t, "012-sync-engine/storage")
+	for _, n := range []Name{b, a} {
+		if err := r.Open(n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	names := r.Names()
+	if len(names) != 2 || names[0].String() != a.String() || names[1].String() != b.String() {
+		t.Fatalf("Names 应按名称排列：%v", names)
+	}
+	if !r.Has(a) {
+		t.Fatal("Has 应报告已登记")
+	}
+	if err := r.Retire(a); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.Open(mustName(t, "012-a/x"), defaultPorts); err == nil {
+	if r.Has(a) {
+		t.Fatal("退役后不应再登记")
+	}
+	if err := r.Retire(a); err == nil {
+		t.Error("重复退役应当失败")
+	}
+}
+
+func TestOpenRejectsDuplicatesAndInstanceConflicts(t *testing.T) {
+	r := NewRegistry()
+	if err := r.Open(mustName(t, "012-a/x")); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Open(mustName(t, "012-a/x")); err == nil {
 		t.Error("重复登记应当失败")
 	}
-	if _, err := r.Open(mustName(t, "012-b/x"), defaultPorts); err == nil || !strings.Contains(err.Error(), "012-x") {
-		t.Errorf("实例身份后缀冲突应当失败，实际：%v", err)
-	}
-}
-
-func TestSlotsExhausted(t *testing.T) {
-	ports := space.PortConfig{Base: 20000, Step: 10, Slots: space.MinSlots}
-	r := NewRegistry()
-	if _, err := r.Open(mustName(t, "012-a/x"), ports); err != nil {
-		t.Fatal(err)
-	}
-	_, err := r.Open(mustName(t, "012-a/y"), ports)
-	var se *SlotsExhaustedError
-	if !errors.As(err, &se) {
-		t.Fatalf("应返回 *SlotsExhaustedError，实际：%v", err)
-	}
-	if !strings.Contains(err.Error(), "012-a/x") {
-		t.Errorf("错误信息应列出占用槽位的分支：%v", err)
-	}
-}
-
-func TestCheckPorts(t *testing.T) {
-	r := NewRegistry()
-	if err := r.CheckPorts(space.PortConfig{Base: 30000, Step: 5, Slots: 10}); err != nil {
-		t.Fatalf("没有分支时任何端口参数都应通过：%v", err)
-	}
-	n := mustName(t, "012-a/x")
-	if _, err := r.Open(n, defaultPorts); err != nil {
-		t.Fatal(err)
-	}
-
-	changed := defaultPorts
-	changed.Base = 30000
-	var pe *PortsChangedError
-	if err := r.CheckPorts(changed); !errors.As(err, &pe) || !strings.Contains(err.Error(), "012-a/x") {
-		t.Errorf("有分支时修改 base 应当失败并列出分支，实际：%v", err)
-	}
-
-	more := defaultPorts
-	more.Slots = 200
-	if err := r.CheckPorts(more); err != nil {
-		t.Errorf("增加槽位数应当允许：%v", err)
-	}
-	fewer := defaultPorts
-	fewer.Slots = FirstBranchSlot
-	if err := r.CheckPorts(fewer); err == nil {
-		t.Error("槽位数小于已占用槽位应当失败")
-	}
-
-	if err := r.Retire(n); err != nil {
-		t.Fatal(err)
-	}
-	if err := r.CheckPorts(changed); err != nil {
-		t.Errorf("分支全部退役后应允许修改端口参数：%v", err)
-	}
-}
-
-func TestVerifyRecordsAndSubmitGate(t *testing.T) {
-	r := NewRegistry()
-	n := mustName(t, "012-sync-engine/storage")
-	if _, err := r.Open(n, defaultPorts); err != nil {
-		t.Fatal(err)
-	}
-	now := time.Date(2026, 11, 19, 21, 30, 0, 0, time.UTC)
-
-	if err := r.CheckSubmittable(n, commit('a')); err == nil {
-		t.Error("没有自测记录时不应允许提交")
-	}
-	if err := r.RecordVerify(n, VerifyRecord{Commit: commit('a'), Result: VerifyPassed, Time: now}); err != nil {
-		t.Fatal(err)
-	}
-	if err := r.CheckSubmittable(n, commit('a')); err != nil {
-		t.Errorf("当前提交已通过自测，应允许提交：%v", err)
-	}
-	err := r.CheckSubmittable(n, commit('b'))
-	if err == nil || !strings.Contains(err.Error(), "aaaaaaa") {
-		t.Errorf("新提交没有自测记录时应拒绝，并提示最近一次通过的提交，实际：%v", err)
-	}
-
-	bad := []VerifyRecord{
-		{Commit: "abc", Result: VerifyPassed, Time: now},
-		{Commit: commit('c'), Result: VerifyFailed, Time: now},
-		{Commit: commit('c'), Result: VerifyPassed, Reason: "x", Time: now},
-		{Commit: commit('c'), Result: "maybe", Time: now},
-		{Commit: commit('c'), Result: VerifyPassed},
-	}
-	for _, rec := range bad {
-		if err := r.RecordVerify(n, rec); err == nil {
-			t.Errorf("不合法的自测记录应当被拒绝：%+v", rec)
-		}
+	if err := r.Open(mustName(t, "012-b/x")); err == nil || !strings.Contains(err.Error(), "012-x") {
+		t.Errorf("实例身份冲突应当失败，实际：%v", err)
 	}
 }
 
 func TestStateRoundTrip(t *testing.T) {
 	r := NewRegistry()
-	n := mustName(t, "012-sync-engine/storage")
-	if _, err := r.Open(n, defaultPorts); err != nil {
-		t.Fatal(err)
+	for _, s := range []string{"015-dark-mode/ui", "012-sync-engine/storage"} {
+		if err := r.Open(mustName(t, s)); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if _, err := r.Open(mustName(t, "015-dark-mode/ui"), defaultPorts); err != nil {
-		t.Fatal(err)
-	}
-	rec := VerifyRecord{Commit: commit('a'), Result: VerifyPassed, Time: time.Date(2026, 11, 19, 0, 0, 0, 0, time.UTC)}
-	if err := r.RecordVerify(n, rec); err != nil {
-		t.Fatal(err)
-	}
-
 	restored, err := RestoreRegistry(r.State())
 	if err != nil {
 		t.Fatal(err)
@@ -194,19 +119,16 @@ func TestStateRoundTrip(t *testing.T) {
 	if !reflect.DeepEqual(restored.State(), r.State()) {
 		t.Fatalf("恢复后的状态不一致：\n%+v\n%+v", restored.State(), r.State())
 	}
+	if got := NewRegistry().State().Branches; got == nil || len(got) != 0 {
+		t.Fatalf("空登记表的分支列表应为空切片：%v", got)
+	}
 }
 
 func TestRestoreRejectsCorruption(t *testing.T) {
-	ports := defaultPorts
 	cases := map[string]RegistryState{
-		"有分支却没有端口参数": {Branches: []BranchState{{Name: "012-a/x", Slot: 2}}},
-		"没有分支却有端口参数": {Ports: &ports},
-		"槽位重复": {Ports: &ports, Branches: []BranchState{
-			{Name: "012-a/x", Slot: 2}, {Name: "012-a/y", Slot: 2}}},
-		"占用固定槽位": {Ports: &ports, Branches: []BranchState{{Name: "012-a/x", Slot: MainSlot}}},
-		"分支名不合法": {Ports: &ports, Branches: []BranchState{{Name: "bad", Slot: 2}}},
-		"实例身份后缀冲突": {Ports: &ports, Branches: []BranchState{
-			{Name: "012-a/x", Slot: 2}, {Name: "012-b/x", Slot: 3}}},
+		"分支名不合法": {Branches: []string{"bad"}},
+		"分支重复":   {Branches: []string{"012-a/x", "012-a/x"}},
+		"实例身份冲突": {Branches: []string{"012-a/x", "012-b/x"}},
 	}
 	for label, s := range cases {
 		if _, err := RestoreRegistry(s); err == nil {

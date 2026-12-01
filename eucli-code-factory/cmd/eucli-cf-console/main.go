@@ -9,13 +9,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"eucli-code-factory/internal/console"
+	"eucli-code-factory/internal/infra/cfdclient"
 )
 
-// requestTimeout 是转交服务器的单次请求超时。控制台从不使用作业等待，30 秒足够。
-const requestTimeout = 30 * time.Second
+// requestTimeout 是转交服务器的单次请求超时：创建开发空间（克隆）与开分支同步执行，与命令行使用同一上限。
+const requestTimeout = cfdclient.DefaultTimeout
 
 func main() {
 	if err := run(); err != nil {

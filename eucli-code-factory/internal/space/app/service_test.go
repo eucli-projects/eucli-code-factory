@@ -29,10 +29,17 @@ func (g *fakeGit) CurrentBranch(context.Context, string) (string, error)   { ret
 func (g *fakeGit) SetConfig(context.Context, string, string, string) error { return nil }
 
 type memFiles struct {
-	mu sync.Mutex
-	m  map[string]space.Config
+	mu       sync.Mutex
+	m        map[string]space.Config
+	migrated []string
 }
 
+func (f *memFiles) Migrate(root string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.migrated = append(f.migrated, space.PathKey(root))
+	return nil
+}
 func (f *memFiles) LoadConfig(root string) (space.Config, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -148,12 +155,12 @@ func TestInitCreatesLayoutAndRegisters(t *testing.T) {
 	}
 	l := space.NewLayout(root, "my-app")
 	for _, p := range []string{l.SourceRepo(), l.RegistryDir(), l.Worktree(space.MainCell()),
-		l.Runtime(space.MainCell()).QuickBuild, l.Runtime(space.MainCell()).Tools, l.Shared().Deps, l.Management()} {
+		filepath.Join(root, "worktrees"), l.ManagementTasks(), l.ManagementArchive()} {
 		if ok, _ := (osDirs{}).Exists(p); !ok {
 			t.Errorf("缺少 %s", p)
 		}
 	}
-	for _, p := range []string{filepath.Join(root, "worktrees", "integration"), filepath.Join(root, "runtime", "integration")} {
+	for _, p := range []string{filepath.Join(root, "runtime"), filepath.Join(root, "shared")} {
 		if ok, _ := (osDirs{}).Exists(p); ok {
 			t.Errorf("新建开发空间不应生成 %s", p)
 		}
@@ -259,7 +266,7 @@ func TestResolve(t *testing.T) {
 	cases := map[string]Area{
 		filepath.Join(reg.Root, "my-app", "src"):                         AreaSourceRepo,
 		filepath.Join(reg.Root, "worktrees", "012-a", "x", "pkg", "sub"): AreaBranch,
-		filepath.Join(reg.Root, "runtime"):                               AreaOther,
+		filepath.Join(reg.Root, "management"):                            AreaOther,
 		reg.Root:                                                         AreaOther,
 	}
 	for dir, want := range cases {

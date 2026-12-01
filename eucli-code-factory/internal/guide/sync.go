@@ -17,7 +17,6 @@ var sources = []struct {
 	{src: "体系心智与原理解析.md", dst: "mindset.md"},
 	{src: "AI使用指南.md", dst: "usage.md"},
 	{src: "仓库接入与适配器维护指南.md", dst: "adapter.md"},
-	{src: "多分支效率与构建提速指南.md", dst: "perf.md"},
 }
 
 func main() {

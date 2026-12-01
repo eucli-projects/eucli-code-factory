@@ -156,29 +156,24 @@ func TestConsoleBackend(t *testing.T) {
 		t.Fatalf("状态里应有 main 分支名：%s", status)
 	}
 
-	jobs, code := call("jobs.list", map[string]any{})
+	// 经控制台后台开分支与刷新端口。
+	spaceID := list[0].Id
+	opened, code := call("branches.open", map[string]any{"space": spaceID, "branch": "001-console/pr"})
 	if code != "" {
-		t.Fatalf("列出作业失败：%s", code)
+		t.Fatalf("开分支失败：%s", code)
 	}
-	var jobList api.JobList
-	if err := json.Unmarshal(jobs, &jobList); err != nil {
-		t.Fatalf("作业列表不是 JSON：%s", jobs)
+	var openedBranch api.OpenedBranch
+	if err := json.Unmarshal(opened, &openedBranch); err != nil || openedBranch.Instance != "001-pr" || openedBranch.Worktree == "" {
+		t.Fatalf("开分支的结果不对：%s", opened)
 	}
-	hasInit := false
-	for _, j := range jobList.Items {
-		if j.Kind == api.JobKindInit {
-			hasInit = true
-		}
-	}
-	if !hasInit {
-		t.Fatalf("作业列表里应有 init 作业：%s", jobs)
+	wt := openedBranch.Worktree
+	if _, code := call("branches.refreshPorts", map[string]any{"space": spaceID, "branch": "001-console/pr"}); code != "" {
+		t.Fatalf("刷新端口失败：%s", code)
 	}
 
-	// PR 看板：在开发空间里提交一个通过自测的分支，再通过控制台后台完成创建、列表、详情与状态流转。
-	spaceID := list[0].Id
-	wt := h.openBranch(root, "001-console/pr")
+	// PR 看板：在分支上提交，再通过控制台后台完成创建、列表、详情与状态流转。
 	h.commitFile(wt, "console.txt", "console\n")
-	commit := h.verify(wt)
+	commit := h.head(wt)
 
 	created, code := call("prs.create", map[string]any{
 		"space": spaceID, "branch": "001-console/pr", "title": "控制台创建", "description": "经 WebSocket 创建",

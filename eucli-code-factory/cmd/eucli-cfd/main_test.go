@@ -7,11 +7,12 @@ import (
 
 	"eucli-code-factory/internal/infra/serviceprofile"
 	"eucli-code-factory/internal/infra/store"
+	port "eucli-code-factory/internal/port/domain"
 )
 
 func TestInitializeWritesProfileAndConfig(t *testing.T) {
 	dir := t.TempDir()
-	got, err := initialize(dir, initialization{Listen: "127.0.0.1:47100", MaxBuilds: 3})
+	got, err := initialize(dir, initialization{Listen: "127.0.0.1:47100"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,8 +32,8 @@ func TestInitializeWritesProfileAndConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.MaxBuilds != 3 {
-		t.Fatalf("服务器配置不一致：%+v", cfg)
+	if cfg.Ports != port.DefaultRange() {
+		t.Fatalf("服务器配置应写入缺省端口范围：%+v", cfg)
 	}
 	if !store.NewServerData(dir).Initialized() {
 		t.Fatal("初始化后应报告已初始化")
@@ -41,9 +42,8 @@ func TestInitializeWritesProfileAndConfig(t *testing.T) {
 
 func TestInitializeRejectsBadInputWithoutWriting(t *testing.T) {
 	cases := map[string]initialization{
-		"监听地址不是本机": {Listen: "0.0.0.0:47100", MaxBuilds: 2},
-		"端口越界":     {Listen: "127.0.0.1:0", MaxBuilds: 2},
-		"构建上限非法":   {Listen: "127.0.0.1:47100", MaxBuilds: 0},
+		"监听地址不是本机": {Listen: "0.0.0.0:47100"},
+		"端口越界":     {Listen: "127.0.0.1:0"},
 	}
 	for name, in := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -76,7 +76,7 @@ func TestFirstServeInitializes(t *testing.T) {
 	if store.NewServerData(dir).Initialized() {
 		t.Fatal("前置条件：数据目录应为空")
 	}
-	created, err := initialize(dir, initialization{Listen: defaultListen, MaxBuilds: defaultMaxBuilds})
+	created, err := initialize(dir, initialization{Listen: defaultListen})
 	if err != nil {
 		t.Fatal(err)
 	}
