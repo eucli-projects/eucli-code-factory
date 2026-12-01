@@ -1,21 +1,3 @@
-contract = 3
-
-[app]
-name = "eucli-code-factory"
-ports = 1
-
-[commands]
-deps   = "node .dev-tools/build/cf-adapter/deps.mjs"
-build  = "node .dev-tools/build/cf-adapter/build.mjs"
-start  = "node .dev-tools/instance-test/cf-instance/start.mjs"
-health = "node .dev-tools/instance-test/cf-instance/health.mjs"
-stop   = "node .dev-tools/instance-test/cf-instance/stop.mjs"
-seed   = "node .dev-tools/seed/cf-seed/apply.mjs"
-test   = "node .dev-tools/instance-test/cf-instance/run.mjs"
-
-[[exceptions]]
-path = "eucli-cf-console/node_modules"
-reason = "pnpm 与 Vite/TypeScript 工具链要求依赖目录位于前端包内"
-
-[quick-build.env]
-CARGO_TARGET_DIR = "${EUCLI_CF_QUICK_BUILD_DIR}/cargo-target"
+# 适配器清单（契约 4）：声明开分支时 eucli-cfd 在新工作树里改写哪些文件。
+# 本仓库的程序在运行时由参数与数据目录决定端口，不需要开分支时改写任何文件。
+contract = 4

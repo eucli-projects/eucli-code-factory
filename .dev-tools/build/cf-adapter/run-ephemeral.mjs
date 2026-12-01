@@ -1,5 +1,6 @@
-// 打包编排：开 000-ephemeral/pkg-* 临时分支，在临时分支自己的运行区里调用 package.mjs 做正式打包；
-// 失败立即退役临时分支，成功暂不退役，等上层 fw-release-protocol 结束后用 package-cleanup 统一退役。
+// 打包编排：用 eucli-cf 开 000-ephemeral/pkg-* 临时分支，在它的工作树里直接运行 package.mjs 做正式打包；
+// 失败立即退役临时分支，成功暂不退役（成品在临时工作树里），等上层 fw-release-protocol 结束后用
+// package-cleanup 统一退役，成品随工作树一并清理。CF 在这里只负责开分支与退役。
 //
 // 本脚本可能从仓库根目录或 eucli-cf-console/ 子目录被 eucli-run 调用，因此基于自身位置定位仓库根，
 // 并始终在仓库根执行 eucli-cf（由它按当前目录自动识别开发空间，不硬编码任何绝对路径）。
@@ -66,32 +67,17 @@ function parseJsonOutput(stdout, label) {
   }
 }
 
-function isTerminal(job) {
-  return job.state === 'succeeded' || job.state === 'failed'
-}
-
-// 单次 wait 最多 300 秒；未到终态时继续等待。
-async function waitJob(jobId) {
-  for (;;) {
-    const out = await spawnCf(['wait', jobId, '--timeout', '300'])
-    const job = parseJsonOutput(out.stdout, `eucli-cf wait ${jobId}`)
-    if (isTerminal(job)) return job
-    log(`作业 ${jobId} 仍在 ${job.state}，继续等待`)
-  }
-}
-
-async function submitJob(args, label) {
+// runCf 执行 eucli-cf 并要求成功，返回解析后的 JSON 结果；失败时带上服务器给出的原因。
+async function runCf(args) {
   const out = await spawnCf(args)
-  if (out.code !== 0) fail(`${label} 失败（退出码 ${out.code}）`)
-  const job = parseJsonOutput(out.stdout, label)
-  if (!job.id) fail(`${label} 没有返回作业号`)
-  return job.id
+  const label = `eucli-cf ${args.join(' ')}`
+  const result = parseJsonOutput(out.stdout, label)
+  if (out.code !== 0) fail(`${label} 失败：${result.reason || `退出码 ${out.code}`}`)
+  return result
 }
 
 async function retireBranch(branch) {
-  const jobId = await submitJob(['branch', 'retire', branch], `branch retire ${branch}`)
-  const job = await waitJob(jobId)
-  if (job.state !== 'succeeded') fail(`退役临时分支 ${branch} 失败：${job.reason || job.state}`)
+  await runCf(['branch', 'retire', branch])
   log(`已退役临时分支 ${branch}`)
 }
 
@@ -111,13 +97,28 @@ function newBranchName() {
 
 async function openEphemeralBranch() {
   const branch = newBranchName()
-  const jobId = await submitJob(['branch', 'new', branch], `branch new ${branch}`)
-  const job = await waitJob(jobId)
-  if (job.state !== 'succeeded') fail(`开临时分支 ${branch} 失败：${job.reason || job.state}`)
-  const worktree = String(job.result?.worktree || '').trim()
-  if (!worktree) fail(`开临时分支 ${branch} 的作业没有返回工作树路径`)
+  const opened = await runCf(['branch', 'new', branch])
+  const worktree = String(opened.worktree || '').trim()
+  if (!worktree) fail(`开临时分支 ${branch} 的结果里没有工作树路径`)
   log(`临时分支 ${branch} 就绪：${worktree}`)
   return { branch, worktree }
+}
+
+// runPackage 在临时工作树里直接运行 package.mjs。
+function runPackage(worktree, mode) {
+  log(`> node ${PACKAGE_SCRIPT} ${mode}（${worktree}）`)
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [PACKAGE_SCRIPT, mode], {
+      cwd: worktree,
+      stdio: ['ignore', 'pipe', 'inherit'],
+      windowsHide: true,
+    })
+    let stdout = ''
+    child.stdout.setEncoding('utf8')
+    child.stdout.on('data', chunk => { stdout += chunk })
+    child.on('error', reject)
+    child.on('close', code => resolve({ code: code ?? -1, stdout }))
+  })
 }
 
 async function packageViaEphemeral(subcommand) {
@@ -126,7 +127,7 @@ async function packageViaEphemeral(subcommand) {
   const { branch, worktree } = await openEphemeralBranch()
   let result
   try {
-    const out = await spawnCf(['exec', '--branch', branch, '--', 'node', PACKAGE_SCRIPT, mode], worktree)
+    const out = await runPackage(worktree, mode)
     if (out.code !== 0) fail(`临时分支内打包失败（退出码 ${out.code}）`)
     result = parseJsonOutput(out.stdout, 'package.mjs')
   } catch (error) {

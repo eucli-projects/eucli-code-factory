@@ -1,5 +1,6 @@
-// 正式打包入口：由 eucli-cf exec 在指定分支的工作树里执行，全部构建中间产物写入 EUCLI_CF_BUILD_DIR，
-// 只有成功结束时才向 stdout 写一行紧凑 JSON；全部过程日志写 stderr。
+// 正式打包入口：在本脚本所在的工作树里构建并打包，全部中间产物与成品写入工作树内被忽略的 .release-build\，
+// 依赖（Go 模块、控制台的 node_modules）由本脚本自己准备。只有成功结束时才向 stdout 写一行紧凑 JSON；
+// 全部过程日志写 stderr。通常由 run-ephemeral.mjs 在临时分支的工作树里调用，退役该分支时产物随之清理。
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
@@ -7,11 +8,14 @@ import fssync from 'node:fs'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const releaseModuleDir = '.dev-tools/release/eucli-cfd'
+// 打包对象是本脚本所在的工作树：脚本位于 <工作树>/.dev-tools/build/cf-adapter/。
+const worktreeRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
+// 构建输出目录，相对工作树根；必须被工作树的 .gitignore 忽略。
+const BUILD_DIR = '.release-build'
 
-// 打包对象始终是 EUCLI_CF_WORKTREE 指向的那份工作树（eucli-cf exec 只注入环境变量，不切换 cwd）。
 function consolePaths(ctx) {
   const consoleDir = path.join(ctx.worktree, 'eucli-cf-console')
   const libDir = path.join(consoleDir, 'scripts', 'lib')
@@ -34,18 +38,10 @@ function fail(message) {
   throw new Error(message)
 }
 
-function requireEnv(name) {
-  const value = String(process.env[name] || '').trim()
-  if (!value) fail(`缺少环境变量 ${name}`)
-  return value
-}
-
 function resolveContext() {
-  return {
-    worktree: requireEnv('EUCLI_CF_WORKTREE'),
-    buildDir: requireEnv('EUCLI_CF_BUILD_DIR'),
-    depsStore: requireEnv('EUCLI_CF_DEPS_STORE'),
-  }
+  const ignored = gitRun(worktreeRoot, ['check-ignore', '-q', '--', `${BUILD_DIR}/`])
+  if (ignored.status !== 0) fail(`${BUILD_DIR}/ 没有被 .gitignore 忽略：构建输出会污染工作树`)
+  return { worktree: worktreeRoot, buildDir: path.join(worktreeRoot, BUILD_DIR) }
 }
 
 function parseJsonOutput(text, label) {
@@ -187,7 +183,6 @@ async function packageServer(ctx) {
   const env = {
     ...process.env,
     GOCACHE: goCacheDir,
-    GOMODCACHE: path.join(ctx.depsStore, 'gomod'),
     TEMP: tmpDir,
     TMP: tmpDir,
   }
@@ -268,8 +263,23 @@ async function validateStagedPackage(packageRoot, config, manifest, lib) {
   return executable
 }
 
+// 按锁文件安装控制台依赖；pnpm 自带的全局仓库以硬链接在各工作树间共享同一份包。
+async function installConsoleDeps(consoleDir) {
+  const pnpm = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'
+  log(`> ${pnpm} install --frozen-lockfile（${consoleDir}）`)
+  const res = spawnSync(pnpm, ['install', '--frozen-lockfile', '--config.confirmModulesPurge=false'], {
+    cwd: consoleDir,
+    stdio: ['ignore', 2, 2],
+    windowsHide: true,
+    shell: process.platform === 'win32',
+  })
+  if (res.error) fail(`执行 pnpm install 失败：${res.error.message}`)
+  if (res.status !== 0) fail(`pnpm install 失败（退出码 ${res.status}）`)
+}
+
 async function packageConsole(ctx) {
   const paths = consolePaths(ctx)
+  await installConsoleDeps(paths.consoleDir)
   const packaging = await import(paths.lib('v5-app-packaging.mjs'))
   const zipLib = await import(paths.lib('v5-app-zip.mjs'))
   const envPolicy = await import(paths.lib('tauri-build-env-policy.mjs'))
@@ -294,9 +304,7 @@ async function packageConsole(ctx) {
   const buildEnv = envPolicy.isolatedV5AppTauriBuildEnv({
     ...process.env,
     CARGO_TARGET_DIR: cargoTargetDir,
-    CARGO_HOME: path.join(ctx.depsStore, 'cargo'),
     GOCACHE: goCacheDir,
-    GOMODCACHE: path.join(ctx.depsStore, 'gomod'),
     TEMP: tmpDir,
     TMP: tmpDir,
   })
