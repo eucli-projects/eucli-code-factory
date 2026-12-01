@@ -193,6 +193,7 @@ func (p *fakePorts) OfSpace(sp string) (map[string]map[string]int, error) {
 
 type osDirs struct{}
 
+func (osDirs) Remove(p string) error { return os.RemoveAll(p) }
 func (osDirs) RemoveIfEmpty(p string) error {
 	entries, err := os.ReadDir(p)
 	if err != nil || len(entries) > 0 {
@@ -438,6 +439,20 @@ func TestRetire(t *testing.T) {
 		t.Fatalf("工作树已不存在时应照常退役：%v", err)
 	}
 	e.assertNothingLeft(t, "013-b/y")
+
+	// 上次删除中途失败：git 已不再登记这个工作树，但目录还剩一半。重试退役应把它删干净。
+	if _, err := e.svc.Open(ctx, spaceID, "014-c/z"); err != nil {
+		t.Fatal(err)
+	}
+	half := e.worktree("014-c/z")
+	delete(e.git.worktrees, half)
+	if err := os.WriteFile(filepath.Join(half, "leftover.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Retire(ctx, spaceID, "014-c/z"); err != nil {
+		t.Fatalf("只剩半个目录时应照常退役：%v", err)
+	}
+	e.assertNothingLeft(t, "014-c/z")
 }
 
 func TestRefreshPorts(t *testing.T) {

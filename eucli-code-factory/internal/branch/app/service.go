@@ -58,8 +58,8 @@ type Ports interface {
 
 // Dirs 操作目录。
 type Dirs interface {
+	Remove(path string) error
 	RemoveIfEmpty(path string) error
-	Exists(path string) (bool, error)
 }
 
 // Deps 汇集分支用例依赖的外部能力。
@@ -248,7 +248,7 @@ type Retired struct {
 }
 
 // Retire 手动退役分支：强制删除工作树（未提交的改动一并丢弃）与本地分支，注销登记并释放端口。
-// 工作树已不存在时照常完成退役。
+// 退役后工作树一定不存在：已被外部删除、或上次删除中途失败只剩半个目录时，照常完成退役。
 func (s *Service) Retire(ctx context.Context, id space.ID, raw string) (Retired, error) {
 	name, err := branch.ParseName(raw)
 	if err != nil {
@@ -269,13 +269,7 @@ func (s *Service) Retire(ctx context.Context, id space.ID, raw string) (Retired,
 		if !reg.Has(name) {
 			return fmt.Errorf("分支 %s 未登记", name)
 		}
-		if exists, err := s.d.Dirs.Exists(wt); err != nil {
-			return err
-		} else if exists {
-			if err := s.d.Git.RemoveWorktree(ctx, repo, wt); err != nil {
-				return err
-			}
-		} else if err := s.d.Git.PruneWorktrees(ctx, repo); err != nil {
+		if err := s.removeWorktree(ctx, repo, wt); err != nil {
 			return err
 		}
 		if exists, err := s.d.Git.BranchExists(ctx, repo, name.String()); err != nil {
@@ -302,6 +296,27 @@ func (s *Service) Retire(ctx context.Context, id space.ID, raw string) (Retired,
 		return Retired{}, err
 	}
 	return retired, nil
+}
+
+// removeWorktree 确保工作树不存在：仍在 git 登记中的交给 git 删除；清掉失效的登记后，
+// 剩下的目录（git 已不认识它，例如上次删除中途失败）由 CF 直接删除。
+func (s *Service) removeWorktree(ctx context.Context, repo, wt string) error {
+	registered, err := s.d.Git.WorktreeBranches(ctx, repo)
+	if err != nil {
+		return err
+	}
+	for path := range registered {
+		if space.PathKey(path) == space.PathKey(wt) {
+			if err := s.d.Git.RemoveWorktree(ctx, repo, wt); err != nil {
+				return err
+			}
+			break
+		}
+	}
+	if err := s.d.Git.PruneWorktrees(ctx, repo); err != nil {
+		return err
+	}
+	return s.d.Dirs.Remove(wt)
 }
 
 // checkConsistency 确认登记表与实际的工作树一致，不一致时拒绝修改登记表。

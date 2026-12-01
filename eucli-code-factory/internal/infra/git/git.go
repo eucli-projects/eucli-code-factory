@@ -88,9 +88,11 @@ func (e *exitError) Error() string {
 }
 
 func (c *Client) run(ctx context.Context, dir string, args ...string) (string, error) {
-	full := args
+	// core.longpaths：Windows 上工作树里的依赖目录（如 node_modules）路径常超过 260 字符，
+	// 不开启时 git 增删工作树会中途失败；其他平台忽略该配置。
+	full := append([]string{"-c", "core.longpaths=true"}, args...)
 	if dir != "" {
-		full = append([]string{"-C", dir}, args...)
+		full = append([]string{"-C", dir}, full...)
 	}
 	res, err := process.Run(ctx, process.Spec{
 		Program: c.path,

@@ -169,8 +169,17 @@ func TestCloneWorktreesAndStatus(t *testing.T) {
 	}
 
 	write(t, filepath.Join(wt, "new.txt"), "未提交的改动随工作树一起丢弃")
+	// 依赖目录（如 node_modules）里常有超过 260 字符的路径：删除工作树不能因此中途失败。
+	deep := wt
+	for i := 0; i < 12; i++ {
+		deep = filepath.Join(deep, strings.Repeat("d", 24))
+	}
+	write(t, filepath.Join(deep, "file.txt"), "x")
 	if err := c.RemoveWorktree(ctx, repo, wt); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := os.Stat(wt); !os.IsNotExist(err) {
+		t.Fatalf("工作树目录应已删除：%v", err)
 	}
 	if err := c.DeleteBranch(ctx, repo, "012-a/x"); err != nil {
 		t.Fatal(err)
