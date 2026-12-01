@@ -3,7 +3,6 @@ import type { SpaceTab } from '../app/route.ts'
 import { useCall } from '../backend/BackendProvider.tsx'
 import { shortCommit, spaceName } from '../format.ts'
 import { POLL, usePolling } from '../hooks/usePolling.ts'
-import { useJobTracker } from '../jobs/JobTracker.tsx'
 import { Button } from '../ui/Button.tsx'
 import { ErrorBanner } from '../ui/ErrorBanner.tsx'
 import { Loading } from '../ui/Loading.tsx'
@@ -22,12 +21,11 @@ export type SpacePageProps = {
 }
 
 /**
- * SpacePage 是开发空间详情：页面级持有状态、PR、进行中作业三份数据，传给各标签页。
+ * SpacePage 是开发空间详情：页面级持有状态与 PR 两份数据，传给各标签页。
  */
 export function SpacePage(props: SpacePageProps): JSX.Element {
   const { spaceId, tab, onTabChange, onBack, onTitle } = props
   const call = useCall()
-  const { version } = useJobTracker()
 
   const status = usePolling(
     () => call('spaces.status', { space: spaceId }),
@@ -39,19 +37,10 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
     POLL.space,
     'prs:' + spaceId,
   )
-  const activeJobs = usePolling(
-    () => call('jobs.list', { space: spaceId, state: 'active', limit: 200 }),
-    POLL.space,
-    'jobs:' + spaceId,
-  )
-
-  // 作业结束后刷新页面级数据。
-  React.useEffect(() => {
+  const refresh = () => {
     status.refresh()
     prs.refresh()
-    activeJobs.refresh()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version])
+  }
 
   // 拿到 status 后上报空间名，供顶栏显示。
   React.useEffect(() => {
@@ -111,24 +100,11 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
           space={spaceId}
           status={status.data}
           prs={prs.data?.items ?? []}
-          activeJobs={activeJobs.data?.items ?? []}
           onOpenPrs={() => onTabChange('prs')}
-          onChanged={() => {
-            status.refresh()
-            prs.refresh()
-            activeJobs.refresh()
-          }}
+          onChanged={refresh}
         />
       ) : tab === 'prs' ? (
-        <PrsTab
-          space={spaceId}
-          prs={prs.data?.items ?? []}
-          onChanged={() => {
-            status.refresh()
-            prs.refresh()
-            activeJobs.refresh()
-          }}
-        />
+        <PrsTab space={spaceId} prs={prs.data?.items ?? []} onChanged={refresh} />
       ) : (
         <TasksTab space={spaceId} />
       )}

@@ -7,7 +7,6 @@ import {
   formatTime,
 } from '../format.ts'
 import { POLL, usePolling } from '../hooks/usePolling.ts'
-import { useJobTracker } from '../jobs/JobTracker.tsx'
 import { Badge } from '../ui/Badge.tsx'
 import type { BadgeTone } from '../ui/Badge.tsx'
 import { Button } from '../ui/Button.tsx'
@@ -39,7 +38,6 @@ type DialogState = { entry: FeedbackEntry; status: FeedbackStatus; title: string
 /** FeedbackPage 是体系反馈列表：筛选、标记已解决、驳回与重新打开。 */
 export function FeedbackPage(): JSX.Element {
   const call = useCall()
-  const { version } = useJobTracker()
   const [status, setStatus] = React.useState<StatusFilter>('open')
   const [kind, setKind] = React.useState('')
   const [dialog, setDialog] = React.useState<DialogState | undefined>(undefined)
@@ -49,11 +47,6 @@ export function FeedbackPage(): JSX.Element {
     POLL.feedback,
     'feedback:' + status + ':' + kind,
   )
-
-  React.useEffect(() => {
-    feedback.refresh()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version])
 
   const list = feedback.data?.items ?? []
 

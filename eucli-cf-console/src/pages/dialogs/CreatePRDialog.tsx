@@ -17,7 +17,7 @@ export type CreatePRDialogProps = {
   onCreated: (pr: PullRequest) => void
 }
 
-/** CreatePRDialog 把已自测通过的分支提交为一条 PR：标题必填，描述支持 Markdown。 */
+/** CreatePRDialog 把分支提交为一条 PR：标题必填，描述支持 Markdown，提交号取分支当前 HEAD。 */
 export function CreatePRDialog(props: CreatePRDialogProps): JSX.Element {
   const { space, branch, onClose, onCreated } = props
   const call = useCall()

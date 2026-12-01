@@ -1,6 +1,6 @@
 # eucli-cf-console（eucli-code-factory-console）
 
-`eucli-cfd` 的 fast-window 桌面客户端：填好服务器地址与钥匙后，可视化观测并操作开发空间、分支、PR 看板、任务、作业、体系反馈与指南。
+`eucli-cfd` 的 fast-window 桌面客户端：填好服务器地址与钥匙后，可视化观测并操作开发空间、分支（含实例身份与端口）、PR 看板、任务、体系反馈与指南。
 
 ## 结构
 
@@ -20,10 +20,9 @@
 | `src/backend/` | 与小进程的连接：`directClient.ts` 管 websocket 与恢复，`BackendProvider.tsx` 管连接生命周期，`errors.ts` 归类错误 |
 | `src/shell/` | 壳命令只在这里调用（`shell.ts`），`useWindowActive.ts` 判断窗口是否在前台 |
 | `src/hooks/` | `usePolling.ts` 做轮询与间隔常量 `POLL` |
-| `src/jobs/` | 作业跟踪：纯逻辑 `jobState.ts` 与浮层 `JobTracker.tsx` |
 | `src/ui/` | 通用组件：按钮、徽标、错误条、对话框、提示、表单字段、标签页、菜单等 |
 | `src/app/` | 外框：路由 `route.ts`、`App.tsx`、`Sidebar.tsx`、`Topbar.tsx`、`ConnectionPill.tsx` |
-| `src/pages/` | 页面：总览 `OverviewPage.tsx`、开发空间 `SpacePage.tsx`（分支 / PR / 任务三个标签页，位于 `space/`）、作业 `JobsPage.tsx`（详情在 `jobs/`）、体系反馈 `FeedbackPage.tsx`、指南 `GuidesPage.tsx`、连接设置 `ConnectionPage.tsx`；表单对话框在 `dialogs/` |
+| `src/pages/` | 页面：总览 `OverviewPage.tsx`、开发空间 `SpacePage.tsx`（分支 / PR / 任务三个标签页，位于 `space/`）、体系反馈 `FeedbackPage.tsx`、指南 `GuidesPage.tsx`、连接设置 `ConnectionPage.tsx`；表单对话框在 `dialogs/` |
 | `src/format.ts`、`src/pages/branchRules.ts` | 纯函数：时间、时长、提交号与各类标签文案的格式化；分支操作可用性的判断 |
 | `src/styles/` | `tokens.css`（色彩与尺寸变量）、`base.css`（重置与外框）、`components.css`、`pages.css` |
 
@@ -74,7 +73,7 @@
 | `eucli-run actions eucli-code-factory-console` | 查看应用声明的动作 |
 | `eucli-run run eucli-code-factory-console version-check` | 校验五处版本文件一致 |
 | `eucli-run run eucli-code-factory-console test` | 运行应用内测试 |
-| `eucli-run run eucli-code-factory-console package` | 开 `000-ephemeral/pkg-*` 临时分支，在临时分支的独立运行区做真实 Release 编译并打出原始 ZIP |
-| `eucli-run run eucli-code-factory-console package-cleanup -- <分支>` | 退役打包临时分支及其运行区（不带分支时扫描并退役全部打包临时分支） |
+| `eucli-run run eucli-code-factory-console package` | 开 `000-ephemeral/pkg-*` 临时分支，在临时分支的工作树里做真实 Release 编译并打出原始 ZIP（输出在 `.release-build/`） |
+| `eucli-run run eucli-code-factory-console package-cleanup -- <分支>` | 退役打包临时分支，成品随工作树一并清理（不带分支时扫描并退役全部打包临时分支） |
 
 原始 ZIP 交给 `fw-release-protocol` 商店化、离线校验与发布；应用与子代理都不直接发布。

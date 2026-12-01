@@ -5,7 +5,6 @@ import { useCall } from '../backend/BackendProvider.tsx'
 import type { BackendError } from '../backend/errors.ts'
 import { shortCommit, spaceName } from '../format.ts'
 import { POLL, usePolling } from '../hooks/usePolling.ts'
-import { useJobTracker } from '../jobs/JobTracker.tsx'
 import { Button } from '../ui/Button.tsx'
 import { AsyncButton } from '../ui/AsyncButton.tsx'
 import { EmptyState } from '../ui/EmptyState.tsx'
@@ -26,32 +25,10 @@ export type OverviewPageProps = {
 export function OverviewPage(props: OverviewPageProps): JSX.Element {
   const { onOpenSpace } = props
   const call = useCall()
-  const { version } = useJobTracker()
 
   const spaces = usePolling(() => call('spaces.list', {}), POLL.overview, 'spaces')
-  const activeJobs = usePolling(
-    () => call('jobs.list', { state: 'active', limit: 200 }),
-    POLL.overview,
-    'active-jobs',
-  )
 
   const [dialog, setDialog] = React.useState<'init' | 'register' | undefined>(undefined)
-
-  // 作业结束后刷新列表。
-  React.useEffect(() => {
-    spaces.refresh()
-    activeJobs.refresh()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version])
-
-  const counts = React.useMemo(() => {
-    const map = new Map<string, number>()
-    for (const job of activeJobs.data?.items ?? []) {
-      if (!job.space) continue
-      map.set(job.space, (map.get(job.space) ?? 0) + 1)
-    }
-    return map
-  }, [activeJobs.data])
 
   const onRegistered = React.useCallback(() => {
     spaces.refresh()
@@ -94,7 +71,6 @@ export function OverviewPage(props: OverviewPageProps): JSX.Element {
             <SpaceCard
               key={space.id}
               space={space}
-              activeCount={counts.get(space.id) ?? 0}
               onOpen={() => onOpenSpace(space.id, 'branches')}
               onChanged={onRegistered}
             />
@@ -114,18 +90,16 @@ export function OverviewPage(props: OverviewPageProps): JSX.Element {
 
 type SpaceCardProps = {
   space: Registration
-  activeCount: number
   onOpen: () => void
   onChanged: () => void
 }
 
 /** SpaceCard 是一张开发空间卡片：自己轮询状态与待处理 PR。 */
 function SpaceCard(props: SpaceCardProps): JSX.Element {
-  const { space, activeCount, onOpen, onChanged } = props
+  const { space, onOpen, onChanged } = props
   const call = useCall()
   const toast = useToast()
   const confirm = useConfirm()
-  const { version } = useJobTracker()
 
   const status = usePolling(
     () => call('spaces.status', { space: space.id }),
@@ -137,12 +111,6 @@ function SpaceCard(props: SpaceCardProps): JSX.Element {
     POLL.overview,
     'prs:' + space.id,
   )
-
-  React.useEffect(() => {
-    status.refresh()
-    prs.refresh()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version])
 
   const unregister = React.useCallback(async () => {
     const ok = await confirm({
@@ -179,10 +147,6 @@ function SpaceCard(props: SpaceCardProps): JSX.Element {
           <div className="cc-card__stat">
             <dt>待处理 PR</dt>
             <dd>{prs.data ? prs.data.items.length : '—'}</dd>
-          </div>
-          <div className="cc-card__stat">
-            <dt>进行中作业</dt>
-            <dd>{activeCount}</dd>
           </div>
           <div className="cc-card__stat">
             <dt>异常</dt>

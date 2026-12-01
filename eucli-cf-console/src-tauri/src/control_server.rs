@@ -54,10 +54,6 @@ pub(crate) fn available_commands() -> Vec<AppCommandDescriptor> {
             title: "打开 eucli-code-factory-console",
         },
         AppCommandDescriptor {
-            id: "open-jobs",
-            title: "查看作业中心",
-        },
-        AppCommandDescriptor {
             id: "open-connection",
             title: "设置服务器连接",
         },

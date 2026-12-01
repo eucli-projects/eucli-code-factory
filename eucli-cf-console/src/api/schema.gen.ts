@@ -47,7 +47,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 创建开发空间并登记（作业） */
+        /** 创建开发空间并登记 */
         post: operations["initSpace"];
         delete?: never;
         options?: never;
@@ -132,25 +132,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 开分支（作业） */
+        /** 从 main 当前提交开分支：按适配器预检，分配端口，创建工作树并改写文件 */
         post: operations["openBranch"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/spaces/{id}/branches/verify": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 自测（作业） */
-        post: operations["verifyBranch"];
         delete?: never;
         options?: never;
         head?: never;
@@ -166,7 +149,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 退役分支（作业） */
+        /** 退役分支：强制删除工作树与本地分支，注销登记并释放端口 */
         post: operations["retireBranch"];
         delete?: never;
         options?: never;
@@ -174,7 +157,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/spaces/{id}/branches/env": {
+    "/v1/spaces/{id}/branches/ports/refresh": {
         parameters: {
             query?: never;
             header?: never;
@@ -183,59 +166,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 在分支上执行本地命令所用的环境变量 */
-        post: operations["branchEnv"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/spaces/{id}/branches/data/seed": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 开发期按当前分支的基线脚本生成干净基线数据（作业） */
-        post: operations["seedBranchData"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/spaces/{id}/branches/instance/start": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 开发期构建并启动当前分支的后台调试实例（作业） */
-        post: operations["startBranchInstance"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/spaces/{id}/branches/instance/stop": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 开发期停止当前分支的后台调试实例（作业） */
-        post: operations["stopBranchInstance"];
+        /** 刷新单个分支的端口：换掉被占用的、补齐缺少的、释放不再使用的，并重新改写文件 */
+        post: operations["refreshPorts"];
         delete?: never;
         options?: never;
         head?: never;
@@ -252,7 +184,7 @@ export interface paths {
         /** 列出开发空间的 PR（按编号倒序） */
         get: operations["listPRs"];
         put?: never;
-        /** 为已通过自测的分支创建 PR（不触发合并） */
+        /** 为分支创建 PR，提交号取分支当前 HEAD（不触发合并） */
         post: operations["createPR"];
         delete?: never;
         options?: never;
@@ -274,7 +206,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** 更新 PR 的标题、描述、同步已自测的新提交或变更状态（merged/closed/open） */
+        /** 更新 PR 的标题、描述、把提交号同步为分支当前 HEAD，或变更状态（merged/closed/open） */
         patch: operations["updatePR"];
         trace?: never;
     };
@@ -307,40 +239,6 @@ export interface paths {
         put?: never;
         /** 归档已完结的任务目录到管理区 archive（仍有活跃分支时拒绝） */
         post: operations["archiveTask"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/jobs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 按创建时间倒序列出最近的作业；服务器保留全部未结束的作业与最近 200 个已结束作业 */
-        get: operations["listJobs"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/jobs/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 查询作业；wait 大于 0 时最多等待这么多秒，直到作业结束 */
-        get: operations["getJob"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -447,12 +345,6 @@ export interface components {
             /** @description 分支名，如 012-sync-engine/storage */
             branch: string;
         };
-        InstanceStartRequest: {
-            /** @description 分支名，如 012-sync-engine/storage */
-            branch: string;
-            /** @description 启动前是否清空数据根并在就绪后执行基线脚本 */
-            seed?: boolean;
-        };
         Location: {
             space: components["schemas"]["Registration"];
             /** @enum {string} */
@@ -460,22 +352,49 @@ export interface components {
             /** @description area 为 branch 时的分支名 */
             branch?: string;
         };
-        VerifyInfo: {
-            commit: string;
-            /** @enum {string} */
-            result: "passed" | "failed";
-            reason?: string;
-            /** Format: date-time */
-            time: string;
+        PortAssignment: {
+            /** @description 适配器中的端口名 */
+            name: string;
+            port: number;
+        };
+        PortChange: {
+            name: string;
+            /** @description 原端口；新增的端口没有此字段 */
+            old?: number;
+            /** @description 新端口；释放的端口没有此字段 */
+            new?: number;
         };
         BranchStatus: {
             name: string;
-            slot: number;
-            suffix: string;
-            portBase: number;
+            /** @description 实例身份 */
+            instance: string;
             worktree: string;
-            debugRunning?: boolean;
-            lastVerify?: components["schemas"]["VerifyInfo"];
+            /** @description 分支名下的端口，按端口名排列 */
+            ports: components["schemas"]["PortAssignment"][];
+        };
+        OpenedBranch: {
+            branch: string;
+            /** @description 实例身份 */
+            instance: string;
+            worktree: string;
+            /** @description 分支的起点提交 */
+            commit: string;
+            ports: components["schemas"]["PortAssignment"][];
+            /** @description 按适配器改写的文件（相对工作树根） */
+            files: string[];
+        };
+        RetiredBranch: {
+            branch: string;
+            releasedPorts: components["schemas"]["PortAssignment"][];
+        };
+        RefreshedPorts: {
+            branch: string;
+            /** @description 刷新后分支名下的端口 */
+            ports: components["schemas"]["PortAssignment"][];
+            /** @description 发生变化的端口 */
+            changes: components["schemas"]["PortChange"][];
+            /** @description 按适配器重新改写的文件（相对工作树根） */
+            files: string[];
         };
         Status: {
             id: string;
@@ -499,7 +418,7 @@ export interface components {
             title?: string;
             /** @description 新改动说明（支持 Markdown） */
             description?: string;
-            /** @description 为 true 时校验当前分支新 HEAD 已通过自测并同步 commit */
+            /** @description 为 true 时把 commit 同步为分支当前 HEAD */
             sync?: boolean;
             /**
              * @description 目标状态
@@ -513,7 +432,7 @@ export interface components {
             /** @description PR 编号，如 pr-001 */
             id: string;
             branch: string;
-            /** @description 提交或同步 PR 时已通过自测的提交号 */
+            /** @description 创建或同步 PR 时分支的 HEAD */
             commit: string;
             title: string;
             description: string;
@@ -534,40 +453,13 @@ export interface components {
             currentHead?: string;
             /** @description 分支当前 HEAD 是否与 PR 记录的 commit 一致 */
             headMatchesPR: boolean;
-            lastVerify?: components["schemas"]["VerifyInfo"];
         };
         PullRequestList: {
             /** @description PR 列表，按编号倒序 */
             items: components["schemas"]["PullRequest"][];
         };
-        Env: {
-            env: string[];
-        };
-        Job: {
-            id: string;
-            /** @enum {string} */
-            kind: "init" | "open" | "data-seed" | "instance-start" | "instance-stop" | "verify" | "retire";
-            space?: string;
-            target?: string;
-            /** @enum {string} */
-            state: "queued" | "running" | "succeeded" | "failed";
-            reason?: string;
-            result?: {
-                [key: string]: unknown;
-            };
-            /** Format: date-time */
-            created: string;
-            /** Format: date-time */
-            started?: string;
-            /** Format: date-time */
-            finished?: string;
-        };
-        JobList: {
-            /** @description 作业，按创建时间倒序 */
-            items: components["schemas"]["Job"][];
-        };
         GuideMeta: {
-            /** @description 指南短名称，如 mindset、usage、adapter、perf */
+            /** @description 指南短名称，如 mindset、usage、adapter */
             name: string;
             /** @description 指南标题 */
             title: string;
@@ -662,15 +554,6 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description 作业 */
-        Job: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["Job"];
-            };
-        };
     };
     parameters: {
         SpaceID: string;
@@ -742,7 +625,15 @@ export interface operations {
             };
         };
         responses: {
-            202: components["responses"]["Job"];
+            /** @description 已创建并登记的开发空间 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Registration"];
+                };
+            };
             default: components["responses"]["Error"];
         };
     };
@@ -851,22 +742,15 @@ export interface operations {
         };
         requestBody: components["requestBodies"]["Branch"];
         responses: {
-            202: components["responses"]["Job"];
-            default: components["responses"]["Error"];
-        };
-    };
-    verifyBranch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SpaceID"];
+            /** @description 已开出的分支 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenedBranch"];
+                };
             };
-            cookie?: never;
-        };
-        requestBody: components["requestBodies"]["Branch"];
-        responses: {
-            202: components["responses"]["Job"];
             default: components["responses"]["Error"];
         };
     };
@@ -881,34 +765,19 @@ export interface operations {
         };
         requestBody: components["requestBodies"]["Branch"];
         responses: {
-            202: components["responses"]["Job"];
-            default: components["responses"]["Error"];
-        };
-    };
-    branchEnv: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SpaceID"];
-            };
-            cookie?: never;
-        };
-        requestBody: components["requestBodies"]["Branch"];
-        responses: {
-            /** @description 环境变量 */
+            /** @description 已退役的分支 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Env"];
+                    "application/json": components["schemas"]["RetiredBranch"];
                 };
             };
             default: components["responses"]["Error"];
         };
     };
-    seedBranchData: {
+    refreshPorts: {
         parameters: {
             query?: never;
             header?: never;
@@ -919,41 +788,15 @@ export interface operations {
         };
         requestBody: components["requestBodies"]["Branch"];
         responses: {
-            202: components["responses"]["Job"];
-            default: components["responses"]["Error"];
-        };
-    };
-    startBranchInstance: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SpaceID"];
+            /** @description 刷新结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshedPorts"];
+                };
             };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["InstanceStartRequest"];
-            };
-        };
-        responses: {
-            202: components["responses"]["Job"];
-            default: components["responses"]["Error"];
-        };
-    };
-    stopBranchInstance: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SpaceID"];
-            };
-            cookie?: never;
-        };
-        requestBody: components["requestBodies"]["Branch"];
-        responses: {
-            202: components["responses"]["Job"];
             default: components["responses"]["Error"];
         };
     };
@@ -1140,51 +983,6 @@ export interface operations {
                     "application/json": components["schemas"]["Task"];
                 };
             };
-            default: components["responses"]["Error"];
-        };
-    };
-    listJobs: {
-        parameters: {
-            query?: {
-                /** @description 只看这个开发空间的作业 */
-                space?: string;
-                /** @description active 为排队中与运行中，done 为已成功与已失败，all 为全部（缺省） */
-                state?: "active" | "done" | "all";
-                /** @description 最多返回条数，缺省 50 */
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 作业列表 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JobList"];
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    getJob: {
-        parameters: {
-            query?: {
-                wait?: number;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["Job"];
             default: components["responses"]["Error"];
         };
     };

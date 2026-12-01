@@ -1,22 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import type { BranchStatus, Job, PullRequest, PullRequestStatus, VerifyInfo } from '../api/types.ts'
-import { busyJob, canCreatePR, openPROf } from './branchRules.ts'
-
-function job(id: string, kind: Job['kind'], target: string): Job {
-  return { id, kind, target, state: 'running', created: '2026-11-19T09:00:00Z' }
-}
-
-function branch(name: string, lastVerify?: VerifyInfo): BranchStatus {
-  return {
-    name,
-    slot: 1,
-    suffix: '001-x',
-    portBase: 5100,
-    worktree: 'E:/s/wt',
-    lastVerify,
-  }
-}
+import type { PullRequest, PullRequestStatus } from '../api/types.ts'
+import { formatPorts, openPROf } from './branchRules.ts'
 
 function pr(id: string, branch: string, status: PullRequestStatus): PullRequest {
   return {
@@ -33,20 +18,6 @@ function pr(id: string, branch: string, status: PullRequestStatus): PullRequest 
   }
 }
 
-test('busyJob 命中同一分支的分支类作业', () => {
-  const jobs = [job('j-1', 'verify', '001-a/x'), job('j-2', 'open', '001-a/y')]
-  assert.equal(busyJob(jobs, '001-a/x')?.id, 'j-1')
-  assert.equal(busyJob(jobs, '001-a/y')?.id, 'j-2')
-})
-
-test('busyJob 对目标不同的作业返回 undefined', () => {
-  assert.equal(busyJob([job('j-1', 'verify', '001-a/x')], '001-a/y'), undefined)
-})
-
-test('busyJob 不把 init 作业算作分支忙碌', () => {
-  assert.equal(busyJob([job('j-1', 'init', '001-a/x')], '001-a/x'), undefined)
-})
-
 test('openPROf 只命中该分支处于 open 的 PR', () => {
   const prs = [pr('pr-001', '001-a/x', 'merged'), pr('pr-002', '001-a/x', 'open'), pr('pr-003', '002-b/y', 'open')]
 
@@ -61,24 +32,7 @@ test('openPROf 对非 open 状态的 PR 返回 undefined', () => {
   assert.equal(openPROf([], '001-a/x'), undefined)
 })
 
-test('canCreatePR 只在不忙、无 open PR 且最近自测通过时为真', () => {
-  const passed = branch('001-a/x', { commit: 'c1', result: 'passed', time: 't' })
-  const failed = branch('001-a/x', { commit: 'c1', result: 'failed', time: 't', reason: 'x' })
-
-  assert.equal(canCreatePR(passed, undefined, undefined), true)
-  // 忙
-  assert.equal(canCreatePR(passed, job('j-1', 'verify', '001-a/x'), undefined), false)
-  // 已有 open PR
-  assert.equal(canCreatePR(passed, undefined, pr('pr-001', '001-a/x', 'open')), false)
-  // 最近自测失败
-  assert.equal(canCreatePR(failed, undefined, undefined), false)
-  // 未自测
-  assert.equal(canCreatePR(branch('001-a/x'), undefined, undefined), false)
-})
-
-test('canCreatePR 不受非 open 状态的历史 PR 阻塞', () => {
-  const passed = branch('001-a/x', { commit: 'c1', result: 'passed', time: 't' })
-  const history = [pr('pr-001', '001-a/x', 'merged'), pr('pr-002', '001-a/x', 'closed')]
-
-  assert.equal(canCreatePR(passed, undefined, openPROf(history, '001-a/x')), true)
+test('formatPorts 按给定顺序拼出端口文本', () => {
+  assert.equal(formatPorts([{ name: 'api', port: 20000 }, { name: 'web', port: 20001 }]), 'api 20000 · web 20001')
+  assert.equal(formatPorts([]), '')
 })

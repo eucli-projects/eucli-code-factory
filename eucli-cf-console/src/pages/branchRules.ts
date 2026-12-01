@@ -1,28 +1,11 @@
-import type { BranchStatus, Job, JobKind, PullRequest } from '../api/types.ts'
-
-/** 分支类作业：同一分支上这些作业互斥，同时最多一个。 */
-const BRANCH_JOB_KINDS: readonly JobKind[] = [
-  'open',
-  'data-seed',
-  'instance-start',
-  'instance-stop',
-  'verify',
-  'retire',
-]
-
-/** busyJob 返回该分支上正在进行的作业（同一分支的分支类作业互斥，最多一个）；没有返回 undefined。 */
-export function busyJob(activeJobs: Job[], branch: string): Job | undefined {
-  return activeJobs.find(job => job.target === branch && BRANCH_JOB_KINDS.includes(job.kind))
-}
+import type { PortAssignment, PullRequest } from '../api/types.ts'
 
 /** openPROf 返回该分支当前处于 open 状态的 PR；没有返回 undefined。 */
 export function openPROf(prs: PullRequest[], branch: string): PullRequest | undefined {
   return prs.find(pr => pr.branch === branch && pr.status === 'open')
 }
 
-/** canCreatePR 是否允许提交 PR：不忙、尚无 open PR、且最近自测为 passed。 */
-export function canCreatePR(b: BranchStatus, busy: Job | undefined, openPR: PullRequest | undefined): boolean {
-  if (busy) return false
-  if (openPR) return false
-  return b.lastVerify?.result === 'passed'
+/** formatPorts 把端口列表写成「名字 端口」的紧凑文本，如 `api 20000 · web 20001`；没有端口时返回空串。 */
+export function formatPorts(ports: PortAssignment[]): string {
+  return ports.map(p => `${p.name} ${p.port}`).join(' · ')
 }

@@ -4,7 +4,6 @@ import remarkGfm from 'remark-gfm'
 import type { PullRequest, PullRequestStatus } from '../../api/types.ts'
 import { useCall } from '../../backend/BackendProvider.tsx'
 import { formatTime, prStatusLabel, prStatusTone, shortCommit } from '../../format.ts'
-import { useJobTracker } from '../../jobs/JobTracker.tsx'
 import { AsyncButton } from '../../ui/AsyncButton.tsx'
 import { Badge } from '../../ui/Badge.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -122,7 +121,6 @@ function PrCard(props: PrCardProps): JSX.Element {
   const call = useCall()
   const toast = useToast()
   const confirm = useConfirm()
-  const { track } = useJobTracker()
   const [open, setOpen] = React.useState(defaultOpen)
 
   const stale = pr.branchExists && !pr.headMatchesPR
@@ -142,16 +140,15 @@ function PrCard(props: PrCardProps): JSX.Element {
   const retire = React.useCallback(async () => {
     const ok = await confirm({
       title: '退役分支',
-      message: `会删除分支、工作树与运行区，释放槽位。${pr.branch}`,
+      message: `会删除工作树与本地分支（未提交的改动一并丢弃），并释放端口。${pr.branch}`,
       confirmLabel: '退役',
       danger: true,
     })
     if (!ok) return
-    const job = await call('branches.retire', { space, branch: pr.branch })
-    track(job, `退役 ${pr.branch}`)
-    toast.info(`已提交：退役 ${pr.branch}`)
+    await call('branches.retire', { space, branch: pr.branch })
+    toast.success(`已退役 ${pr.branch}`)
     onChanged()
-  }, [call, confirm, onChanged, pr.branch, space, toast, track])
+  }, [call, confirm, onChanged, pr.branch, space, toast])
 
   return (
     <article className="cc-pr-card">
@@ -171,17 +168,6 @@ function PrCard(props: PrCardProps): JSX.Element {
         {stale ? (
           <span className="cc-inline">
             当前 HEAD <Mono>{shortCommit(pr.currentHead)}</Mono>
-          </span>
-        ) : null}
-        {pr.lastVerify ? (
-          <span className="cc-inline">
-            最近自测
-            <Badge tone={pr.lastVerify.result === 'passed' ? 'ok' : 'bad'}>
-              {pr.lastVerify.result === 'passed' ? '通过' : '失败'}
-            </Badge>
-            <span title={pr.lastVerify.reason ?? undefined}>
-              <Mono>{shortCommit(pr.lastVerify.commit)}</Mono>
-            </span>
           </span>
         ) : null}
         {pr.branchExists && pr.worktree ? (

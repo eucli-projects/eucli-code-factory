@@ -1,6 +1,5 @@
 import * as React from 'react'
 import { useCall } from '../../backend/BackendProvider.tsx'
-import { useJobTracker } from '../../jobs/JobTracker.tsx'
 import { shell } from '../../shell/shell.ts'
 import { AsyncButton } from '../../ui/AsyncButton.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -12,12 +11,11 @@ export type InitSpaceDialogProps = {
   onSubmitted: () => void
 }
 
-/** InitSpaceDialog 新建开发空间：填仓库地址与上级目录，提交为作业。 */
+/** InitSpaceDialog 新建开发空间：填仓库地址与上级目录，等服务器克隆完成。 */
 export function InitSpaceDialog(props: InitSpaceDialogProps): JSX.Element {
   const { onClose, onSubmitted } = props
   const call = useCall()
   const toast = useToast()
-  const { track } = useJobTracker()
   const [source, setSource] = React.useState('')
   const [parent, setParent] = React.useState('')
 
@@ -27,12 +25,11 @@ export function InitSpaceDialog(props: InitSpaceDialogProps): JSX.Element {
   }, [])
 
   const submit = React.useCallback(async () => {
-    const job = await call('spaces.init', { source, parent })
-    track(job, '创建开发空间')
-    toast.info('已提交：创建开发空间')
+    const created = await call('spaces.init', { source, parent })
+    toast.success(`已创建开发空间 ${created.root}`)
     onSubmitted()
     onClose()
-  }, [call, onClose, onSubmitted, parent, source, toast, track])
+  }, [call, onClose, onSubmitted, parent, source, toast])
 
   return (
     <Dialog

@@ -1,4 +1,4 @@
-import type { FeedbackKind, FeedbackStatus, JobKind, JobState, PullRequestStatus } from './api/types.ts'
+import type { FeedbackKind, FeedbackStatus, PullRequestStatus } from './api/types.ts'
 
 function pad(value: number, width = 2): string {
   return String(value).padStart(width, '0')
@@ -12,18 +12,6 @@ export function formatTime(iso: string | undefined): string {
   return `${pad(time.getMonth() + 1)}-${pad(time.getDate())} ${pad(time.getHours())}:${pad(time.getMinutes())}:${pad(time.getSeconds())}`
 }
 
-/** 时长文案：毫秒 / 秒 / 分秒 / 时分。 */
-export function formatDuration(ms: number): string {
-  if (ms < 1000) return `${Math.max(0, Math.round(ms))}毫秒`
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)}秒`
-  if (ms < 3_600_000) {
-    const total = Math.floor(ms / 1000)
-    return `${Math.floor(total / 60)}分${pad(total % 60)}秒`
-  }
-  const minutes = Math.floor(ms / 60_000)
-  return `${Math.floor(minutes / 60)}时${pad(minutes % 60)}分`
-}
-
 /** 提交号前 7 位；空返回 '—'。 */
 export function shortCommit(sha: string | undefined): string {
   const value = (sha ?? '').trim()
@@ -35,44 +23,6 @@ export function shortCommit(sha: string | undefined): string {
 export function spaceName(root: string): string {
   const parts = (root ?? '').split(/[\\/]+/).filter(part => part !== '')
   return parts.length > 0 ? parts[parts.length - 1] : (root ?? '')
-}
-
-const JOB_KIND_LABELS: Partial<Record<JobKind, string>> = {
-  init: '创建开发空间',
-  open: '开分支',
-  'data-seed': '生成基线数据',
-  'instance-start': '启动调试实例',
-  'instance-stop': '停止调试实例',
-  verify: '自测',
-  retire: '退役分支',
-}
-
-export function jobKindLabel(kind: JobKind): string {
-  return JOB_KIND_LABELS[kind] ?? String(kind)
-}
-
-const JOB_STATE_LABELS: Record<JobState, string> = {
-  queued: '排队中',
-  running: '运行中',
-  succeeded: '成功',
-  failed: '失败',
-}
-
-export function jobStateLabel(state: JobState): string {
-  return JOB_STATE_LABELS[state] ?? String(state)
-}
-
-export function jobStateTone(state: JobState): 'neutral' | 'run' | 'ok' | 'bad' {
-  switch (state) {
-    case 'running':
-      return 'run'
-    case 'succeeded':
-      return 'ok'
-    case 'failed':
-      return 'bad'
-    default:
-      return 'neutral'
-  }
 }
 
 const FEEDBACK_KIND_LABELS: Record<FeedbackKind, string> = {

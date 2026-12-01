@@ -4,11 +4,9 @@ import type { Call } from '../api/methods.ts'
 import { useBackend } from '../backend/BackendProvider.tsx'
 import type { BackendError } from '../backend/errors.ts'
 import { POLL, usePolling } from '../hooks/usePolling.ts'
-import { JobTrackerProvider } from '../jobs/JobTracker.tsx'
 import { ConnectionPage } from '../pages/ConnectionPage.tsx'
 import { FeedbackPage } from '../pages/FeedbackPage.tsx'
 import { GuidesPage } from '../pages/GuidesPage.tsx'
-import { JobsPage } from '../pages/JobsPage.tsx'
 import { OverviewPage } from '../pages/OverviewPage.tsx'
 import { SpacePage } from '../pages/SpacePage.tsx'
 import type { DataDirStatus, FwLaunchInfo } from '../shell/shell.ts'
@@ -23,7 +21,7 @@ import { Topbar } from './Topbar.tsx'
 
 const appWindow = getCurrentWindow()
 
-/** App 是界面的外框：路由、导航、顶栏与作业浮层。 */
+/** App 是界面的外框：路由、导航与顶栏。 */
 export function App(): JSX.Element {
   const backend = useBackend()
 
@@ -39,11 +37,7 @@ export function App(): JSX.Element {
     return <BackendFailure error={backend.error} restart={backend.restart} />
   }
 
-  return (
-    <JobTrackerProvider>
-      <Shell call={backend.call} />
-    </JobTrackerProvider>
-  )
+  return <Shell call={backend.call} />
 }
 
 /** BackendFailure 是后台起不来时的全屏错误页。 */
@@ -250,8 +244,6 @@ function renderRoute(
           onTitle={ctx.setSpaceTitle}
         />
       )
-    case 'jobs':
-      return <JobsPage />
     case 'feedback':
       return <FeedbackPage />
     case 'guides':
@@ -273,8 +265,6 @@ function describeLocation(route: Route, spaceTitle: string | undefined): string 
       return '总览'
     case 'space':
       return spaceTitle ?? '开发空间'
-    case 'jobs':
-      return '作业中心'
     case 'feedback':
       return '体系反馈'
     case 'guides':

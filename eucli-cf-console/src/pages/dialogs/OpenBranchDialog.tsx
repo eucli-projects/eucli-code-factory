@@ -1,34 +1,32 @@
 import * as React from 'react'
 import { useCall } from '../../backend/BackendProvider.tsx'
-import { useJobTracker } from '../../jobs/JobTracker.tsx'
 import { AsyncButton } from '../../ui/AsyncButton.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { Dialog } from '../../ui/Dialog.tsx'
 import { TextField } from '../../ui/Field.tsx'
 import { useToast } from '../../ui/Toast.tsx'
+import { formatPorts } from '../branchRules.ts'
 
 export type OpenBranchDialogProps = {
   space: string
   onClose: () => void
-  onSubmitted: () => void
+  onOpened: () => void
 }
 
-/** OpenBranchDialog 开分支：分支名原样交给服务器判定。 */
+/** OpenBranchDialog 开分支：分支名原样交给服务器判定，开好后提示实例身份与端口。 */
 export function OpenBranchDialog(props: OpenBranchDialogProps): JSX.Element {
-  const { space, onClose, onSubmitted } = props
+  const { space, onClose, onOpened } = props
   const call = useCall()
   const toast = useToast()
-  const { track } = useJobTracker()
   const [branch, setBranch] = React.useState('')
 
   const submit = React.useCallback(async () => {
-    const job = await call('branches.open', { space, branch })
-    const label = `开分支 ${branch}`
-    track(job, label)
-    toast.info(`已提交：${label}`)
-    onSubmitted()
+    const opened = await call('branches.open', { space, branch })
+    const ports = formatPorts(opened.ports)
+    toast.success(`已开分支 ${opened.branch}（实例身份 ${opened.instance}${ports ? `，端口 ${ports}` : ''}）`)
+    onOpened()
     onClose()
-  }, [branch, call, onClose, onSubmitted, space, toast, track])
+  }, [branch, call, onClose, onOpened, space, toast])
 
   return (
     <Dialog
@@ -50,7 +48,7 @@ export function OpenBranchDialog(props: OpenBranchDialogProps): JSX.Element {
           id="cc-open-branch-name"
           label="分支名"
           placeholder="012-sync-engine/storage"
-          help="格式为 <三位编号-任务名>/<主题>，主题用英文小写与连字符"
+          help="格式为 <三位编号-任务名>/<主题>，主题用英文小写与连字符；会按仓库的适配器分配端口并改写文件"
           value={branch}
           onChange={event => setBranch(event.target.value)}
         />

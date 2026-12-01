@@ -6,13 +6,14 @@ import type {
   FeedbackStatus,
   Guide,
   GuideList,
-  Job,
-  JobList,
+  OpenedBranch,
   Ping,
   PullRequest,
   PullRequestList,
   PullRequestStatus,
+  RefreshedPorts,
   Registration,
+  RetiredBranch,
   Status,
   Task,
   TaskList,
@@ -28,16 +29,13 @@ export type Methods = {
   'connection.save': { params: { server: string; key: string }; result: ConnectionView }
   'server.ping': { params: None; result: Ping }
   'spaces.list': { params: None; result: Registration[] }
-  'spaces.init': { params: { source: string; parent: string }; result: Job }
+  'spaces.init': { params: { source: string; parent: string }; result: Registration }
   'spaces.register': { params: { path: string }; result: Registration }
   'spaces.unregister': { params: SpaceArg; result: Record<string, never> }
   'spaces.status': { params: SpaceArg; result: Status }
-  'branches.open': { params: BranchArg; result: Job }
-  'branches.verify': { params: BranchArg; result: Job }
-  'branches.retire': { params: BranchArg; result: Job }
-  'branches.seed': { params: BranchArg; result: Job }
-  'branches.instanceStart': { params: BranchArg & { seed: boolean }; result: Job }
-  'branches.instanceStop': { params: BranchArg; result: Job }
+  'branches.open': { params: BranchArg; result: OpenedBranch }
+  'branches.retire': { params: BranchArg; result: RetiredBranch }
+  'branches.refreshPorts': { params: BranchArg; result: RefreshedPorts }
   'prs.list': { params: SpaceArg & { status?: PullRequestStatus | 'all'; branch?: string }; result: PullRequestList }
   'prs.create': { params: BranchArg & { title: string; description: string }; result: PullRequest }
   'prs.get': { params: SpaceArg & { prId: string }; result: PullRequest }
@@ -55,8 +53,6 @@ export type Methods = {
   'tasks.list': { params: SpaceArg & { status: 'active' | 'archived' | 'all' }; result: TaskList }
   'tasks.create': { params: SpaceArg & { name: string }; result: Task }
   'tasks.archive': { params: SpaceArg & { task: string }; result: Task }
-  'jobs.list': { params: { space?: string; state: 'active' | 'done' | 'all'; limit: number }; result: JobList }
-  'jobs.get': { params: { job: string }; result: Job }
   'guides.list': { params: None; result: GuideList }
   'guides.get': { params: { name: string }; result: Guide }
   'feedback.list': { params: { status: FeedbackStatus | 'all'; kind?: FeedbackKind }; result: FeedbackList }

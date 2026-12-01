@@ -3,7 +3,6 @@ export type SpaceTab = 'branches' | 'prs' | 'tasks'
 export type Route =
   | { page: 'overview' }
   | { page: 'space'; spaceId: string; tab: SpaceTab }
-  | { page: 'jobs' }
   | { page: 'feedback' }
   | { page: 'guides' }
   | { page: 'connection' }
@@ -13,8 +12,6 @@ export function routeForCommand(command: string): Route | undefined {
   switch ((command ?? '').trim()) {
     case 'open-console':
       return { page: 'overview' }
-    case 'open-jobs':
-      return { page: 'jobs' }
     case 'open-connection':
       return { page: 'connection' }
     default:

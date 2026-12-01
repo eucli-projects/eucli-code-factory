@@ -9,8 +9,6 @@ export const POLL = {
   overview: 5_000,
   space: 2_000,
   tasks: 5_000,
-  jobs: 2_000,
-  trackedJob: 1_000,
   feedback: 10_000,
 } as const
 

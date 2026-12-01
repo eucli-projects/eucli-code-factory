@@ -2,7 +2,6 @@ import * as React from 'react'
 import type { Task } from '../../api/types.ts'
 import { useCall } from '../../backend/BackendProvider.tsx'
 import { POLL, usePolling } from '../../hooks/usePolling.ts'
-import { useJobTracker } from '../../jobs/JobTracker.tsx'
 import { AsyncButton } from '../../ui/AsyncButton.tsx'
 import { Badge } from '../../ui/Badge.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -27,7 +26,6 @@ export function TasksTab(props: TasksTabProps): JSX.Element {
   const call = useCall()
   const toast = useToast()
   const confirm = useConfirm()
-  const { version } = useJobTracker()
   const [status, setStatus] = React.useState<TaskStatusFilter>('active')
   const [creating, setCreating] = React.useState(false)
 
@@ -36,11 +34,6 @@ export function TasksTab(props: TasksTabProps): JSX.Element {
     POLL.tasks,
     'tasks:' + space + ':' + status,
   )
-
-  React.useEffect(() => {
-    tasks.refresh()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version])
 
   const archive = React.useCallback(
     async (task: Task) => {
