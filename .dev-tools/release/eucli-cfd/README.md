@@ -34,11 +34,10 @@ go -C .dev-tools/release/eucli-cfd run ./cmd/version [-repo <体系仓库根>] [
 
 ## eucli-run 与 fw-release-protocol 接入
 
-仓库根目录的 `eucli-run.json` 把这两个命令注册为动作（`package`、`version-check` 等）；`package` 由 `.dev-tools/build/cf-adapter/run-ephemeral.mjs` 开临时分支，在临时分支的工作树里调用本工具打出原始 ZIP（输出在该工作树被忽略的 `.release-build/` 下）。在仓库根目录调用：
+仓库根目录的 `eucli-run.json` 把这两个命令注册为动作（`package`、`version-check` 等），`package` 直接调用本工具的 `pack`。在仓库根目录调用：
 
 ```text
-eucli-run run eucli-code-factory package           开临时分支、构建并输出原始 ZIP（JSON 含 branch）
-eucli-run run eucli-code-factory package-cleanup   退役打包临时分支，成品随工作树一并清理
+eucli-run run eucli-code-factory package           构建并输出原始 ZIP（默认落在被忽略的 .dev-workspace/release/）
 ```
 
 原始 ZIP 交给 `fw-release-protocol pack` 商店化与离线校验，发布由 `fw-release-protocol publish` 编排。

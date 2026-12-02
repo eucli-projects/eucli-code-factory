@@ -1,16 +1,14 @@
 {
-  "$comment": "eucli-code-factory-console 动作清单（eucli-run.json），默认工作目录为 eucli-cf-console；正式打包走 eucli-cf 临时分支隔离链路。",
+  "$comment": "eucli-code-factory-console 动作清单（eucli-run.json），默认工作目录为 eucli-cf-console；打包直接调用应用自带的打包命令。",
   "actions": {
     "package": {
-      "command": "node ../.dev-tools/build/cf-adapter/run-ephemeral.mjs package-console",
+      "command": "pnpm run --silent build:app:package",
       "artifact": {
         "path": "zipPath",
         "name": "zipName",
-        "sha256": "sha256",
-        "branch": "branch"
+        "sha256": "sha256"
       }
     },
-    "package-cleanup": "node ../.dev-tools/build/cf-adapter/run-ephemeral.mjs package-cleanup",
     "test": "pnpm run test",
     "version-check": "node scripts/bump-app-version.mjs --check",
     "version-dry": "node scripts/bump-app-version.mjs --dry-run"

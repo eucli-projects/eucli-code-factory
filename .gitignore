@@ -3,9 +3,6 @@
 # 开发运行产物（基础包等），不进源码
 .dev-workspace/
 
-# 正式打包的构建输出（.dev-tools/build/cf-adapter/package.mjs）
-.release-build/
-
 # eucli-code-factory-console：依赖与构建产物
 eucli-cf-console/node_modules/
 eucli-cf-console/dist/

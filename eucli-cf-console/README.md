@@ -73,7 +73,6 @@
 | `eucli-run actions eucli-code-factory-console` | 查看应用声明的动作 |
 | `eucli-run run eucli-code-factory-console version-check` | 校验五处版本文件一致 |
 | `eucli-run run eucli-code-factory-console test` | 运行应用内测试 |
-| `eucli-run run eucli-code-factory-console package` | 开 `000-ephemeral/pkg-*` 临时分支，在临时分支的工作树里做真实 Release 编译并打出原始 ZIP（输出在 `.release-build/`） |
-| `eucli-run run eucli-code-factory-console package-cleanup -- <分支>` | 退役打包临时分支，成品随工作树一并清理（不带分支时扫描并退役全部打包临时分支） |
+| `eucli-run run eucli-code-factory-console package` | 调用应用自带的 `pnpm run build:app:package` 做 Release 编译并打出原始 ZIP（输出在被忽略的 `.tmp/dist-v5-apps/`） |
 
 原始 ZIP 交给 `fw-release-protocol` 商店化、离线校验与发布；应用与子代理都不直接发布。

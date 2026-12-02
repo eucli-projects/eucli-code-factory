@@ -14,7 +14,7 @@ const legacyToolFileName = ['fast-window', 'dev', 'tool.mjs'].join('-')
 const runManifestPath = path.join(appDir, 'eucli-run.json')
 const rootManifestPath = path.join(repoRoot, 'eucli-run.json')
 // 脚本引用相对应用根目录解析。
-const localScriptRefs = ['../.dev-tools/build/cf-adapter/run-ephemeral.mjs', 'scripts/bump-app-version.mjs']
+const localScriptRefs = ['scripts/package-app.mjs', 'scripts/bump-app-version.mjs']
 const forbiddenActionPattern = /^(release.*|build.*|stage.*|sync-exe.*|dev|helloworld|version-(patch|minor|major))$/
 
 function readJson(file) {
@@ -51,14 +51,15 @@ test('动作清单只声明只读检查与正式打包链路', () => {
   assert.equal(typeof actions, 'object')
   assert.deepEqual(
     Object.keys(actions).sort(),
-    ['package', 'package-cleanup', 'test', 'version-check', 'version-dry'],
+    ['package', 'test', 'version-check', 'version-dry'],
   )
 
   const pkg = actions.package
   assert.equal(typeof pkg, 'object')
-  assert.equal(commandOf(pkg), 'node ../.dev-tools/build/cf-adapter/run-ephemeral.mjs package-console')
-  assert.deepEqual(Object.keys(pkg.artifact).sort(), ['branch', 'name', 'path', 'sha256'])
-  assert.equal(actions['package-cleanup'], 'node ../.dev-tools/build/cf-adapter/run-ephemeral.mjs package-cleanup')
+  assert.equal(commandOf(pkg), 'pnpm run --silent build:app:package')
+  assert.deepEqual(Object.keys(pkg.artifact).sort(), ['name', 'path', 'sha256'])
+  const packageScript = readJson(path.join(appDir, 'package.json')).scripts['build:app:package']
+  assert.equal(packageScript, 'node scripts/package-app.mjs', 'package 动作调用的 npm 脚本必须是应用自带的打包脚本')
 
   for (const name of Object.keys(actions)) {
     assert.equal(forbiddenActionPattern.test(name), false, `动作清单不允许携带动作: ${name}`)
@@ -66,7 +67,7 @@ test('动作清单只声明只读检查与正式打包链路', () => {
     assert.equal(command.trim() === '', false, `动作 ${name} 的命令为空`)
   }
 
-  const declared = [commandOf(pkg), commandOf(actions['package-cleanup']), commandOf(actions['test']),
+  const declared = [packageScript, commandOf(actions['test']),
     commandOf(actions['version-check']), commandOf(actions['version-dry'])].join('\n')
   for (const rel of localScriptRefs) {
     assert.ok(declared.includes(rel), `动作清单缺少本地脚本引用: ${rel}`)

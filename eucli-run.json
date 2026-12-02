@@ -1,16 +1,14 @@
 {
-  "$comment": "eucli-code-factory 动作清单（eucli-run.json），默认工作目录为仓库根目录；正式打包走 eucli-cf 临时分支隔离链路。",
+  "$comment": "eucli-code-factory 动作清单（eucli-run.json），默认工作目录为仓库根目录；打包直接调用仓库自带的服务器打包工具。",
   "actions": {
     "package": {
-      "command": "node .dev-tools/build/cf-adapter/run-ephemeral.mjs package-server",
+      "command": "go -C .dev-tools/release/eucli-cfd run ./cmd/pack",
       "artifact": {
         "path": "zipPath",
         "name": "zipName",
-        "sha256": "sha256",
-        "branch": "branch"
+        "sha256": "sha256"
       }
     },
-    "package-cleanup": "node .dev-tools/build/cf-adapter/run-ephemeral.mjs package-cleanup",
     "test": "go -C eucli-code-factory test ./...",
     "tools-test": "go -C .dev-tools/release/eucli-cfd test ./...",
     "vet": "go -C eucli-code-factory vet ./...",
