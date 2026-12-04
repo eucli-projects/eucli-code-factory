@@ -15,6 +15,7 @@
     "fmt-gitview": "cargo fmt --manifest-path eucli-cfd-gitview/Cargo.toml --check",
     "tools-test": "go -C .dev-tools/release/eucli-cfd test ./...",
     "vet": "go -C eucli-code-factory vet ./...",
-    "version-check": "go -C .dev-tools/release/eucli-cfd run ./cmd/version"
+    "version-check": "go -C .dev-tools/release/eucli-cfd run ./cmd/version",
+    "testdata": "go -C eucli-code-factory run ./cmd/eucli-cf-testdata"
   }
 }
