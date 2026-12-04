@@ -20,63 +20,112 @@ func gitOut(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-func TestBuildProducesRequestedShape(t *testing.T) {
-	root := t.TempDir()
-	result, err := Build(Options{Root: root, BranchCount: 2}, "gitview")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if result.Scenario != "gitview" || result.MainBranch != "main" || len(result.Branches) != 2 {
-		t.Fatalf("结果形状不对：%+v", result)
-	}
-	if _, err := os.Stat(filepath.Join(result.Repo, ".git")); err != nil {
-		t.Fatalf("源码仓库不存在：%v", err)
-	}
-	// 源码仓库必须停在主分支上：停在哪条分支上，CF 就把哪条当作主分支。
-	if current := gitOut(t, result.Repo, "rev-parse", "--abbrev-ref", "HEAD"); current != result.MainBranch {
-		t.Fatalf("源码仓库应检出在主分支 %s 上，实际 %s", result.MainBranch, current)
-	}
-	// 三态改动都造在主分支的工作区里：
-	// 已暂存后又改动（AM）、只暂存（A ）、只改动未暂存（M）、未跟踪（??）。
-	status := gitOut(t, result.Repo, "status", "--porcelain")
-	for _, want := range []string{"AM docs/staged-and-modified.txt", "A  docs/staged-only.txt", "M README.md", "?? docs/untracked.txt"} {
-		if !strings.Contains(status, want) {
-			t.Errorf("状态里应包含 %q，实际：\n%s", want, status)
-		}
+func TestBuildEndsOnMainBranch(t *testing.T) {
+	for _, scenario := range ScenarioNames() {
+		t.Run(scenario, func(t *testing.T) {
+			result, err := Build(Options{Root: t.TempDir(), BranchCount: 2}, scenario)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// 源仓库必须停在主分支上：停在哪条分支，CF 就把哪条当作开发空间的主分支。
+			if current := gitOut(t, result.Repo, "rev-parse", "--abbrev-ref", "HEAD"); current != result.MainBranch {
+				t.Fatalf("应检出在主分支 %s，实际 %s", result.MainBranch, current)
+			}
+			if len(result.Branches) != 2 || result.Head == "" {
+				t.Fatalf("结果不完整：%+v", result)
+			}
+			// 源仓库本身不该留未提交改动：否则克隆出来的开发空间会带着无关改动。
+			if status := gitOut(t, result.Repo, "status", "--porcelain"); status != "" {
+				t.Fatalf("源仓库应保持干净，实际：\n%s", status)
+			}
+		})
 	}
 }
 
-func TestMainCommitsCoverEachChangeKind(t *testing.T) {
-	root := t.TempDir()
-	result, err := Build(Options{Root: root, BranchCount: 1}, "gitview")
+func TestFullScenarioCoversChangeKinds(t *testing.T) {
+	result, err := Build(Options{Root: t.TempDir(), BranchCount: 2}, "full")
 	if err != nil {
 		t.Fatal(err)
 	}
 	// 改名：旧路径消失、新路径存在。
-	if _, err := os.Stat(filepath.Join(result.Repo, "legacy/old-name.txt")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(result.Repo, "old/path/legacy-name.txt")); !os.IsNotExist(err) {
 		t.Error("旧路径应已被改名")
 	}
-	if _, err := os.Stat(filepath.Join(result.Repo, "legacy/new-name.txt")); err != nil {
-		t.Errorf("新路径应存在：%v", err)
+	if _, err := os.Stat(filepath.Join(result.Repo, "archive/renamed.txt")); err != nil {
+		t.Errorf("改名后的新路径应存在：%v", err)
 	}
 	// 删除。
-	if _, err := os.Stat(filepath.Join(result.Repo, "to-remove.txt")); !os.IsNotExist(err) {
-		t.Error("待删除文件应已删除")
+	for _, gone := range []string{"obsolete.txt", "app/legacy.go"} {
+		if _, err := os.Stat(filepath.Join(result.Repo, gone)); !os.IsNotExist(err) {
+			t.Errorf("%s 应已删除", gone)
+		}
 	}
 	// 二进制与大文件。
-	bin, err := os.ReadFile(filepath.Join(result.Repo, "assets/logo.bin"))
-	if err != nil || !strings.Contains(string(bin), "\x00") {
-		t.Errorf("二进制文件应含 NUL：%v", err)
+	for _, bin := range []string{"assets/icon.bin", "assets/favicon.ico"} {
+		data, err := os.ReadFile(filepath.Join(result.Repo, bin))
+		if err != nil || !strings.Contains(string(data), "\x00") {
+			t.Errorf("%s 应含 NUL：%v", bin, err)
+		}
 	}
 	large, err := os.Stat(filepath.Join(result.Repo, "docs/large.txt"))
 	if err != nil || large.Size() < 2*1024*1024 {
 		t.Errorf("大文件应超过 2 MiB：%v %v", large, err)
 	}
+	// 分支各自的提交。
+	if len(result.Branches) != 2 || len(result.Branches[0].Files) == 0 {
+		t.Fatalf("分支应带自己的提交：%+v", result.Branches)
+	}
+}
+
+func TestApplyDirtyCoversEveryState(t *testing.T) {
+	result, err := Build(Options{Root: t.TempDir(), BranchCount: 1}, "gitview")
+	if err != nil {
+		t.Fatal(err)
+	}
+	summary, err := ApplyDirty(DirtyOptions{Worktree: result.Repo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 用 git 自己核对，不依赖构造方的说法。
+	actual, err := VerifyDirty(result.Repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sameSet(summary.Staged, actual.Staged) {
+		t.Errorf("已暂存清单不符：预期 %v，实际 %v", summary.Staged, actual.Staged)
+	}
+	if !sameSet(summary.Unstaged, actual.Unstaged) {
+		t.Errorf("未暂存清单不符：预期 %v，实际 %v", summary.Unstaged, actual.Unstaged)
+	}
+	// 三类状态都在：只暂存、只改未暂存、未跟踪。
+	status := gitOut(t, result.Repo, "status", "--porcelain=v1", "-uall")
+	for _, want := range []string{"A  dirty/added-staged.txt", " M dirty/modify-unstaged.txt", "?? dirty/untracked.txt"} {
+		if !strings.Contains(status, want) {
+			t.Errorf("状态里应包含 %q，实际：\n%s", want, status)
+		}
+	}
+	// 暂存后又改的文件同时出现在两侧。
+	if !strings.Contains(status, "MM dirty/staged-then-edit.txt") {
+		t.Errorf("应有一个既暂存又改动的文件，实际：\n%s", status)
+	}
+	// 二进制新增。
+	if !strings.Contains(status, "dirty/binary-staged.bin") {
+		t.Errorf("应有二进制新增，实际：\n%s", status)
+	}
+}
+
+func TestApplyDirtyRejectsNonRepo(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := ApplyDirty(DirtyOptions{Worktree: dir}); err == nil {
+		t.Fatal("不是 git 工作树时应报错")
+	}
+	if _, err := ApplyDirty(DirtyOptions{}); err == nil {
+		t.Fatal("缺少工作树时应报错")
+	}
 }
 
 func TestAdapterScenarioWritesManifest(t *testing.T) {
-	root := t.TempDir()
-	result, err := Build(Options{Root: root, BranchCount: 1}, "adapter")
+	result, err := Build(Options{Root: t.TempDir(), BranchCount: 1}, "adapter")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,14 +147,20 @@ func TestBuildRejectsUnknownScenario(t *testing.T) {
 	}
 }
 
-func TestScenarioNamesCoverRegistry(t *testing.T) {
-	names := ScenarioNames()
-	if len(names) != len(scenarios) {
-		t.Fatalf("场景名数量应与注册表一致：%v", names)
+// sameSet 比较两个清单是否一致（顺序无关）。
+func sameSet(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
 	}
-	for _, name := range []string{"basic", "gitview", "adapter", "conflict", "manyfiles"} {
-		if _, ok := scenarios[name]; !ok {
-			t.Errorf("缺少场景 %s", name)
+	count := map[string]int{}
+	for _, v := range a {
+		count[v]++
+	}
+	for _, v := range b {
+		count[v]--
+		if count[v] < 0 {
+			return false
 		}
 	}
+	return true
 }

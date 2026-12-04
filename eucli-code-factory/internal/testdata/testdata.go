@@ -1,7 +1,11 @@
-// Package testdata 构造用于验证与演示的 Git 仓库数据。
+// Package testdata 构造用于验证与演示的 Git 数据。
 //
-// 同一份能力供两处使用：端到端测试拿它建仓库，手工验收拿命令行直接生成一份数据集。
-// 它只依赖 git 命令与文件系统，不依赖 CF 的任何业务模块，因此两边都能直接用。
+// 两件事分开做，各自都能单独调用：
+//   - Build 造一个源仓库：主分支上有完整历史，另开若干分支各带自己的提交；
+//   - ApplyDirty 在指定的工作树里造出各种未提交改动（已暂存、未暂存、未跟踪）。
+//
+// 分成两步是因为克隆只搬运已提交的内容：未提交改动必须在开发空间里现造。
+// 只依赖 git 命令与文件系统，不 import 任何业务模块，因此测试与命令都能直接用。
 package testdata
 
 import (
@@ -29,11 +33,11 @@ type Options struct {
 // Result 是构造结果。
 type Result struct {
 	Root       string   `json:"root"`       // 数据集根目录
-	Repo       string   `json:"repo"`       // 源码仓库路径（检出在主分支上，带三态改动）
+	Repo       string   `json:"repo"`       // 源仓库路径（检出在主分支上）
 	MainBranch string   `json:"mainBranch"` // 主分支名
 	Branches   []Branch `json:"branches"`   // 开出的分支（不含主分支）
 	Scenario   string   `json:"scenario"`   // 使用的场景
-	Head       string   `json:"head"`       // 当前检出的提交号
+	Head       string   `json:"head"`       // 主分支当前提交号
 }
 
 // Branch 是一条已开出的分支。
@@ -50,6 +54,8 @@ type Scenario struct {
 	LargeFileSize int               // 大于 0 时在初始提交里放一个该字节数的文本文件
 	AdapterTOML   string            // 非空时写入 .dev-tools/adapter.toml
 	MainCommits   []Commit          // 主分支上的后续提交
+	// BranchCommits 是每条分支上依次做的提交；分支数多于它的长度时，多出的分支只做一次默认提交。
+	BranchCommits [][]Commit
 }
 
 // Commit 是一次提交。
@@ -59,7 +65,7 @@ type Commit struct {
 	Remove  []string
 }
 
-// Build 按场景构造一份数据集，并让指定的分支带着未提交改动。
+// Build 按场景构造一个源仓库，结束时检出在主分支上。
 func Build(opts Options, scenario string) (Result, error) {
 	sc, ok := scenarios[scenario]
 	if !ok {
@@ -91,13 +97,14 @@ func Build(opts Options, scenario string) (Result, error) {
 
 	result := Result{Root: root, Repo: repo, MainBranch: opts.MainBranch, Scenario: scenario}
 	for i := 1; i <= opts.BranchCount; i++ {
-		branch, err := g.openBranch(opts, i)
+		branch, err := g.openBranch(sc, opts, i)
 		if err != nil {
 			return Result{}, err
 		}
 		result.Branches = append(result.Branches, branch)
 	}
-	if err := g.finish(result.Branches, opts); err != nil {
+	// 收尾必须回到主分支：源仓库停在哪条分支上，CF 就把哪条当作开发空间的主分支。
+	if err := g.run("checkout", "-q", opts.MainBranch); err != nil {
 		return Result{}, err
 	}
 	result.Head, err = g.output("rev-parse", "HEAD")
@@ -124,7 +131,7 @@ func withDefaults(opts Options) Options {
 	return opts
 }
 
-// git 在一个仓库里执行 git 命令。
+// git 在一个仓库或工作树里执行 git 命令。
 type git struct {
 	dir    string
 	author string
@@ -172,13 +179,13 @@ func (g *git) seed(sc Scenario, opts Options) error {
 		files["README.md"] = "# 测试数据\n\n由 testdata 模块构造，用于验证与演示。\n"
 	}
 	if _, ok := files[".gitignore"]; !ok {
-		files[".gitignore"] = defaultGitignore
+		files[".gitignore"] = DefaultGitignore
 	}
 	if sc.AdapterTOML != "" {
 		files[".dev-tools/adapter.toml"] = sc.AdapterTOML
 	}
 	if sc.LargeFileSize > 0 {
-		files["docs/large.txt"] = largeText(sc.LargeFileSize)
+		files["docs/large.txt"] = LargeText(sc.LargeFileSize)
 	}
 	for path, content := range files {
 		if err := g.writeFile(path, content); err != nil {
@@ -193,8 +200,8 @@ func (g *git) seed(sc Scenario, opts Options) error {
 	return g.commit(Commit{Message: "初始提交"})
 }
 
-// largeText 生成足够大的文本：用来验证超过上限的文件不读内容、不计行数。
-func largeText(size int) string {
+// LargeText 生成足够大的文本：用来验证超过上限的文件不读内容、不计行数。
+func LargeText(size int) string {
 	const line = "这一行用于撑大文件体积，用来验证大文件不被读取内容。\n"
 	return strings.Repeat(line, size/len(line)+1)
 }
@@ -207,14 +214,15 @@ func (g *git) commit(c Commit) error {
 		}
 	}
 	for _, path := range c.Remove {
-		if err := os.Remove(filepath.Join(g.dir, filepath.FromSlash(path))); err != nil {
+		full := filepath.Join(g.dir, filepath.FromSlash(path))
+		if err := os.Remove(full); err != nil {
 			return fmt.Errorf("删除 %s 失败：%w", path, err)
 		}
 	}
 	if err := g.run("add", "-A"); err != nil {
 		return err
 	}
-	return g.run("commit", "-q", "-m", c.Message)
+	return g.run("commit", "-q", "--allow-empty", "-m", c.Message)
 }
 
 func (g *git) writeFile(path, content string) error {
@@ -241,64 +249,39 @@ func (g *git) writeBinary(path string) error {
 	return nil
 }
 
-// openBranch 从主分支开一条分支并提交一次改动，随后把工作区恢复干净：
-// 留着改动会挡住下一条分支的 checkout，未提交改动统一由 finish 造在指定分支上。
-func (g *git) openBranch(opts Options, index int) (Branch, error) {
+// openBranch 从主分支开一条分支，做该分支自己的提交，然后回到主分支。
+func (g *git) openBranch(sc Scenario, opts Options, index int) (Branch, error) {
 	name := fmt.Sprintf("%03d-demo/branch-%d", index, index)
 	if err := g.run("checkout", "-q", "-b", name, opts.MainBranch); err != nil {
 		return Branch{}, err
 	}
-	path := fmt.Sprintf("branches/branch-%d.txt", index)
-	if err := g.writeFile(path, fmt.Sprintf("分支 %s 的说明文件\n", name)); err != nil {
-		return Branch{}, err
+	commits := []Commit{{Message: "新增分支说明文件", Files: map[string]string{
+		fmt.Sprintf("branches/branch-%d.txt", index): fmt.Sprintf("分支 %s 的说明文件\n", name),
+	}}}
+	if index <= len(sc.BranchCommits) {
+		commits = sc.BranchCommits[index-1]
 	}
-	if err := g.commit(Commit{Message: "新增分支说明文件"}); err != nil {
-		return Branch{}, err
+	var files []string
+	for _, commit := range commits {
+		if err := g.commit(commit); err != nil {
+			return Branch{}, err
+		}
+		for path := range commit.Files {
+			files = append(files, path)
+		}
 	}
 	head, err := g.output("rev-parse", "HEAD")
 	if err != nil {
 		return Branch{}, err
 	}
-	return Branch{Name: name, Head: head, Files: []string{path}}, nil
-}
-
-// finish 让仓库以主分支结束，并在主分支的工作区里造出三态改动：已暂存、未暂存、未跟踪。
-//
-// 必须切回主分支：源码仓库停在哪条分支上，CF 就把它当作哪条分支的检出，
-// 留在最后一条开出的分支上会让开发空间的「主分支」变成那条分支。
-// 三态改动放在主分支上也是实际开发中最常见的情形。
-func (g *git) finish(_ []Branch, opts Options) error {
 	if err := g.run("checkout", "-q", opts.MainBranch); err != nil {
-		return err
+		return Branch{}, err
 	}
-	staged := "docs/staged-and-modified.txt"
-	if err := g.writeFile(staged, "第一行（已暂存）\n"); err != nil {
-		return err
-	}
-	if err := g.run("add", staged); err != nil {
-		return err
-	}
-	// 暂存之后再追加一行：这一行落在未暂存一侧。
-	if err := g.writeFile(staged, "第一行（已暂存）\n第二行（未暂存）\n"); err != nil {
-		return err
-	}
-	// 只暂存、不再改动的文件，用来区分「已暂存」与「暂存后又改」。
-	if err := g.writeFile("docs/staged-only.txt", "只暂存，不再改动\n"); err != nil {
-		return err
-	}
-	if err := g.run("add", "docs/staged-only.txt"); err != nil {
-		return err
-	}
-	// 只改不暂存的文件。
-	if err := g.writeFile("README.md", "# 测试数据\n\n这个文件在主分支上被改动但未暂存。\n"); err != nil {
-		return err
-	}
-	// 未跟踪文件。
-	return g.writeFile("docs/untracked.txt", "未跟踪的文件\n")
+	return Branch{Name: name, Head: head, Files: files}, nil
 }
 
-// defaultGitignore 覆盖构造中会产生的本地文件。
-const defaultGitignore = `.env.local
+// DefaultGitignore 覆盖构造中会产生的本地文件。
+const DefaultGitignore = `.env.local
 *.local.json
 data/
 `
