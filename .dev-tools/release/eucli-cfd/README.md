@@ -15,11 +15,13 @@ go -C .dev-tools/release/eucli-cfd run ./cmd/pack [-repo <体系仓库根>] [-ou
 1. 读取 `release.json` 的版本（三段正式版本，不带前导零）。
 2. 在 `eucli-code-factory\` 下正式构建服务器：`go build -trimpath -ldflags "-s -w -X main.version=<版本>"`，产物写入系统临时目录。
 3. 运行产物的 `version` 子命令，输出与 `release.json` 不一致时失败（防止版本注入失效）。
-4. 把 `eucli-cfd.exe` 打成基础压缩包 `eucli-code-factory-<版本>-windows.zip`，默认落在 `<体系仓库根>\.dev-workspace\release\`。
+4. 在 `eucli-cfd-gitview\` 下用 `cargo build --release --locked` 构建只读 Git 视图子进程，产物同样写入系统临时目录。
+5. 把 `eucli-cfd.exe` 与 `eucli-cfd-gitview.exe` 一起打成基础压缩包 `eucli-code-factory-<版本>-windows.zip`，默认落在 `<体系仓库根>\.dev-workspace\release\`。
 
-- 输入：`release.json`、`eucli-code-factory\` 源码。
+- 输入：`release.json`、`eucli-code-factory\` 与 `eucli-cfd-gitview\` 源码。
 - 输出：标准输出一个 JSON 对象 `{ "zipPath", "zipName", "sha256", "version" }`；构建日志写标准错误。
 - 基础包只含程序本体；清单与图标由 `fw-release-protocol` 商店化时写入。
+- 两个程序必须在同一目录：服务器启动后按自身所在目录定位 Git 视图子进程。
 
 ### version
 

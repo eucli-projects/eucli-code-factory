@@ -10,6 +10,9 @@
       }
     },
     "test": "go -C eucli-code-factory test ./...",
+    "test-gitview": "cargo test --manifest-path eucli-cfd-gitview/Cargo.toml --locked",
+    "lint-gitview": "cargo clippy --manifest-path eucli-cfd-gitview/Cargo.toml --locked --all-targets -- -D warnings",
+    "fmt-gitview": "cargo fmt --manifest-path eucli-cfd-gitview/Cargo.toml --check",
     "tools-test": "go -C .dev-tools/release/eucli-cfd test ./...",
     "vet": "go -C eucli-code-factory vet ./...",
     "version-check": "go -C .dev-tools/release/eucli-cfd run ./cmd/version"

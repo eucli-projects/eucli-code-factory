@@ -2,7 +2,7 @@
   "type": "service-app",
   "id": "eucli-code-factory",
   "name": "eucli-code-factory",
-  "description": "多分支并行开发体系的服务器：开分支与退役、分配实例身份与端口、PR 看板",
+  "description": "多分支并行开发体系的服务器：开分支与退役、分配实例身份与端口、PR 看板、只读 Git 视图",
   "versionSource": "release.json",
   "package": {
     "windowsExecutable": "eucli-cfd.exe",

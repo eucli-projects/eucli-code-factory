@@ -3,6 +3,7 @@ package pack
 import (
 	"archive/zip"
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -59,9 +60,23 @@ func makeRepo(t *testing.T, version, serverSource string) string {
 	return root
 }
 
+// fakeGitView 写出一个内容固定的子进程产物，测试不真的调用 cargo。
+func fakeGitView(_ string, output string, _ io.Writer) error {
+	return os.WriteFile(output, []byte("fake gitview"), 0o755)
+}
+
+// useFakeGitView 把 Git 视图子进程的构建换成替身，测试结束后恢复，保证各测试互不影响。
+func useFakeGitView(t *testing.T) {
+	t.Helper()
+	original := build.gitView
+	build.gitView = fakeGitView
+	t.Cleanup(func() { build.gitView = original })
+}
+
 func TestPackageBuildsVerifiedBaseArchive(t *testing.T) {
 	repo := makeRepo(t, "1.4.2", fakeServer)
 	var log bytes.Buffer
+	useFakeGitView(t)
 	artifact, err := Package(Options{RepoRoot: repo, Log: &log})
 	if err != nil {
 		t.Fatalf("打包失败：%v\n%s", err, log.String())
@@ -83,18 +98,26 @@ func TestPackageBuildsVerifiedBaseArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer reader.Close()
-	if len(reader.File) != 1 || reader.File[0].Name != executableName {
+	want := map[string]bool{executableName: false, gitViewName: false}
+	for _, f := range reader.File {
+		if _, ok := want[f.Name]; !ok {
+			t.Fatalf("基础包里有未预期的文件 %s", f.Name)
+		}
+		want[f.Name] = true
+	}
+	if len(reader.File) != len(want) || !want[executableName] || !want[gitViewName] {
 		names := make([]string, 0, len(reader.File))
 		for _, f := range reader.File {
 			names = append(names, f.Name)
 		}
-		t.Fatalf("基础包应只含 %s，实际：%v", executableName, names)
+		t.Fatalf("基础包应含 %s 与 %s，实际：%v", executableName, gitViewName, names)
 	}
 }
 
 func TestPackageHonorsOutputDir(t *testing.T) {
 	repo := makeRepo(t, "0.1.0", fakeServer)
 	out := filepath.Join(t.TempDir(), "custom")
+	useFakeGitView(t)
 	artifact, err := Package(Options{RepoRoot: repo, OutputDir: out, Log: &bytes.Buffer{}})
 	if err != nil {
 		t.Fatal(err)
@@ -106,6 +129,7 @@ func TestPackageHonorsOutputDir(t *testing.T) {
 
 func TestPackageRejectsIneffectiveVersionInjection(t *testing.T) {
 	repo := makeRepo(t, "0.1.0", brokenVersionServer)
+	useFakeGitView(t)
 	_, err := Package(Options{RepoRoot: repo, Log: &bytes.Buffer{}})
 	if err == nil || !strings.Contains(err.Error(), "版本注入没有生效") {
 		t.Fatalf("版本注入失效时应报错，实际：%v", err)
@@ -117,6 +141,7 @@ func TestPackageRejectsIneffectiveVersionInjection(t *testing.T) {
 
 func TestPackageRejectsInvalidVersion(t *testing.T) {
 	repo := makeRepo(t, "0.1", fakeServer)
+	useFakeGitView(t)
 	if _, err := Package(Options{RepoRoot: repo, Log: &bytes.Buffer{}}); err == nil {
 		t.Fatal("release.json 版本不合法时应报错")
 	}

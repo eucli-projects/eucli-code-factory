@@ -1,4 +1,4 @@
-// Package pack 把服务器 eucli-cfd 编成正式构建，核对版本后打成基础压缩包。
+// Package pack 把服务器 eucli-cfd 与它的 Git 视图子进程编成正式构建，核对版本后打成基础压缩包。
 //
 // 基础包只含程序本体；清单与图标由 fast-window 应用工具在商店化时写入。
 package pack
@@ -21,11 +21,13 @@ import (
 )
 
 const (
-	appID          = "eucli-code-factory"
-	executableName = "eucli-cfd.exe"
-	moduleDir      = "eucli-code-factory"
-	serverPackage  = "./cmd/eucli-cfd"
-	defaultOutDir  = ".dev-workspace/release"
+	appID           = "eucli-code-factory"
+	executableName  = "eucli-cfd.exe"
+	moduleDir       = "eucli-code-factory"
+	serverPackage   = "./cmd/eucli-cfd"
+	gitViewCrateDir = "eucli-cfd-gitview"
+	gitViewName     = "eucli-cfd-gitview.exe"
+	defaultOutDir   = ".dev-workspace/release"
 )
 
 // Options 是一次打包的输入。
@@ -71,16 +73,23 @@ func Package(options Options) (Artifact, error) {
 	defer os.RemoveAll(workDir)
 
 	executable := filepath.Join(workDir, executableName)
-	if err := build(repo, version, executable, options.Log); err != nil {
+	if err := build.goServer(repo, version, executable, options.Log); err != nil {
 		return Artifact{}, err
 	}
 	if err := checkBuiltVersion(executable, version); err != nil {
 		return Artifact{}, err
 	}
+	gitView := filepath.Join(workDir, gitViewName)
+	if err := build.gitView(repo, gitView, options.Log); err != nil {
+		return Artifact{}, err
+	}
 
 	zipName := fmt.Sprintf("%s-%s-windows.zip", appID, version)
 	zipPath := filepath.Join(outDir, zipName)
-	if err := writeZip(zipPath, executable); err != nil {
+	if err := writeZip(zipPath, []zipEntry{
+		{source: executable, name: executableName},
+		{source: gitView, name: gitViewName},
+	}); err != nil {
 		return Artifact{}, err
 	}
 	digest, err := fileSHA256(zipPath)
@@ -106,8 +115,17 @@ func resolveOutDir(repo, given string) (string, error) {
 	return dir, nil
 }
 
-// build 以正式构建方式编出服务器，并把版本注入 main.version。
-func build(repo, version, output string, log io.Writer) error {
+// builds 汇集两个程序的构建方式；测试里换成替身，避免真的调用 go 与 cargo。
+type builds struct {
+	goServer func(repo, version, output string, log io.Writer) error
+	gitView  func(repo, output string, log io.Writer) error
+}
+
+// build 是打包实际使用的构建方式。
+var build = builds{goServer: buildServer, gitView: buildGitView}
+
+// buildServer 以正式构建方式编出服务器，并把版本注入 main.version。
+func buildServer(repo, version, output string, log io.Writer) error {
 	ldflags := "-s -w -X main.version=" + version
 	command := exec.Command("go", "build", "-trimpath", "-ldflags", ldflags, "-o", output, serverPackage)
 	command.Dir = filepath.Join(repo, moduleDir)
@@ -141,13 +159,46 @@ func checkBuiltVersion(executable, want string) error {
 	return nil
 }
 
-func writeZip(target, executable string) error {
+// buildGitView 编译只读 Git 视图子进程：它与服务器放在同一目录，服务器启动时按同目录定位。
+// 构建目录设在临时目录里，不在源码树留下产物。
+func buildGitView(repo, output string, log io.Writer) error {
+	target := filepath.Join(filepath.Dir(output), "cargo-target")
+	command := exec.Command("cargo", "build", "--release", "--locked", "--target-dir", target)
+	command.Dir = filepath.Join(repo, gitViewCrateDir)
+	command.Stdout = log
+	command.Stderr = log
+	fmt.Fprintf(log, "构建 %s（release）\n", gitViewCrateDir)
+	if err := command.Run(); err != nil {
+		return fmt.Errorf("构建 %s 失败：%w", gitViewCrateDir, err)
+	}
+	data, err := os.ReadFile(filepath.Join(target, "release", gitViewName))
+	if err != nil {
+		return fmt.Errorf("读取 %s 产物失败：%w", gitViewName, err)
+	}
+	if err := os.WriteFile(output, data, 0o755); err != nil {
+		return fmt.Errorf("写出 %s 失败：%w", gitViewName, err)
+	}
+	return nil
+}
+
+// zipEntry 是压缩包里的一个文件：source 是构建产物，name 是包内文件名。
+type zipEntry struct {
+	source string
+	name   string
+}
+
+func writeZip(target string, entries []zipEntry) error {
 	file, err := os.Create(target)
 	if err != nil {
 		return fmt.Errorf("创建压缩包失败：%w", err)
 	}
 	writer := zip.NewWriter(file)
-	addErr := addFile(writer, executable, executableName)
+	var addErr error
+	for _, entry := range entries {
+		if addErr = addFile(writer, entry.source, entry.name); addErr != nil {
+			break
+		}
+	}
 	closeErr := errors.Join(writer.Close(), file.Close())
 	if addErr != nil {
 		return addErr
