@@ -34,7 +34,8 @@ pub(crate) fn resolve_data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String
     {
         return Ok(configured);
     }
-    default_data_dir()
+    // 用户在界面里选的优先；没选时用启动配置给的实例根目录；都没有才用程序旁边。
+    crate::launch_config::current().instance_root()
 }
 
 pub(crate) fn data_dir_status(
@@ -42,10 +43,15 @@ pub(crate) fn data_dir_status(
     runtime_error: Option<String>,
 ) -> Result<DataDirStatus, String> {
     let settings = load_settings(app)?;
-    let configured = settings
+    // 目录来源按优先级：用户在界面里选的 → 启动配置（实例根目录）→ 程序旁边的默认位置。
+    let chosen = settings
         .data_dir
         .map(PathBuf::from)
         .filter(|path| !path.as_os_str().is_empty());
+    let launch_dir = crate::launch_config::current()
+        .data_dir_override()
+        .map(Path::to_path_buf);
+    let configured = chosen.or(launch_dir);
     let default_data_dir = default_data_dir()?;
     let data_dir = configured
         .clone()
@@ -55,6 +61,7 @@ pub(crate) fn data_dir_status(
     Ok(DataDirStatus {
         data_dir: data_dir.display().to_string(),
         default_data_dir: default_data_dir.display().to_string(),
+        // 这里要展示「实际生效的来源」，启动配置也算配置，否则界面上会显示成默认位置。
         configured_data_dir: configured.map(|path| path.display().to_string()),
         writable: writable_result.is_ok() && runtime_error.is_none(),
         error: runtime_error.or(writable_error),

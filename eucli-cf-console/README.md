@@ -7,7 +7,7 @@
 | 位置 | 说明 |
 |---|---|
 | `src/` | 界面（React + Vite） |
-| `src-tauri/` | 应用壳：窗口、单实例、托盘、统一关停、数据目录、后台小进程生命周期 |
+| `src-tauri/` | 应用壳：窗口、单实例、托盘、统一关停、数据目录、启动配置、后台小进程生命周期 |
 | `../eucli-code-factory/cmd/eucli-cf-console` | 后台小进程，构建时由 `scripts/build-backend.mjs` 从工厂模块编入 |
 
 后台小进程与本应用一起装配进 `dist-app/v5-windows[-dev]/package/`。
@@ -62,9 +62,21 @@
 | `pnpm build:ui` | 编译后台小进程、构建前端、复制资源 |
 | `pnpm build:app` | 完整生成本地 release app 容器 `dist-app/v5-windows/` |
 | `pnpm build:app:dev` | 完整生成本地 dev app 容器 `dist-app/v5-windows-dev/` |
+| `pnpm tauri:dev` | 开发启动应用：按启动配置对齐前端端口后再拉起 tauri |
 | `pnpm test` | 运行应用内脚本测试（含 `check:api`） |
 | `pnpm gen:api` | 由 `../eucli-code-factory/api/openapi.yaml` 生成界面用的接口类型 `src/api/schema.gen.ts` |
 | `pnpm check:api` | 校验生成的接口类型与 `openapi.yaml` 无漂移 |
+
+## 启动配置（多实例）
+
+同一台机器上同时开多份控制台时，实例名、数据目录与前端开发端口都不该撞。这些值放在 `launch/`：
+
+- `launch/launch.example.json`：模板，进 git，带 `{{instance}}` 与 `{{port.web}}` 占位。
+- `launch/launch.local.json`：真正生效的那份，**被 git 忽略**，由 eucli-cfd 开分支时按适配器渲染。
+
+读取链：`scripts/lib/launch-config.mjs` 是唯一读取入口，vite 配置取 `devServerPort`，`scripts/tauri-dev.mjs` 用它对齐 tauri 的 `devUrl`；`pnpm build:resources` 把这份文件复制到开发程序本体旁边，Rust 壳启动时只读本体旁边那一份。实例名会追加到程序标识后，单实例锁因此按实例区分。
+
+细节见 `launch/README.md`。
 
 ## 连接配置
 

@@ -8,6 +8,12 @@ pub(crate) fn default_data_dir() -> Result<PathBuf, String> {
     default_data_dir_from_exe_dir(&exe_dir)
 }
 
+/// 实例根目录：未配置 dataDir 时以程序本体为锚，其下放 data 与 webview2。
+/// 放在程序旁边而不是系统盘，多个分支各在自己的工作树里跑时互不干扰。
+pub(crate) fn default_instance_root() -> Result<PathBuf, String> {
+    default_data_dir()
+}
+
 fn default_data_dir_from_exe_dir(exe_dir: &Path) -> Result<PathBuf, String> {
     let container_dir = if is_package_dir(exe_dir) {
         exe_dir
@@ -20,7 +26,7 @@ fn default_data_dir_from_exe_dir(exe_dir: &Path) -> Result<PathBuf, String> {
     Ok(container_dir.join(DATA_DIR_NAME))
 }
 
-fn current_exe_dir() -> Result<PathBuf, String> {
+pub(crate) fn current_exe_dir() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| format!("读取当前程序路径失败: {e}"))?;
     exe.parent()
         .map(Path::to_path_buf)

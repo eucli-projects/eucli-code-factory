@@ -17,11 +17,12 @@
     "apps:version:check": "node scripts/bump-app-version.mjs --check",
     "apps:bump:dry": "node scripts/bump-app-version.mjs --dry-run",
     "apps:bump": "node scripts/bump-app-version.mjs",
-    "dev": "vite --host 127.0.0.1 --port 1443",
+    "dev": "vite",
     "tauri": "tauri",
     "gen:api": "openapi-typescript ../eucli-code-factory/api/openapi.yaml -o src/api/schema.gen.ts",
     "check:api": "node scripts/check-api-types.mjs",
-    "test": "pnpm check:api && node --test \"scripts/tests/**/*.test.mjs\" \"src/**/*.test.ts\""
+    "test": "pnpm check:api && node --test \"scripts/tests/**/*.test.mjs\" \"src/**/*.test.ts\"",
+    "tauri:dev": "node scripts/tauri-dev.mjs"
   },
   "dependencies": {
     "@pierre/diffs": "^1.7.2",

@@ -1,0 +1,24 @@
+// Tauri 开发启动：把 devUrl 对齐到启动配置里的前端开发服务器端口，再启动 tauri dev。
+//
+// tauri.conf.dev.json 是 JSON，读不到 launch.local.json，所以端口在这里对齐后再交给 tauri。
+import process from 'node:process'
+import { createRequire } from 'node:module'
+import { devServerPort } from './lib/launch-config.mjs'
+
+const require = createRequire(import.meta.url)
+const cli = require('@tauri-apps/cli/main.js')
+
+const devUrl = `http://127.0.0.1:${devServerPort()}`
+const args = [
+  'dev',
+  '--config',
+  'src-tauri/tauri.conf.dev.json',
+  '--config',
+  JSON.stringify({ build: { devUrl } }),
+  ...process.argv.slice(2),
+]
+
+cli.run(args, 'pnpm run tauri:dev').catch(error => {
+  cli.logError(error.message)
+  process.exit(1)
+})

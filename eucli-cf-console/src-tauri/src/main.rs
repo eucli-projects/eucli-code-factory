@@ -7,6 +7,7 @@ mod control_server;
 mod data_dir;
 mod external_link_guard;
 mod fw_window;
+mod launch_config;
 mod native_dialog;
 mod shutdown;
 mod single_instance;
@@ -101,7 +102,7 @@ async fn pick_folder(app: tauri::AppHandle, title: String) -> Result<Option<Stri
     Ok(picked.map(|path| path.display().to_string()))
 }
 
-fn desktop_identifier() -> &'static str {
+fn desktop_identifier_base() -> &'static str {
     #[cfg(debug_assertions)]
     {
         "com.fastwindow.euclicodefactoryconsole.dev"
@@ -114,7 +115,20 @@ fn desktop_identifier() -> &'static str {
 
 fn main() {
     let fw_args = parse_fw_args();
-    let desktop_identifier = desktop_identifier().to_string();
+    // 启动配置要在单实例判定之前读：实例名会改变单实例标识，
+    // 否则同一台机器上的多个分支会互相把对方当成「已在运行的自己」。
+    let launch = match launch_config::init() {
+        Ok(config) => config,
+        Err(error) => {
+            eprintln!("[eucli-code-factory-console] {error}");
+            std::process::exit(1);
+        }
+    };
+    if let Err(error) = launch.configure_webview_dir() {
+        eprintln!("[eucli-code-factory-console] {error}");
+        std::process::exit(1);
+    }
+    let desktop_identifier = launch.desktop_identifier(desktop_identifier_base());
     if single_instance::forward_to_existing_instance(&fw_args, &desktop_identifier) {
         return;
     }

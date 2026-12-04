@@ -1,12 +1,15 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { devServerPort } from './scripts/lib/launch-config.mjs'
 
 export default defineConfig({
   clearScreen: false,
   plugins: [react()],
   server: {
     host: '127.0.0.1',
-    port: 1443,
+    // 端口取自启动配置（launch/launch.local.json 的 devServerPort），缺省 1443。
+    // 多分支各开一个控制台时，由 eucli-cfd 按分支渲染不同的值。
+    port: devServerPort(),
     strictPort: true,
   },
   envPrefix: ['VITE_', 'TAURI_'],
