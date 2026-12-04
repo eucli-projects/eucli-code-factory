@@ -14,5 +14,8 @@ eucli-cf-console/.tmp/
 # 控制台启动配置：由 launch/launch.example.json 在开分支时渲染，各分支的值不同
 eucli-cf-console/launch/launch.local.json
 
+# 开发启动时的输出日志（调试用，不入库）
+eucli-cf-console/*.log
+
 # eucli-cfd-gitview：Rust 构建产物
 eucli-cfd-gitview/target/
