@@ -69,7 +69,24 @@ func compile(bin string) error {
 			return fmt.Errorf("编译 %s 失败：%w\n%s", name, err, out)
 		}
 	}
-	return nil
+	return compileGitView(root, bin)
+}
+
+// compileGitView 编译 Git 视图子进程（Rust），放到 eucli-cfd 同目录：服务器启动时按同目录定位它。
+// 构建目录放在 bin 下，随 bin 一起删除，不在工作树里留下产物。
+func compileGitView(root, bin string) error {
+	crate := filepath.Join(root, "..", "eucli-cfd-gitview")
+	target := filepath.Join(bin, "cargo-target")
+	cmd := exec.Command("cargo", "build", "--release", "--locked", "--target-dir", target)
+	cmd.Dir = crate
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("编译 eucli-cfd-gitview 失败：%w\n%s", err, out)
+	}
+	built, err := os.ReadFile(filepath.Join(target, "release", exe("eucli-cfd-gitview")))
+	if err != nil {
+		return fmt.Errorf("读取 eucli-cfd-gitview 产物失败：%w", err)
+	}
+	return os.WriteFile(filepath.Join(bin, exe("eucli-cfd-gitview")), built, 0o755)
 }
 
 func exe(name string) string {

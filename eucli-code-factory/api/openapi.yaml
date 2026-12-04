@@ -278,6 +278,135 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Task" }
         default: { $ref: "#/components/responses/Error" }
+  /v1/spaces/{id}/gitview/targets:
+    get:
+      operationId: gitViewTargets
+      summary: 可查看的目标：主分支与已登记分支，各自的工作树与当前提交
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+      responses:
+        "200":
+          description: 目标列表，主分支在前
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GitTargetList" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/spaces/{id}/gitview/log:
+    get:
+      operationId: gitViewLog
+      summary: 提交图的一页（拓扑顺序，新的在前）
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+        - name: target
+          in: query
+          required: false
+          description: 只看该目标的历史；缺省时从全部目标的当前提交出发
+          schema: { type: string }
+        - name: skip
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0 }
+        - name: limit
+          in: query
+          required: false
+          description: 一页的提交数，1～500，缺省 100
+          schema: { type: integer }
+      responses:
+        "200":
+          description: 一页提交
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GitLogPage" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/spaces/{id}/gitview/commits/{commit}:
+    get:
+      operationId: gitViewCommit
+      summary: 一次提交的完整信息与它改动的文件（相对第一个父提交）
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+        - name: commit
+          in: path
+          required: true
+          description: 完整提交号
+          schema: { type: string }
+      responses:
+        "200":
+          description: 提交详情
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GitCommitDetail" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/spaces/{id}/gitview/status:
+    get:
+      operationId: gitViewStatus
+      summary: 目标工作树的未提交改动：已暂存与未暂存（含未跟踪）
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+        - $ref: "#/components/parameters/GitTargetParam"
+      responses:
+        "200":
+          description: 工作区状态
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GitWorktreeStatus" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/spaces/{id}/gitview/file:
+    get:
+      operationId: gitViewFile
+      summary: 一个文件改动前、改动后的两份内容
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+        - name: side
+          in: query
+          required: true
+          description: commit（第一个父提交 → 该提交）、staged（HEAD → 暂存区）或 unstaged（暂存区 → 工作树）
+          schema: { type: string, enum: [commit, staged, unstaged] }
+        - name: target
+          in: query
+          required: false
+          description: side 为 staged 或 unstaged 时必填
+          schema: { type: string }
+        - name: commit
+          in: query
+          required: false
+          description: side 为 commit 时必填，完整提交号
+          schema: { type: string }
+        - name: path
+          in: query
+          required: true
+          description: 以 / 分隔的仓库内相对路径
+          schema: { type: string }
+        - name: oldPath
+          in: query
+          required: false
+          description: 改名或复制的来源路径；缺省时两侧都取 path
+          schema: { type: string }
+      responses:
+        "200":
+          description: 文件两侧内容
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GitFilePair" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/spaces/{id}/gitview/changes:
+    get:
+      operationId: gitViewChanges
+      summary: 长轮询：目标的未提交改动或当前提交有变化时返回新版本号，否则最多等待 25 秒后返回原版本号
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+        - $ref: "#/components/parameters/GitTargetParam"
+        - name: since
+          in: query
+          required: false
+          description: 上次拿到的版本号；缺省为 0，表示开始关注该目标并立即返回当前版本号
+          schema: { type: integer, format: int64, minimum: 0 }
+      responses:
+        "200":
+          description: 当前版本号
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GitChanges" }
+        default: { $ref: "#/components/responses/Error" }
   /v1/guides:
     get:
       operationId: listGuides
@@ -371,6 +500,12 @@ components:
       name: id
       in: path
       required: true
+      schema: { type: string }
+    GitTargetParam:
+      name: target
+      in: query
+      required: true
+      description: 目标名：主分支名或已登记的分支名
       schema: { type: string }
   requestBodies:
     Branch:
@@ -639,3 +774,90 @@ components:
         tasks:
           type: array
           items: { $ref: "#/components/schemas/Task" }
+    GitTarget:
+      type: object
+      required: [name, worktree, main]
+      properties:
+        name: { type: string, description: 分支名 }
+        worktree: { type: string, description: 工作树路径 }
+        main: { type: boolean, description: 是否为主分支 }
+        head: { type: string, description: 当前提交（可查看时有值） }
+        problem: { type: string, description: 不可查看的原因（工作树缺失、不在该分支上或读不到 HEAD） }
+    GitTargetList:
+      type: object
+      required: [targets]
+      properties:
+        targets:
+          type: array
+          description: 主分支在前，随后是登记分支
+          items: { $ref: "#/components/schemas/GitTarget" }
+    GitCommit:
+      type: object
+      required: [id, parents, author, email, time, summary]
+      properties:
+        id: { type: string }
+        parents: { type: array, items: { type: string } }
+        author: { type: string }
+        email: { type: string }
+        time: { type: integer, format: int64, description: 作者时间（Unix 秒） }
+        summary: { type: string, description: 提交说明的第一行 }
+    GitLogPage:
+      type: object
+      required: [commits, hasMore]
+      properties:
+        commits: { type: array, items: { $ref: "#/components/schemas/GitCommit" } }
+        hasMore: { type: boolean, description: 这一页之后是否还有更早的提交 }
+    GitLineStats:
+      type: object
+      required: [added, removed]
+      properties:
+        added: { type: integer }
+        removed: { type: integer }
+    GitFileChange:
+      type: object
+      required: [path, kind, binary]
+      properties:
+        path: { type: string }
+        oldPath: { type: string, description: 改名或复制的来源路径 }
+        kind: { type: string, enum: [added, deleted, modified, renamed, copied, typeChanged, conflicted] }
+        stats: { $ref: "#/components/schemas/GitLineStats" }
+        binary: { type: boolean, description: 任一侧是二进制；此时没有 stats }
+    GitCommitDetail:
+      type: object
+      required: [id, parents, author, email, time, message, files]
+      properties:
+        id: { type: string }
+        parents: { type: array, items: { type: string } }
+        author: { type: string }
+        email: { type: string }
+        time: { type: integer, format: int64 }
+        message: { type: string, description: 完整提交说明 }
+        files: { type: array, items: { $ref: "#/components/schemas/GitFileChange" } }
+    GitWorktreeStatus:
+      type: object
+      required: [staged, unstaged]
+      properties:
+        head: { type: string, description: 当前提交；尚无提交时没有 }
+        staged: { type: array, items: { $ref: "#/components/schemas/GitFileChange" } }
+        unstaged:
+          type: array
+          description: 未暂存的改动，含未跟踪文件（种类为 added）
+          items: { $ref: "#/components/schemas/GitFileChange" }
+    GitContent:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [absent, text, binary, tooLarge] }
+        text: { type: string, description: kind 为 text 时的正文 }
+        size: { type: integer, format: int64, description: kind 为 binary 或 tooLarge 时的字节数 }
+    GitFilePair:
+      type: object
+      required: [before, after]
+      properties:
+        before: { $ref: "#/components/schemas/GitContent" }
+        after: { $ref: "#/components/schemas/GitContent" }
+    GitChanges:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer, format: int64, description: 版本号；与上次不同即表示需要重新获取状态 }

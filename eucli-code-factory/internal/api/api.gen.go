@@ -89,6 +89,63 @@ func (e FeedbackEntryStatus) Valid() bool {
 	}
 }
 
+// Defines values for GitContentKind.
+const (
+	Absent   GitContentKind = "absent"
+	Binary   GitContentKind = "binary"
+	Text     GitContentKind = "text"
+	TooLarge GitContentKind = "tooLarge"
+)
+
+// Valid indicates whether the value is a known member of the GitContentKind enum.
+func (e GitContentKind) Valid() bool {
+	switch e {
+	case Absent:
+		return true
+	case Binary:
+		return true
+	case Text:
+		return true
+	case TooLarge:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GitFileChangeKind.
+const (
+	Added       GitFileChangeKind = "added"
+	Conflicted  GitFileChangeKind = "conflicted"
+	Copied      GitFileChangeKind = "copied"
+	Deleted     GitFileChangeKind = "deleted"
+	Modified    GitFileChangeKind = "modified"
+	Renamed     GitFileChangeKind = "renamed"
+	TypeChanged GitFileChangeKind = "typeChanged"
+)
+
+// Valid indicates whether the value is a known member of the GitFileChangeKind enum.
+func (e GitFileChangeKind) Valid() bool {
+	switch e {
+	case Added:
+		return true
+	case Conflicted:
+		return true
+	case Copied:
+		return true
+	case Deleted:
+		return true
+	case Modified:
+		return true
+	case Renamed:
+		return true
+	case TypeChanged:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LocationArea.
 const (
 	LocationAreaBranch     LocationArea = "branch"
@@ -239,6 +296,27 @@ func (e ListFeedbackParamsKind) Valid() bool {
 	}
 }
 
+// Defines values for GitViewFileParamsSide.
+const (
+	Commit   GitViewFileParamsSide = "commit"
+	Staged   GitViewFileParamsSide = "staged"
+	Unstaged GitViewFileParamsSide = "unstaged"
+)
+
+// Valid indicates whether the value is a known member of the GitViewFileParamsSide enum.
+func (e GitViewFileParamsSide) Valid() bool {
+	switch e {
+	case Commit:
+		return true
+	case Staged:
+		return true
+	case Unstaged:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListPRsParamsStatus.
 const (
 	ListPRsParamsStatusAll    ListPRsParamsStatus = "all"
@@ -377,6 +455,122 @@ type FeedbackEntryStatus string
 // FeedbackList defines model for FeedbackList.
 type FeedbackList struct {
 	Items []FeedbackEntry `json:"items"`
+}
+
+// GitChanges defines model for GitChanges.
+type GitChanges struct {
+	// Version 版本号；与上次不同即表示需要重新获取状态
+	Version int64 `json:"version"`
+}
+
+// GitCommit defines model for GitCommit.
+type GitCommit struct {
+	Author  string   `json:"author"`
+	Email   string   `json:"email"`
+	Id      string   `json:"id"`
+	Parents []string `json:"parents"`
+
+	// Summary 提交说明的第一行
+	Summary string `json:"summary"`
+
+	// Time 作者时间（Unix 秒）
+	Time int64 `json:"time"`
+}
+
+// GitCommitDetail defines model for GitCommitDetail.
+type GitCommitDetail struct {
+	Author string          `json:"author"`
+	Email  string          `json:"email"`
+	Files  []GitFileChange `json:"files"`
+	Id     string          `json:"id"`
+
+	// Message 完整提交说明
+	Message string   `json:"message"`
+	Parents []string `json:"parents"`
+	Time    int64    `json:"time"`
+}
+
+// GitContent defines model for GitContent.
+type GitContent struct {
+	Kind GitContentKind `json:"kind"`
+
+	// Size kind 为 binary 或 tooLarge 时的字节数
+	Size *int64 `json:"size,omitempty"`
+
+	// Text kind 为 text 时的正文
+	Text *string `json:"text,omitempty"`
+}
+
+// GitContentKind defines model for GitContent.Kind.
+type GitContentKind string
+
+// GitFileChange defines model for GitFileChange.
+type GitFileChange struct {
+	// Binary 任一侧是二进制；此时没有 stats
+	Binary bool              `json:"binary"`
+	Kind   GitFileChangeKind `json:"kind"`
+
+	// OldPath 改名或复制的来源路径
+	OldPath *string       `json:"oldPath,omitempty"`
+	Path    string        `json:"path"`
+	Stats   *GitLineStats `json:"stats,omitempty"`
+}
+
+// GitFileChangeKind defines model for GitFileChange.Kind.
+type GitFileChangeKind string
+
+// GitFilePair defines model for GitFilePair.
+type GitFilePair struct {
+	After  GitContent `json:"after"`
+	Before GitContent `json:"before"`
+}
+
+// GitLineStats defines model for GitLineStats.
+type GitLineStats struct {
+	Added   int `json:"added"`
+	Removed int `json:"removed"`
+}
+
+// GitLogPage defines model for GitLogPage.
+type GitLogPage struct {
+	Commits []GitCommit `json:"commits"`
+
+	// HasMore 这一页之后是否还有更早的提交
+	HasMore bool `json:"hasMore"`
+}
+
+// GitTarget defines model for GitTarget.
+type GitTarget struct {
+	// Head 当前提交（可查看时有值）
+	Head *string `json:"head,omitempty"`
+
+	// Main 是否为主分支
+	Main bool `json:"main"`
+
+	// Name 分支名
+	Name string `json:"name"`
+
+	// Problem 不可查看的原因（工作树缺失、不在该分支上或读不到 HEAD）
+	Problem *string `json:"problem,omitempty"`
+
+	// Worktree 工作树路径
+	Worktree string `json:"worktree"`
+}
+
+// GitTargetList defines model for GitTargetList.
+type GitTargetList struct {
+	// Targets 主分支在前，随后是登记分支
+	Targets []GitTarget `json:"targets"`
+}
+
+// GitWorktreeStatus defines model for GitWorktreeStatus.
+type GitWorktreeStatus struct {
+	// Head 当前提交；尚无提交时没有
+	Head   *string         `json:"head,omitempty"`
+	Staged []GitFileChange `json:"staged"`
+
+	// Unstaged 未暂存的改动，含未跟踪文件（种类为 added）
+	Unstaged []GitFileChange `json:"unstaged"`
 }
 
 // Guide defines model for Guide.
@@ -612,6 +806,9 @@ type UpdatePRRequest struct {
 // UpdatePRRequestStatus 目标状态
 type UpdatePRRequestStatus string
 
+// GitTargetParam defines model for GitTargetParam.
+type GitTargetParam = string
+
 // SpaceID defines model for SpaceID.
 type SpaceID = string
 
@@ -629,6 +826,52 @@ type ListFeedbackParamsStatus string
 
 // ListFeedbackParamsKind defines parameters for ListFeedback.
 type ListFeedbackParamsKind string
+
+// GitViewChangesParams defines parameters for GitViewChanges.
+type GitViewChangesParams struct {
+	// Target 目标名：主分支名或已登记的分支名
+	Target GitTargetParam `form:"target" json:"target"`
+
+	// Since 上次拿到的版本号；缺省为 0，表示开始关注该目标并立即返回当前版本号
+	Since *int64 `form:"since,omitempty" json:"since,omitempty"`
+}
+
+// GitViewFileParams defines parameters for GitViewFile.
+type GitViewFileParams struct {
+	// Side commit（第一个父提交 → 该提交）、staged（HEAD → 暂存区）或 unstaged（暂存区 → 工作树）
+	Side GitViewFileParamsSide `form:"side" json:"side"`
+
+	// Target side 为 staged 或 unstaged 时必填
+	Target *string `form:"target,omitempty" json:"target,omitempty"`
+
+	// Commit side 为 commit 时必填，完整提交号
+	Commit *string `form:"commit,omitempty" json:"commit,omitempty"`
+
+	// Path 以 / 分隔的仓库内相对路径
+	Path string `form:"path" json:"path"`
+
+	// OldPath 改名或复制的来源路径；缺省时两侧都取 path
+	OldPath *string `form:"oldPath,omitempty" json:"oldPath,omitempty"`
+}
+
+// GitViewFileParamsSide defines parameters for GitViewFile.
+type GitViewFileParamsSide string
+
+// GitViewLogParams defines parameters for GitViewLog.
+type GitViewLogParams struct {
+	// Target 只看该目标的历史；缺省时从全部目标的当前提交出发
+	Target *string `form:"target,omitempty" json:"target,omitempty"`
+	Skip   *int    `form:"skip,omitempty" json:"skip,omitempty"`
+
+	// Limit 一页的提交数，1～500，缺省 100
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GitViewStatusParams defines parameters for GitViewStatus.
+type GitViewStatusParams struct {
+	// Target 目标名：主分支名或已登记的分支名
+	Target GitTargetParam `form:"target" json:"target"`
+}
 
 // ListPRsParams defines parameters for ListPRs.
 type ListPRsParams struct {
@@ -901,6 +1144,36 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/spaces/{id}/branches/retire (the `RetireBranch` operationId).
 	RetireBranch(ctx context.Context, id SpaceID, body RetireBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GitViewChanges 长轮询：目标的未提交改动或当前提交有变化时返回新版本号，否则最多等待 25 秒后返回原版本号
+	//
+	// Corresponds with GET /v1/spaces/{id}/gitview/changes (the `GitViewChanges` operationId).
+	GitViewChanges(ctx context.Context, id SpaceID, params *GitViewChangesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GitViewCommit 一次提交的完整信息与它改动的文件（相对第一个父提交）
+	//
+	// Corresponds with GET /v1/spaces/{id}/gitview/commits/{commit} (the `GitViewCommit` operationId).
+	GitViewCommit(ctx context.Context, id SpaceID, commit string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GitViewFile 一个文件改动前、改动后的两份内容
+	//
+	// Corresponds with GET /v1/spaces/{id}/gitview/file (the `GitViewFile` operationId).
+	GitViewFile(ctx context.Context, id SpaceID, params *GitViewFileParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GitViewLog 提交图的一页（拓扑顺序，新的在前）
+	//
+	// Corresponds with GET /v1/spaces/{id}/gitview/log (the `GitViewLog` operationId).
+	GitViewLog(ctx context.Context, id SpaceID, params *GitViewLogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GitViewStatus 目标工作树的未提交改动：已暂存与未暂存（含未跟踪）
+	//
+	// Corresponds with GET /v1/spaces/{id}/gitview/status (the `GitViewStatus` operationId).
+	GitViewStatus(ctx context.Context, id SpaceID, params *GitViewStatusParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GitViewTargets 可查看的目标：主分支与已登记分支，各自的工作树与当前提交
+	//
+	// Corresponds with GET /v1/spaces/{id}/gitview/targets (the `GitViewTargets` operationId).
+	GitViewTargets(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListPRs 列出开发空间的 PR（按编号倒序）
 	//
@@ -1331,6 +1604,96 @@ func (c *Client) RetireBranchWithBody(ctx context.Context, id SpaceID, contentTy
 // Corresponds with POST /v1/spaces/{id}/branches/retire (the `RetireBranch` operationId).
 func (c *Client) RetireBranch(ctx context.Context, id SpaceID, body RetireBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRetireBranchRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GitViewChanges 长轮询：目标的未提交改动或当前提交有变化时返回新版本号，否则最多等待 25 秒后返回原版本号
+//
+// Corresponds with GET /v1/spaces/{id}/gitview/changes (the `GitViewChanges` operationId).
+func (c *Client) GitViewChanges(ctx context.Context, id SpaceID, params *GitViewChangesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGitViewChangesRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GitViewCommit 一次提交的完整信息与它改动的文件（相对第一个父提交）
+//
+// Corresponds with GET /v1/spaces/{id}/gitview/commits/{commit} (the `GitViewCommit` operationId).
+func (c *Client) GitViewCommit(ctx context.Context, id SpaceID, commit string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGitViewCommitRequest(c.Server, id, commit)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GitViewFile 一个文件改动前、改动后的两份内容
+//
+// Corresponds with GET /v1/spaces/{id}/gitview/file (the `GitViewFile` operationId).
+func (c *Client) GitViewFile(ctx context.Context, id SpaceID, params *GitViewFileParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGitViewFileRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GitViewLog 提交图的一页（拓扑顺序，新的在前）
+//
+// Corresponds with GET /v1/spaces/{id}/gitview/log (the `GitViewLog` operationId).
+func (c *Client) GitViewLog(ctx context.Context, id SpaceID, params *GitViewLogParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGitViewLogRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GitViewStatus 目标工作树的未提交改动：已暂存与未暂存（含未跟踪）
+//
+// Corresponds with GET /v1/spaces/{id}/gitview/status (the `GitViewStatus` operationId).
+func (c *Client) GitViewStatus(ctx context.Context, id SpaceID, params *GitViewStatusParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGitViewStatusRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GitViewTargets 可查看的目标：主分支与已登记分支，各自的工作树与当前提交
+//
+// Corresponds with GET /v1/spaces/{id}/gitview/targets (the `GitViewTargets` operationId).
+func (c *Client) GitViewTargets(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGitViewTargetsRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -2100,6 +2463,393 @@ func NewRetireBranchRequestWithBody(server string, id SpaceID, contentType strin
 	return req, nil
 }
 
+// NewGitViewChangesRequest constructs an http.Request for the GitViewChanges method
+func NewGitViewChangesRequest(server string, id SpaceID, params *GitViewChangesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/spaces/%s/gitview/changes", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "target", params.Target, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Since != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "since", *params.Since, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGitViewCommitRequest constructs an http.Request for the GitViewCommit method
+func NewGitViewCommitRequest(server string, id SpaceID, commit string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "commit", commit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/spaces/%s/gitview/commits/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGitViewFileRequest constructs an http.Request for the GitViewFile method
+func NewGitViewFileRequest(server string, id SpaceID, params *GitViewFileParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/spaces/%s/gitview/file", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "side", params.Side, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Target != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "target", *params.Target, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Commit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "commit", *params.Commit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "path", params.Path, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.OldPath != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "oldPath", *params.OldPath, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGitViewLogRequest constructs an http.Request for the GitViewLog method
+func NewGitViewLogRequest(server string, id SpaceID, params *GitViewLogParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/spaces/%s/gitview/log", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Target != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "target", *params.Target, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Skip != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "skip", *params.Skip, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGitViewStatusRequest constructs an http.Request for the GitViewStatus method
+func NewGitViewStatusRequest(server string, id SpaceID, params *GitViewStatusParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/spaces/%s/gitview/status", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "target", params.Target, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGitViewTargetsRequest constructs an http.Request for the GitViewTargets method
+func NewGitViewTargetsRequest(server string, id SpaceID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/spaces/%s/gitview/targets", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListPRsRequest constructs an http.Request for the ListPRs method
 func NewListPRsRequest(server string, id SpaceID, params *ListPRsParams) (*http.Request, error) {
 	var err error
@@ -2701,6 +3451,48 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/spaces/{id}/branches/retire (the `RetireBranch` operationId).
 	RetireBranchWithResponse(ctx context.Context, id SpaceID, body RetireBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*RetireBranchResponse, error)
+
+	// GitViewChangesWithResponse 长轮询：目标的未提交改动或当前提交有变化时返回新版本号，否则最多等待 25 秒后返回原版本号
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/spaces/{id}/gitview/changes (the `GitViewChanges` operationId).
+	GitViewChangesWithResponse(ctx context.Context, id SpaceID, params *GitViewChangesParams, reqEditors ...RequestEditorFn) (*GitViewChangesResponse, error)
+
+	// GitViewCommitWithResponse 一次提交的完整信息与它改动的文件（相对第一个父提交）
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/spaces/{id}/gitview/commits/{commit} (the `GitViewCommit` operationId).
+	GitViewCommitWithResponse(ctx context.Context, id SpaceID, commit string, reqEditors ...RequestEditorFn) (*GitViewCommitResponse, error)
+
+	// GitViewFileWithResponse 一个文件改动前、改动后的两份内容
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/spaces/{id}/gitview/file (the `GitViewFile` operationId).
+	GitViewFileWithResponse(ctx context.Context, id SpaceID, params *GitViewFileParams, reqEditors ...RequestEditorFn) (*GitViewFileResponse, error)
+
+	// GitViewLogWithResponse 提交图的一页（拓扑顺序，新的在前）
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/spaces/{id}/gitview/log (the `GitViewLog` operationId).
+	GitViewLogWithResponse(ctx context.Context, id SpaceID, params *GitViewLogParams, reqEditors ...RequestEditorFn) (*GitViewLogResponse, error)
+
+	// GitViewStatusWithResponse 目标工作树的未提交改动：已暂存与未暂存（含未跟踪）
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/spaces/{id}/gitview/status (the `GitViewStatus` operationId).
+	GitViewStatusWithResponse(ctx context.Context, id SpaceID, params *GitViewStatusParams, reqEditors ...RequestEditorFn) (*GitViewStatusResponse, error)
+
+	// GitViewTargetsWithResponse 可查看的目标：主分支与已登记分支，各自的工作树与当前提交
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/spaces/{id}/gitview/targets (the `GitViewTargets` operationId).
+	GitViewTargetsWithResponse(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*GitViewTargetsResponse, error)
 
 	// ListPRsWithResponse 列出开发空间的 PR（按编号倒序）
 	//
@@ -3452,6 +4244,294 @@ func (r RetireBranchResponse) ContentType() string {
 	return ""
 }
 
+type GitViewChangesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GitChanges
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GitViewChangesResponse) GetJSON200() *GitChanges {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r GitViewChangesResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GitViewChangesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GitViewChangesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GitViewChangesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GitViewChangesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GitViewCommitResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GitCommitDetail
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GitViewCommitResponse) GetJSON200() *GitCommitDetail {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r GitViewCommitResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GitViewCommitResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GitViewCommitResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GitViewCommitResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GitViewCommitResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GitViewFileResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GitFilePair
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GitViewFileResponse) GetJSON200() *GitFilePair {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r GitViewFileResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GitViewFileResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GitViewFileResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GitViewFileResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GitViewFileResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GitViewLogResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GitLogPage
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GitViewLogResponse) GetJSON200() *GitLogPage {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r GitViewLogResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GitViewLogResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GitViewLogResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GitViewLogResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GitViewLogResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GitViewStatusResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GitWorktreeStatus
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GitViewStatusResponse) GetJSON200() *GitWorktreeStatus {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r GitViewStatusResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GitViewStatusResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GitViewStatusResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GitViewStatusResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GitViewStatusResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GitViewTargetsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GitTargetList
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GitViewTargetsResponse) GetJSON200() *GitTargetList {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r GitViewTargetsResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GitViewTargetsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GitViewTargetsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GitViewTargetsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GitViewTargetsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListPRsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -4122,6 +5202,84 @@ func (c *ClientWithResponses) RetireBranchWithResponse(ctx context.Context, id S
 	return ParseRetireBranchResponse(rsp)
 }
 
+// GitViewChangesWithResponse 长轮询：目标的未提交改动或当前提交有变化时返回新版本号，否则最多等待 25 秒后返回原版本号
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/spaces/{id}/gitview/changes (the `GitViewChanges` operationId).
+func (c *ClientWithResponses) GitViewChangesWithResponse(ctx context.Context, id SpaceID, params *GitViewChangesParams, reqEditors ...RequestEditorFn) (*GitViewChangesResponse, error) {
+	rsp, err := c.GitViewChanges(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGitViewChangesResponse(rsp)
+}
+
+// GitViewCommitWithResponse 一次提交的完整信息与它改动的文件（相对第一个父提交）
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/spaces/{id}/gitview/commits/{commit} (the `GitViewCommit` operationId).
+func (c *ClientWithResponses) GitViewCommitWithResponse(ctx context.Context, id SpaceID, commit string, reqEditors ...RequestEditorFn) (*GitViewCommitResponse, error) {
+	rsp, err := c.GitViewCommit(ctx, id, commit, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGitViewCommitResponse(rsp)
+}
+
+// GitViewFileWithResponse 一个文件改动前、改动后的两份内容
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/spaces/{id}/gitview/file (the `GitViewFile` operationId).
+func (c *ClientWithResponses) GitViewFileWithResponse(ctx context.Context, id SpaceID, params *GitViewFileParams, reqEditors ...RequestEditorFn) (*GitViewFileResponse, error) {
+	rsp, err := c.GitViewFile(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGitViewFileResponse(rsp)
+}
+
+// GitViewLogWithResponse 提交图的一页（拓扑顺序，新的在前）
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/spaces/{id}/gitview/log (the `GitViewLog` operationId).
+func (c *ClientWithResponses) GitViewLogWithResponse(ctx context.Context, id SpaceID, params *GitViewLogParams, reqEditors ...RequestEditorFn) (*GitViewLogResponse, error) {
+	rsp, err := c.GitViewLog(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGitViewLogResponse(rsp)
+}
+
+// GitViewStatusWithResponse 目标工作树的未提交改动：已暂存与未暂存（含未跟踪）
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/spaces/{id}/gitview/status (the `GitViewStatus` operationId).
+func (c *ClientWithResponses) GitViewStatusWithResponse(ctx context.Context, id SpaceID, params *GitViewStatusParams, reqEditors ...RequestEditorFn) (*GitViewStatusResponse, error) {
+	rsp, err := c.GitViewStatus(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGitViewStatusResponse(rsp)
+}
+
+// GitViewTargetsWithResponse 可查看的目标：主分支与已登记分支，各自的工作树与当前提交
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/spaces/{id}/gitview/targets (the `GitViewTargets` operationId).
+func (c *ClientWithResponses) GitViewTargetsWithResponse(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*GitViewTargetsResponse, error) {
+	rsp, err := c.GitViewTargets(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGitViewTargetsResponse(rsp)
+}
+
 // ListPRsWithResponse 列出开发空间的 PR（按编号倒序）
 //
 // Returns a wrapper object for the known response body format(s).
@@ -4736,6 +5894,204 @@ func ParseRetireBranchResponse(rsp *http.Response) (*RetireBranchResponse, error
 	return response, nil
 }
 
+// ParseGitViewChangesResponse parses an HTTP response from a GitViewChangesWithResponse call
+func ParseGitViewChangesResponse(rsp *http.Response) (*GitViewChangesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GitViewChangesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GitChanges
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGitViewCommitResponse parses an HTTP response from a GitViewCommitWithResponse call
+func ParseGitViewCommitResponse(rsp *http.Response) (*GitViewCommitResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GitViewCommitResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GitCommitDetail
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGitViewFileResponse parses an HTTP response from a GitViewFileWithResponse call
+func ParseGitViewFileResponse(rsp *http.Response) (*GitViewFileResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GitViewFileResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GitFilePair
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGitViewLogResponse parses an HTTP response from a GitViewLogWithResponse call
+func ParseGitViewLogResponse(rsp *http.Response) (*GitViewLogResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GitViewLogResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GitLogPage
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGitViewStatusResponse parses an HTTP response from a GitViewStatusWithResponse call
+func ParseGitViewStatusResponse(rsp *http.Response) (*GitViewStatusResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GitViewStatusResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GitWorktreeStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGitViewTargetsResponse parses an HTTP response from a GitViewTargetsWithResponse call
+func ParseGitViewTargetsResponse(rsp *http.Response) (*GitViewTargetsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GitViewTargetsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GitTargetList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListPRsResponse parses an HTTP response from a ListPRsWithResponse call
 func ParseListPRsResponse(rsp *http.Response) (*ListPRsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -5044,6 +6400,24 @@ type ServerInterface interface {
 	// RetireBranch 退役分支：强制删除工作树与本地分支，注销登记并释放端口
 	// (POST /v1/spaces/{id}/branches/retire)
 	RetireBranch(w http.ResponseWriter, r *http.Request, id SpaceID)
+	// GitViewChanges 长轮询：目标的未提交改动或当前提交有变化时返回新版本号，否则最多等待 25 秒后返回原版本号
+	// (GET /v1/spaces/{id}/gitview/changes)
+	GitViewChanges(w http.ResponseWriter, r *http.Request, id SpaceID, params GitViewChangesParams)
+	// GitViewCommit 一次提交的完整信息与它改动的文件（相对第一个父提交）
+	// (GET /v1/spaces/{id}/gitview/commits/{commit})
+	GitViewCommit(w http.ResponseWriter, r *http.Request, id SpaceID, commit string)
+	// GitViewFile 一个文件改动前、改动后的两份内容
+	// (GET /v1/spaces/{id}/gitview/file)
+	GitViewFile(w http.ResponseWriter, r *http.Request, id SpaceID, params GitViewFileParams)
+	// GitViewLog 提交图的一页（拓扑顺序，新的在前）
+	// (GET /v1/spaces/{id}/gitview/log)
+	GitViewLog(w http.ResponseWriter, r *http.Request, id SpaceID, params GitViewLogParams)
+	// GitViewStatus 目标工作树的未提交改动：已暂存与未暂存（含未跟踪）
+	// (GET /v1/spaces/{id}/gitview/status)
+	GitViewStatus(w http.ResponseWriter, r *http.Request, id SpaceID, params GitViewStatusParams)
+	// GitViewTargets 可查看的目标：主分支与已登记分支，各自的工作树与当前提交
+	// (GET /v1/spaces/{id}/gitview/targets)
+	GitViewTargets(w http.ResponseWriter, r *http.Request, id SpaceID)
 	// ListPRs 列出开发空间的 PR（按编号倒序）
 	// (GET /v1/spaces/{id}/prs)
 	ListPRs(w http.ResponseWriter, r *http.Request, id SpaceID, params ListPRsParams)
@@ -5370,6 +6744,326 @@ func (siw *ServerInterfaceWrapper) RetireBranch(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RetireBranch(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GitViewChanges operation middleware
+func (siw *ServerInterfaceWrapper) GitViewChanges(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SpaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GitViewChangesParams
+
+	// ------------- Required query parameter "target" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "target", r.URL.Query(), &params.Target, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "target"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "target", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "since" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "since", r.URL.Query(), &params.Since, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "since"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "since", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GitViewChanges(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GitViewCommit operation middleware
+func (siw *ServerInterfaceWrapper) GitViewCommit(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SpaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "commit" -------------
+	var commit string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "commit", r.PathValue("commit"), &commit, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "commit", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GitViewCommit(w, r, id, commit)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GitViewFile operation middleware
+func (siw *ServerInterfaceWrapper) GitViewFile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SpaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GitViewFileParams
+
+	// ------------- Required query parameter "side" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "side", r.URL.Query(), &params.Side, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "side"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "side", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "target" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "target", r.URL.Query(), &params.Target, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "target"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "target", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "commit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "commit", r.URL.Query(), &params.Commit, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "commit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "commit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "path" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "path", r.URL.Query(), &params.Path, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "path"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "path", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "oldPath" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "oldPath", r.URL.Query(), &params.OldPath, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "oldPath"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "oldPath", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GitViewFile(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GitViewLog operation middleware
+func (siw *ServerInterfaceWrapper) GitViewLog(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SpaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GitViewLogParams
+
+	// ------------- Optional query parameter "target" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "target", r.URL.Query(), &params.Target, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "target"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "target", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "skip" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "skip", r.URL.Query(), &params.Skip, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "skip"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "skip", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GitViewLog(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GitViewStatus operation middleware
+func (siw *ServerInterfaceWrapper) GitViewStatus(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SpaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GitViewStatusParams
+
+	// ------------- Required query parameter "target" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "target", r.URL.Query(), &params.Target, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "target"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "target", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GitViewStatus(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GitViewTargets operation middleware
+func (siw *ServerInterfaceWrapper) GitViewTargets(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SpaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GitViewTargets(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5787,6 +7481,12 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/tasks", wrapper.ListTasks)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/tasks", wrapper.CreateTask)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/tasks/archive", wrapper.ArchiveTask)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/gitview/targets", wrapper.GitViewTargets)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/gitview/log", wrapper.GitViewLog)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/gitview/commits/{commit}", wrapper.GitViewCommit)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/gitview/status", wrapper.GitViewStatus)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/gitview/file", wrapper.GitViewFile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/gitview/changes", wrapper.GitViewChanges)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/guides", wrapper.ListGuides)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/guides/{name}", wrapper.GetGuide)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/feedback", wrapper.ListFeedback)
@@ -6339,6 +8039,245 @@ func (response RetireBranchdefaultJSONResponse) VisitRetireBranchResponse(w http
 	return err
 }
 
+type GitViewChangesRequestObject struct {
+	Id     SpaceID `json:"id"`
+	Params GitViewChangesParams
+}
+
+type GitViewChangesResponseObject interface {
+	VisitGitViewChangesResponse(w http.ResponseWriter) error
+}
+
+type GitViewChanges200JSONResponse GitChanges
+
+func (response GitViewChanges200JSONResponse) VisitGitViewChangesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GitViewChangesdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GitViewChangesdefaultJSONResponse) VisitGitViewChangesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GitViewCommitRequestObject struct {
+	Id     SpaceID `json:"id"`
+	Commit string  `json:"commit"`
+}
+
+type GitViewCommitResponseObject interface {
+	VisitGitViewCommitResponse(w http.ResponseWriter) error
+}
+
+type GitViewCommit200JSONResponse GitCommitDetail
+
+func (response GitViewCommit200JSONResponse) VisitGitViewCommitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GitViewCommitdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GitViewCommitdefaultJSONResponse) VisitGitViewCommitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GitViewFileRequestObject struct {
+	Id     SpaceID `json:"id"`
+	Params GitViewFileParams
+}
+
+type GitViewFileResponseObject interface {
+	VisitGitViewFileResponse(w http.ResponseWriter) error
+}
+
+type GitViewFile200JSONResponse GitFilePair
+
+func (response GitViewFile200JSONResponse) VisitGitViewFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GitViewFiledefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GitViewFiledefaultJSONResponse) VisitGitViewFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GitViewLogRequestObject struct {
+	Id     SpaceID `json:"id"`
+	Params GitViewLogParams
+}
+
+type GitViewLogResponseObject interface {
+	VisitGitViewLogResponse(w http.ResponseWriter) error
+}
+
+type GitViewLog200JSONResponse GitLogPage
+
+func (response GitViewLog200JSONResponse) VisitGitViewLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GitViewLogdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GitViewLogdefaultJSONResponse) VisitGitViewLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GitViewStatusRequestObject struct {
+	Id     SpaceID `json:"id"`
+	Params GitViewStatusParams
+}
+
+type GitViewStatusResponseObject interface {
+	VisitGitViewStatusResponse(w http.ResponseWriter) error
+}
+
+type GitViewStatus200JSONResponse GitWorktreeStatus
+
+func (response GitViewStatus200JSONResponse) VisitGitViewStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GitViewStatusdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GitViewStatusdefaultJSONResponse) VisitGitViewStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GitViewTargetsRequestObject struct {
+	Id SpaceID `json:"id"`
+}
+
+type GitViewTargetsResponseObject interface {
+	VisitGitViewTargetsResponse(w http.ResponseWriter) error
+}
+
+type GitViewTargets200JSONResponse GitTargetList
+
+func (response GitViewTargets200JSONResponse) VisitGitViewTargetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GitViewTargetsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GitViewTargetsdefaultJSONResponse) VisitGitViewTargetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListPRsRequestObject struct {
 	Id     SpaceID `json:"id"`
 	Params ListPRsParams
@@ -6703,6 +8642,24 @@ type StrictServerInterface interface {
 	// RetireBranch 退役分支：强制删除工作树与本地分支，注销登记并释放端口
 	// (POST /v1/spaces/{id}/branches/retire)
 	RetireBranch(ctx context.Context, request RetireBranchRequestObject) (RetireBranchResponseObject, error)
+	// GitViewChanges 长轮询：目标的未提交改动或当前提交有变化时返回新版本号，否则最多等待 25 秒后返回原版本号
+	// (GET /v1/spaces/{id}/gitview/changes)
+	GitViewChanges(ctx context.Context, request GitViewChangesRequestObject) (GitViewChangesResponseObject, error)
+	// GitViewCommit 一次提交的完整信息与它改动的文件（相对第一个父提交）
+	// (GET /v1/spaces/{id}/gitview/commits/{commit})
+	GitViewCommit(ctx context.Context, request GitViewCommitRequestObject) (GitViewCommitResponseObject, error)
+	// GitViewFile 一个文件改动前、改动后的两份内容
+	// (GET /v1/spaces/{id}/gitview/file)
+	GitViewFile(ctx context.Context, request GitViewFileRequestObject) (GitViewFileResponseObject, error)
+	// GitViewLog 提交图的一页（拓扑顺序，新的在前）
+	// (GET /v1/spaces/{id}/gitview/log)
+	GitViewLog(ctx context.Context, request GitViewLogRequestObject) (GitViewLogResponseObject, error)
+	// GitViewStatus 目标工作树的未提交改动：已暂存与未暂存（含未跟踪）
+	// (GET /v1/spaces/{id}/gitview/status)
+	GitViewStatus(ctx context.Context, request GitViewStatusRequestObject) (GitViewStatusResponseObject, error)
+	// GitViewTargets 可查看的目标：主分支与已登记分支，各自的工作树与当前提交
+	// (GET /v1/spaces/{id}/gitview/targets)
+	GitViewTargets(ctx context.Context, request GitViewTargetsRequestObject) (GitViewTargetsResponseObject, error)
 	// ListPRs 列出开发空间的 PR（按编号倒序）
 	// (GET /v1/spaces/{id}/prs)
 	ListPRs(ctx context.Context, request ListPRsRequestObject) (ListPRsResponseObject, error)
@@ -7167,6 +9124,167 @@ func (sh *strictHandler) RetireBranch(w http.ResponseWriter, r *http.Request, id
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RetireBranchResponseObject); ok {
 		if err := validResponse.VisitRetireBranchResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GitViewChanges operation middleware
+func (sh *strictHandler) GitViewChanges(w http.ResponseWriter, r *http.Request, id SpaceID, params GitViewChangesParams) {
+	var request GitViewChangesRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GitViewChanges(ctx, request.(GitViewChangesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GitViewChanges")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GitViewChangesResponseObject); ok {
+		if err := validResponse.VisitGitViewChangesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GitViewCommit operation middleware
+func (sh *strictHandler) GitViewCommit(w http.ResponseWriter, r *http.Request, id SpaceID, commit string) {
+	var request GitViewCommitRequestObject
+
+	request.Id = id
+	request.Commit = commit
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GitViewCommit(ctx, request.(GitViewCommitRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GitViewCommit")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GitViewCommitResponseObject); ok {
+		if err := validResponse.VisitGitViewCommitResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GitViewFile operation middleware
+func (sh *strictHandler) GitViewFile(w http.ResponseWriter, r *http.Request, id SpaceID, params GitViewFileParams) {
+	var request GitViewFileRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GitViewFile(ctx, request.(GitViewFileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GitViewFile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GitViewFileResponseObject); ok {
+		if err := validResponse.VisitGitViewFileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GitViewLog operation middleware
+func (sh *strictHandler) GitViewLog(w http.ResponseWriter, r *http.Request, id SpaceID, params GitViewLogParams) {
+	var request GitViewLogRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GitViewLog(ctx, request.(GitViewLogRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GitViewLog")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GitViewLogResponseObject); ok {
+		if err := validResponse.VisitGitViewLogResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GitViewStatus operation middleware
+func (sh *strictHandler) GitViewStatus(w http.ResponseWriter, r *http.Request, id SpaceID, params GitViewStatusParams) {
+	var request GitViewStatusRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GitViewStatus(ctx, request.(GitViewStatusRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GitViewStatus")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GitViewStatusResponseObject); ok {
+		if err := validResponse.VisitGitViewStatusResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GitViewTargets operation middleware
+func (sh *strictHandler) GitViewTargets(w http.ResponseWriter, r *http.Request, id SpaceID) {
+	var request GitViewTargetsRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GitViewTargets(ctx, request.(GitViewTargetsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GitViewTargets")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GitViewTargetsResponseObject); ok {
+		if err := validResponse.VisitGitViewTargetsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

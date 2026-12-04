@@ -546,3 +546,38 @@ func TestStatusSnapshotHeadAndTasks(t *testing.T) {
 		t.Fatalf("BranchesForTask = %v，%v", got, err)
 	}
 }
+
+func TestViews(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	a, err := e.svc.Open(ctx, spaceID, "012-a/x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := e.svc.Open(ctx, spaceID, "013-b/y")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.git.heads[a.Worktree] = strings.Repeat("b", 40)
+	e.git.worktrees[b.Worktree] = "elsewhere"
+
+	views, err := e.svc.Views(ctx, spaceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(views) != 3 {
+		t.Fatalf("应有主分支与两个登记分支：%+v", views)
+	}
+	main, x, y := views[0], views[1], views[2]
+	gitDir := filepath.Join(e.sp.Layout.SourceRepo(), ".git")
+	if !main.Main || main.Name != "trunk" || main.Worktree != e.sp.Layout.SourceRepo() || main.Head != headA ||
+		main.GitDir != gitDir {
+		t.Errorf("主分支视图不对：%+v", main)
+	}
+	if x.Main || x.Name != "012-a/x" || x.Head != strings.Repeat("b", 40) || x.Problem != "" || x.GitDir != gitDir {
+		t.Errorf("正常分支视图不对：%+v", x)
+	}
+	if y.Name != "013-b/y" || y.Head != "" || !strings.Contains(y.Problem, "elsewhere") {
+		t.Errorf("切走的分支应无 HEAD 并说明原因：%+v", y)
+	}
+}

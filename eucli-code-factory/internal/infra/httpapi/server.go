@@ -16,6 +16,7 @@ import (
 	"eucli-code-factory/internal/api"
 	branchapp "eucli-code-factory/internal/branch/app"
 	feedbackapp "eucli-code-factory/internal/feedback/app"
+	gitviewapp "eucli-code-factory/internal/gitview/app"
 	prapp "eucli-code-factory/internal/pr/app"
 	spaceapp "eucli-code-factory/internal/space/app"
 	space "eucli-code-factory/internal/space/domain"
@@ -29,6 +30,7 @@ type Deps struct {
 	Tasks    *taskapp.Service
 	Feedback *feedbackapp.Service
 	PRs      *prapp.Service
+	GitView  *gitviewapp.Service
 }
 
 // Server 实现生成的严格服务器接口。
@@ -38,6 +40,7 @@ type Server struct {
 	tasks    *taskapp.Service
 	feedback *feedbackapp.Service
 	prs      *prapp.Service
+	gitview  *gitviewapp.Service
 	info     api.Ping
 }
 
@@ -46,7 +49,7 @@ var _ api.StrictServerInterface = (*Server)(nil)
 // New 创建 HTTP 接口。gitInfo 描述服务器所用的 git。
 func New(d Deps, version, gitInfo string) *Server {
 	return &Server{spaces: d.Spaces, branches: d.Branches, tasks: d.Tasks, feedback: d.Feedback, prs: d.PRs,
-		info: api.Ping{Version: version, ApiVersion: api.APIVersion, Git: gitInfo}}
+		gitview: d.GitView, info: api.Ping{Version: version, ApiVersion: api.APIVersion, Git: gitInfo}}
 }
 
 // Handler 返回带 Key 与接口版本检查的 HTTP 处理器。keySHA256 是 Key 的 SHA-256 十六进制值。

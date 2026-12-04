@@ -216,6 +216,70 @@ func TestConsoleBackend(t *testing.T) {
 		t.Fatalf("更新 PR 状态的结果不对：%s", updated)
 	}
 
+	// Git 视图：界面经后台转交服务器，形状原样返回。
+	targets, code := call("gitview.targets", map[string]any{"space": spaceID})
+	if code != "" {
+		t.Fatalf("获取 Git 视图目标失败：%s", code)
+	}
+	var targetList api.GitTargetList
+	if err := json.Unmarshal(targets, &targetList); err != nil || len(targetList.Targets) < 2 ||
+		!targetList.Targets[0].Main {
+		t.Fatalf("Git 视图目标不对：%s", targets)
+	}
+	head := targetList.Targets[1].Head
+	if head == nil {
+		t.Fatalf("登记分支应带当前提交：%s", targets)
+	}
+	logPage, code := call("gitview.log", map[string]any{"space": spaceID, "limit": 5})
+	if code != "" {
+		t.Fatalf("获取提交历史失败：%s", code)
+	}
+	var logs api.GitLogPage
+	if err := json.Unmarshal(logPage, &logs); err != nil || len(logs.Commits) == 0 {
+		t.Fatalf("提交历史不对：%s", logPage)
+	}
+	detailJSON, code := call("gitview.commit", map[string]any{"space": spaceID, "commit": *head})
+	if code != "" {
+		t.Fatalf("获取提交详情失败：%s", code)
+	}
+	var commitDetail api.GitCommitDetail
+	if err := json.Unmarshal(detailJSON, &commitDetail); err != nil || commitDetail.Id != *head || len(commitDetail.Files) == 0 {
+		t.Fatalf("提交详情不对：%s", detailJSON)
+	}
+	statusJSON, code := call("gitview.status", map[string]any{"space": spaceID, "target": targetList.Targets[1].Name})
+	if code != "" {
+		t.Fatalf("获取工作区状态失败：%s", code)
+	}
+	var worktree api.GitWorktreeStatus
+	if err := json.Unmarshal(statusJSON, &worktree); err != nil || worktree.Head == nil || *worktree.Head != *head {
+		t.Fatalf("工作区状态不对：%s", statusJSON)
+	}
+	fileJSON, code := call("gitview.file", map[string]any{"space": spaceID, "side": "commit", "commit": *head,
+		"path": commitDetail.Files[0].Path})
+	if code != "" {
+		t.Fatalf("获取文件两侧内容失败：%s", code)
+	}
+	var pair api.GitFilePair
+	if err := json.Unmarshal(fileJSON, &pair); err != nil || pair.After.Kind == "" {
+		t.Fatalf("文件两侧内容不对：%s", fileJSON)
+	}
+	changesJSON, code := call("gitview.changes", map[string]any{"space": spaceID,
+		"target": targetList.Targets[1].Name, "since": 0})
+	if code != "" {
+		t.Fatalf("开始关注目标失败：%s", code)
+	}
+	var changes api.GitChanges
+	if err := json.Unmarshal(changesJSON, &changes); err != nil || changes.Version == 0 {
+		t.Fatalf("版本号不对：%s", changesJSON)
+	}
+	if _, code := call("gitview.status", map[string]any{"space": spaceID}); code != "bad-params" {
+		t.Fatalf("缺少 target 时应返回 bad-params，实际 %q", code)
+	}
+	if _, code := call("gitview.file", map[string]any{"space": spaceID, "side": "unstaged", "target": targetList.Targets[1].Name,
+		"path": "../etc/passwd"}); code != "server-error" {
+		t.Fatalf("越界路径应被服务器拒绝，实际 %q", code)
+	}
+
 	if _, code := call("connection.save", map[string]string{"server": server, "key": "wrong"}); code != "" {
 		t.Fatalf("保存错误的 Key 也应先成功写入：%s", code)
 	}

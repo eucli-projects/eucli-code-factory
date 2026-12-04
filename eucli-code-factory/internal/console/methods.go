@@ -15,8 +15,25 @@ import (
 // handler 处理一个界面请求。参数是界面传来的原始 JSON，结果原样带回界面。
 type handler func(ctx context.Context, s *Service, params json.RawMessage) (any, error)
 
-// methods 是界面可以调用的方法表。
-var methods = map[string]handler{
+// methods 是界面可以调用的方法表，由各模块的方法组拼成；同名方法在启动时即报错。
+var methods = mergeMethods(spaceMethods, gitViewMethods)
+
+// mergeMethods 把若干方法组合并为一张表，重复的方法名直接报错，避免后被静默覆盖。
+func mergeMethods(groups ...map[string]handler) map[string]handler {
+	all := map[string]handler{}
+	for _, group := range groups {
+		for name, h := range group {
+			if _, ok := all[name]; ok {
+				panic("控制台方法重复：" + name)
+			}
+			all[name] = h
+		}
+	}
+	return all
+}
+
+// spaceMethods 是开发空间、分支、PR、任务与反馈的方法组。
+var spaceMethods = map[string]handler{
 	"connection.get": func(_ context.Context, s *Service, _ json.RawMessage) (any, error) {
 		conn, _, err := s.current()
 		if err != nil {

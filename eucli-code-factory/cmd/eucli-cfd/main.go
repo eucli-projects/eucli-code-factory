@@ -18,8 +18,12 @@ import (
 
 	branchapp "eucli-code-factory/internal/branch/app"
 	feedbackapp "eucli-code-factory/internal/feedback/app"
+	gitviewapp "eucli-code-factory/internal/gitview/app"
+	gitview "eucli-code-factory/internal/gitview/domain"
 	"eucli-code-factory/internal/infra/datadir"
+	"eucli-code-factory/internal/infra/fswatch"
 	"eucli-code-factory/internal/infra/git"
+	"eucli-code-factory/internal/infra/gitsidecar"
 	"eucli-code-factory/internal/infra/httpapi"
 	"eucli-code-factory/internal/infra/oslock"
 	"eucli-code-factory/internal/infra/portprobe"
@@ -169,8 +173,21 @@ func serve(args []string) error {
 	}, time.Now)
 	tasks := taskapp.New(taskapp.Deps{Spaces: spaces, Branches: branches, Dirs: dirs})
 	prs := prapp.New(prapp.Deps{Spaces: spaces, Store: files, Branches: branchPRAdapter{branches}, Now: time.Now})
+	sidecarPath, err := gitsidecar.Locate()
+	if err != nil {
+		return err
+	}
+	sidecar := gitsidecar.New(sidecarPath, log.New(os.Stderr, "eucli-cfd-gitview ", log.LstdFlags))
+	defer sidecar.Close()
+	gitViews := gitviewapp.New(gitviewapp.Deps{
+		Targets: branchTargetsAdapter{branches}, Reader: gitsidecar.Reader{Client: sidecar}, Watch: watchDir,
+		Debounce: 300 * time.Millisecond, PollWait: 25 * time.Second, Idle: time.Minute,
+		OnWatchError: func(err error) { logger.Printf("Git 视图：%v", err) },
+	})
+	defer gitViews.Close()
 	handler, err := httpapi.New(httpapi.Deps{Spaces: spaces, Branches: branches, Tasks: tasks,
-		Feedback: feedbackSvc, PRs: prs}, version, fmt.Sprintf("%s（%s）", gitClient.Path(), gitClient.Version())).Handler(httpapi.HashKey(profile.Key))
+		Feedback: feedbackSvc, PRs: prs, GitView: gitViews}, version,
+		fmt.Sprintf("%s（%s）", gitClient.Path(), gitClient.Version())).Handler(httpapi.HashKey(profile.Key))
 	if err != nil {
 		return err
 	}
@@ -229,4 +246,30 @@ func (a branchPRAdapter) Snapshot(ctx context.Context, id space.ID, rawBranch st
 		return prapp.BranchSnapshot{}, err
 	}
 	return prapp.BranchSnapshot{Exists: snap.Exists, Worktree: snap.Worktree, CurrentHead: snap.CurrentHead}, nil
+}
+
+// branchTargetsAdapter 把分支用例的可查看工作树映射为 Git 视图的目标。
+type branchTargetsAdapter struct {
+	branches *branchapp.Service
+}
+
+var _ gitviewapp.Targets = branchTargetsAdapter{}
+
+// Targets 列出主分支与登记分支。
+func (a branchTargetsAdapter) Targets(ctx context.Context, id space.ID) ([]gitview.Target, error) {
+	views, err := a.branches.Views(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]gitview.Target, 0, len(views))
+	for _, v := range views {
+		out = append(out, gitview.Target{Name: v.Name, Worktree: v.Worktree, GitDir: v.GitDir, Main: v.Main,
+			Head: v.Head, Problem: v.Problem})
+	}
+	return out, nil
+}
+
+// watchDir 把目录监听适配为 Git 视图所需的形状。
+func watchDir(dir string, onChange func(), onFail func(error)) (io.Closer, error) {
+	return fswatch.Watch(dir, onChange, onFail)
 }

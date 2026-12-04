@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 
 	branch "eucli-code-factory/internal/branch/domain"
 	spaceapp "eucli-code-factory/internal/space/app"
@@ -120,6 +121,62 @@ func (s *Service) Head(ctx context.Context, id space.ID, raw string) (string, er
 		return "", err
 	}
 	return s.d.Git.Head(ctx, wt)
+}
+
+// View 是一个可查看的工作树：主分支所在的源码仓库，或一个已登记分支的工作树。
+type View struct {
+	Name     string
+	Worktree string
+	Main     bool
+	GitDir   string // 仓库共享的 .git 目录（所有工作树共用）
+	Head     string // 工作树正停在该分支上时的当前提交；否则为空，原因见 Problem
+	Problem  string
+}
+
+// Views 列出开发空间中可查看的工作树：主分支在前，登记分支按名称排列。
+// 工作树缺失、不在应在的分支上或读不到 HEAD 时，Head 为空并在 Problem 中说明，不报错。
+func (s *Service) Views(ctx context.Context, id space.ID) ([]View, error) {
+	sp, err := s.d.Spaces.Open(id)
+	if err != nil {
+		return nil, err
+	}
+	reg, err := s.d.Registries.LoadRegistry(sp.Layout.Root())
+	if err != nil {
+		return nil, err
+	}
+	repo := sp.Layout.SourceRepo()
+	checkedOut, err := s.d.Git.WorktreeBranches(ctx, repo)
+	if err != nil {
+		return nil, err
+	}
+	actual := make(map[string]string, len(checkedOut))
+	for path, b := range checkedOut {
+		actual[space.PathKey(path)] = b
+	}
+	gitDir := filepath.Join(repo, ".git")
+	view := func(name, wt string, main bool) View {
+		v := View{Name: name, Worktree: wt, Main: main, GitDir: gitDir}
+		b, ok := actual[space.PathKey(wt)]
+		switch {
+		case !ok:
+			v.Problem = fmt.Sprintf("工作树 %s 不存在", wt)
+		case b != name:
+			v.Problem = fmt.Sprintf("工作树 %s 应在分支 %s 上，实际在 %q", wt, name, b)
+		default:
+			head, err := s.d.Git.Head(ctx, wt)
+			if err != nil {
+				v.Problem = fmt.Sprintf("读取 %s 的 HEAD 失败：%v", wt, err)
+			} else {
+				v.Head = head
+			}
+		}
+		return v
+	}
+	views := []View{view(sp.Config.MainBranch, repo, true)}
+	for _, n := range reg.Names() {
+		views = append(views, view(n.String(), sp.Layout.Worktree(n.Cell()), false))
+	}
+	return views, nil
 }
 
 func (s *Service) load(id space.ID, raw string) (branch.Name, spaceapp.Space, *branch.Registry, error) {
