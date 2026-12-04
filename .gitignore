@@ -10,3 +10,6 @@ eucli-cf-console/dist-app/
 eucli-cf-console/src-tauri/target/
 eucli-cf-console/src-tauri/binaries/
 eucli-cf-console/.tmp/
+
+# eucli-cfd-gitview：Rust 构建产物
+eucli-cfd-gitview/target/
