@@ -10,10 +10,26 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 
 	"eucli-code-factory/internal/api"
 	"eucli-code-factory/internal/infra/cfdclient"
 )
+
+// Version 是命令行客户端的版本，由打包工具在构建时注入 internal/cli.Version。
+// 用 go build 直接编出来时它是空串，version 命令会如实报告这一点，不假装成某个版本。
+var Version = ""
+
+// effectiveVersion 返回可报告的版本：未注入时明确说明这是本地构建。
+func effectiveVersion() string {
+	if Version != "" {
+		return Version
+	}
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return info.Main.Version
+	}
+	return "0.0.0-dev（未注入版本，非发布构建）"
+}
 
 const usage = `用法：eucli-cf [--config 客户端配置文件] <命令>
 
@@ -57,6 +73,8 @@ PR 看板（提交、查看与状态流转；不指定时为当前目录所在�
                                     查看体系反馈列表（默认仅看 open）
   feedback resolve <编号> [--note 说明]   标记反馈为已处理
   feedback dismiss <编号> [--note 说明]   标记反馈为暂不采纳
+关于本程序：
+  version                            输出本程序版本
 
 除 guide 默认输出原始 Markdown 外，其余命令均输出 JSON。退出码：0 成功；1 命令失败。`
 
@@ -124,6 +142,9 @@ func (r *runner) run(args []string) (int, error) {
 		return exitOK, r.guide(rest)
 	case "feedback":
 		return exitOK, r.feedback(rest)
+	case "version":
+		r.print(map[string]string{"version": effectiveVersion()})
+		return exitOK, nil
 	case "help":
 		_, err := fmt.Fprintln(r.out, usage)
 		return exitOK, err

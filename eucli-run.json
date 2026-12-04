@@ -9,6 +9,14 @@
         "sha256": "sha256"
       }
     },
+    "package-cli": {
+      "command": "go -C .dev-tools/release/eucli-cfd run ./cmd/pack-cli",
+      "artifact": {
+        "path": "zipPath",
+        "name": "zipName",
+        "sha256": "sha256"
+      }
+    },
     "test": "go -C eucli-code-factory test ./...",
     "test-gitview": "cargo test --manifest-path eucli-cfd-gitview/Cargo.toml --locked",
     "lint-gitview": "cargo clippy --manifest-path eucli-cfd-gitview/Cargo.toml --locked --all-targets -- -D warnings",
