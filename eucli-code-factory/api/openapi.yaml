@@ -388,6 +388,27 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/GitFilePair" }
         default: { $ref: "#/components/responses/Error" }
+  /v1/spaces/{id}/gitview/files:
+    post:
+      operationId: gitViewFiles
+      summary: 一次取多个文件改动前后的内容
+      description: |
+        逐个文件取内容时，每个都要穿过控制台后台与服务器再到子进程，改动多时会排成长队。
+        这里一次取一批，把往返压成一次。个别文件取失败不影响其余文件，失败原因随该项返回。
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GitFilesRequest" }
+      responses:
+        "200":
+          description: 每个文件对应的两侧内容
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GitFilesResult" }
+        default: { $ref: "#/components/responses/Error" }
   /v1/spaces/{id}/gitview/changes:
     get:
       operationId: gitViewChanges
@@ -856,6 +877,45 @@ components:
       properties:
         before: { $ref: "#/components/schemas/GitContent" }
         after: { $ref: "#/components/schemas/GitContent" }
+    GitFilesRequest:
+      type: object
+      required: [side, items]
+      properties:
+        side:
+          type: string
+          enum: [commit, staged, unstaged]
+          description: commit（第一个父提交 → 该提交）、staged（HEAD → 暂存区）或 unstaged（暂存区 → 工作树）
+        target:
+          type: string
+          description: side 为 staged 或 unstaged 时必填
+        commit:
+          type: string
+          description: side 为 commit 时必填，完整提交号
+        items:
+          type: array
+          description: 要取内容的文件；一次不宜过多，调用方按批发送
+          items: { $ref: "#/components/schemas/GitFilesItem" }
+    GitFilesItem:
+      type: object
+      required: [path]
+      properties:
+        path: { type: string, description: 以 / 分隔的仓库内相对路径 }
+        oldPath: { type: string, description: 改名或复制的来源路径；缺省时两侧都取 path }
+    GitFilesResult:
+      type: object
+      required: [files]
+      properties:
+        files:
+          type: array
+          items: { $ref: "#/components/schemas/GitFilesEntry" }
+    GitFilesEntry:
+      type: object
+      required: [path]
+      properties:
+        path: { type: string }
+        before: { $ref: "#/components/schemas/GitContent" }
+        after: { $ref: "#/components/schemas/GitContent" }
+        error: { type: string, description: 这个文件取内容失败的原因；成功时没有此项 }
     GitChanges:
       type: object
       required: [version]

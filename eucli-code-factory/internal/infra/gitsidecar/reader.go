@@ -95,10 +95,8 @@ func (r Reader) Status(ctx context.Context, worktree string) (gitview.WorktreeSt
 }
 
 func (r Reader) File(ctx context.Context, worktree string, q gitview.FileQuery) (gitview.FilePair, error) {
-	params := map[string]any{"worktree": worktree, "side": string(q.Side), "path": q.Path}
-	if q.Commit != "" {
-		params["commit"] = q.Commit
-	}
+	params := scopeParams(worktree, q.Scope)
+	params["path"] = q.Path
 	if q.OldPath != "" {
 		params["oldPath"] = q.OldPath
 	}
@@ -118,6 +116,57 @@ func (r Reader) File(ctx context.Context, worktree string, q gitview.FileQuery) 
 		return gitview.FilePair{}, err
 	}
 	return gitview.FilePair{Before: before, After: after}, nil
+}
+
+// Files 一次取多个文件的内容：范围参数只传一次，文件清单随请求带上。
+func (r Reader) Files(ctx context.Context, worktree string, q gitview.FilesQuery) ([]gitview.FileContent, error) {
+	items := make([]map[string]string, 0, len(q.Items))
+	for _, item := range q.Items {
+		entry := map[string]string{"path": item.Path}
+		if item.OldPath != "" {
+			entry["oldPath"] = item.OldPath
+		}
+		items = append(items, entry)
+	}
+	params := scopeParams(worktree, q.Scope)
+	params["items"] = items
+	var out struct {
+		Files []struct {
+			Path   string       `json:"path"`
+			Before *wireContent `json:"before"`
+			After  *wireContent `json:"after"`
+			Error  string       `json:"error"`
+		} `json:"files"`
+	}
+	if err := r.Client.Call(ctx, "files", params, &out); err != nil {
+		return nil, err
+	}
+	result := make([]gitview.FileContent, 0, len(out.Files))
+	for _, f := range out.Files {
+		item := gitview.FileContent{Path: f.Path, Error: f.Error}
+		if f.Error == "" {
+			before, err := content(*f.Before)
+			if err != nil {
+				return nil, err
+			}
+			after, err := content(*f.After)
+			if err != nil {
+				return nil, err
+			}
+			item.Before, item.After = before, after
+		}
+		result = append(result, item)
+	}
+	return result, nil
+}
+
+// scopeParams 把范围参数转成请求字段：单个与批量共用。
+func scopeParams(worktree string, scope gitview.FileScope) map[string]any {
+	params := map[string]any{"worktree": worktree, "side": string(scope.Side)}
+	if scope.Commit != "" {
+		params["commit"] = scope.Commit
+	}
+	return params
 }
 
 var changeKinds = map[string]gitview.ChangeKind{

@@ -9,6 +9,7 @@ import type {
   GitChanges,
   GitCommitDetail,
   GitFilePair,
+  GitFilesResult,
   GitLogPage,
   GitTargetList,
   GitWorktreeStatus,
@@ -79,6 +80,15 @@ export type Methods = {
       oldPath?: string
     }
     result: GitFilePair
+  }
+  'gitview.files': {
+    params: SpaceArg & {
+      side: 'commit' | 'staged' | 'unstaged'
+      target?: string
+      commit?: string
+      items: { path: string; oldPath?: string }[]
+    }
+    result: GitFilesResult
   }
   'gitview.changes': { params: SpaceArg & { target: string; since?: number }; result: GitChanges }
 }

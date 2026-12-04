@@ -104,6 +104,87 @@ type FilePair struct {
 	After  Content
 }
 
+// FileContent 是批量读取里的一个文件：成功时带两侧内容，失败时只带原因。
+// 单个文件失败不影响同批其他文件。
+type FileContent struct {
+	Path   string
+	Before Content
+	After  Content
+	Error  string
+}
+
+// FilesQuery 是一次取多个文件内容的参数：范围与单次相同，多一份文件清单。
+type FilesQuery struct {
+	Scope FileScope
+	Items []FileItem
+}
+
+// FileScope 是「看哪一种改动」的范围参数，单个与批量共用。
+type FileScope struct {
+	Side   Side
+	Target string // SideStaged 与 SideUnstaged 必填
+	Commit string // SideCommit 必填
+}
+
+// Validate 校验范围参数。
+func (s FileScope) Validate() error {
+	switch s.Side {
+	case SideCommit:
+		if s.Commit == "" {
+			return fmt.Errorf("查看提交中的文件时必须提供 commit")
+		}
+		if err := branch.ValidateCommit(s.Commit); err != nil {
+			return err
+		}
+		if s.Target != "" {
+			return fmt.Errorf("查看提交中的文件时不接受 target")
+		}
+	case SideStaged, SideUnstaged:
+		if s.Target == "" {
+			return fmt.Errorf("查看%s的文件时必须提供 target", sideLabel(s.Side))
+		}
+		if s.Commit != "" {
+			return fmt.Errorf("查看%s的文件时不接受 commit", sideLabel(s.Side))
+		}
+	default:
+		return fmt.Errorf("side %q 不合法：应为 commit、staged 或 unstaged", s.Side)
+	}
+	return nil
+}
+
+// FileItem 是批量里的一个文件。
+type FileItem struct {
+	Path    string
+	OldPath string
+}
+
+// 一批里最多取多少个文件：一次塞太多会让单次请求过长，起不到分摊的作用。
+const MaxFilesPerBatch = 200
+
+// Validate 校验批量参数：范围参数按单次规则校验，文件清单不能为空且不超过上限。
+func (q FilesQuery) Validate() error {
+	if err := q.Scope.Validate(); err != nil {
+		return err
+	}
+	if len(q.Items) == 0 {
+		return fmt.Errorf("文件清单不能为空")
+	}
+	if len(q.Items) > MaxFilesPerBatch {
+		return fmt.Errorf("一次最多取 %d 个文件，实际 %d 个", MaxFilesPerBatch, len(q.Items))
+	}
+	for _, item := range q.Items {
+		if err := ValidatePath(item.Path); err != nil {
+			return err
+		}
+		if item.OldPath != "" {
+			if err := ValidatePath(item.OldPath); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // Side 指定要看的是哪一种改动。
 type Side string
 
@@ -113,37 +194,18 @@ const (
 	SideUnstaged Side = "unstaged" // 未暂存：暂存区 → 工作树
 )
 
-// FileQuery 是读取文件两侧内容的参数。
+// FileQuery 是读取单个文件两侧内容的参数：范围加上一个文件。
 type FileQuery struct {
-	Side    Side
-	Target  string // SideStaged 与 SideUnstaged 必填
-	Commit  string // SideCommit 必填
-	Path    string
-	OldPath string // 改名或复制的来源；为空时两侧都取 Path
+	Scope FileScope
+	Path  string
+	// OldPath 是改名或复制的来源；为空时两侧都取 Path。
+	OldPath string
 }
 
 // Validate 校验参数组合与取值。
 func (q FileQuery) Validate() error {
-	switch q.Side {
-	case SideCommit:
-		if q.Commit == "" {
-			return fmt.Errorf("查看提交中的文件时必须提供 commit")
-		}
-		if err := branch.ValidateCommit(q.Commit); err != nil {
-			return err
-		}
-		if q.Target != "" {
-			return fmt.Errorf("查看提交中的文件时不接受 target")
-		}
-	case SideStaged, SideUnstaged:
-		if q.Target == "" {
-			return fmt.Errorf("查看%s的文件时必须提供 target", sideLabel(q.Side))
-		}
-		if q.Commit != "" {
-			return fmt.Errorf("查看%s的文件时不接受 commit", sideLabel(q.Side))
-		}
-	default:
-		return fmt.Errorf("side %q 不合法：应为 commit、staged 或 unstaged", q.Side)
+	if err := q.Scope.Validate(); err != nil {
+		return err
 	}
 	if err := ValidatePath(q.Path); err != nil {
 		return err

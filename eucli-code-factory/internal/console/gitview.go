@@ -119,6 +119,39 @@ var gitViewMethods = map[string]handler{
 		}
 		return cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
 	},
+	"gitview.files": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
+		p, err := decode[gitViewFilesParams](raw)
+		if err != nil {
+			return nil, err
+		}
+		if err := required("space", p.Space); err != nil {
+			return nil, err
+		}
+		if err := required("side", p.Side); err != nil {
+			return nil, err
+		}
+		if len(p.Items) == 0 {
+			return nil, &paramsError{msg: "缺少参数 items：至少要有一个文件"}
+		}
+		items := make([]api.GitFilesItem, 0, len(p.Items))
+		for _, item := range p.Items {
+			if err := required("items[].path", item.Path); err != nil {
+				return nil, err
+			}
+			items = append(items, api.GitFilesItem{Path: item.Path, OldPath: optionalString(item.OldPath)})
+		}
+		body := api.GitFilesRequest{Side: api.GitFilesRequestSide(p.Side), Items: items,
+			Target: optionalString(p.Target), Commit: optionalString(p.Commit)}
+		c, server, err := s.connected()
+		if err != nil {
+			return nil, err
+		}
+		resp, err := c.GitViewFilesWithResponse(ctx, p.Space, body)
+		if err != nil {
+			return nil, cfdclient.Unreachable(server, err)
+		}
+		return cfdclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
+	},
 	"gitview.changes": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
 		p, err := decode[gitViewChangesParams](raw)
 		if err != nil {
@@ -184,4 +217,19 @@ func optionalString(s string) *string {
 		return nil
 	}
 	return &s
+}
+
+// gitViewFilesParams 是 gitview.files 的参数。
+type gitViewFilesParams struct {
+	Space  string                   `json:"space"`
+	Side   string                   `json:"side"`
+	Target string                   `json:"target"`
+	Commit string                   `json:"commit"`
+	Items  []gitViewFilesParamsItem `json:"items"`
+}
+
+// gitViewFilesParamsItem 是批量里的一个文件。
+type gitViewFilesParamsItem struct {
+	Path    string `json:"path"`
+	OldPath string `json:"oldPath"`
 }

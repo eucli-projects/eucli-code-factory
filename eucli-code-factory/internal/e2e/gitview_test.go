@@ -110,22 +110,22 @@ func TestGitView(t *testing.T) {
 		return *r.JSON200
 	}
 	target, commit := name, feat
-	staged := file(api.GitViewFileParams{Side: api.Staged, Target: &target, Path: "feat.txt"})
+	staged := file(api.GitViewFileParams{Side: api.GitViewFileParamsSideStaged, Target: &target, Path: "feat.txt"})
 	if text(staged.Before) != "a\nb\n" || text(staged.After) != "a\nB\n" {
 		t.Fatalf("已暂存的两侧不对：%+v", staged)
 	}
-	unstaged := file(api.GitViewFileParams{Side: api.Unstaged, Target: &target, Path: "feat.txt"})
+	unstaged := file(api.GitViewFileParams{Side: api.GitViewFileParamsSideUnstaged, Target: &target, Path: "feat.txt"})
 	if text(unstaged.Before) != "a\nB\n" || text(unstaged.After) != "a\nB\nc\n" {
 		t.Fatalf("未暂存的两侧不对：%+v", unstaged)
 	}
-	added := file(api.GitViewFileParams{Side: api.Commit, Commit: &commit, Path: "feat.txt"})
+	added := file(api.GitViewFileParams{Side: api.GitViewFileParamsSideCommit, Commit: &commit, Path: "feat.txt"})
 	if added.Before.Kind != api.Absent || text(added.After) != "a\nb\n" {
 		t.Fatalf("提交中新增文件的两侧不对：%+v", added)
 	}
 
 	// 参数错误与越界路径直接拒绝。
 	bad := "../etc/passwd"
-	if r, err := c.GitViewFileWithResponse(ctx, id, &api.GitViewFileParams{Side: api.Unstaged, Target: &target, Path: bad}); err != nil ||
+	if r, err := c.GitViewFileWithResponse(ctx, id, &api.GitViewFileParams{Side: api.GitViewFileParamsSideUnstaged, Target: &target, Path: bad}); err != nil ||
 		r.JSONDefault == nil || !strings.Contains(r.JSONDefault.Error, "不合法") {
 		t.Fatalf("越界路径应被拒绝：%v %s", err, r.Body)
 	}

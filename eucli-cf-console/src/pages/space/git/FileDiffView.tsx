@@ -1,10 +1,9 @@
 import * as React from 'react'
 import { useCall } from '../../../backend/BackendProvider.tsx'
-import type { GitFileChange, GitFilePair } from '../../../api/types.ts'
+import type { GitFileChange } from '../../../api/types.ts'
 import { toBackendError } from '../../../backend/errors.ts'
 import type { BackendError } from '../../../backend/errors.ts'
 import { Badge } from '../../../ui/Badge.tsx'
-import { filePairOf } from './filePair.ts'
 
 export type { FilePairFiles } from './filePair.ts'
 export { filePairOf, formatCommitTime } from './filePair.ts'
@@ -12,50 +11,81 @@ export { filePairOf, formatCommitTime } from './filePair.ts'
 /** 要看的是哪一种改动：某次提交、已暂存或未暂存。 */
 export type DiffSide = 'commit' | 'staged' | 'unstaged'
 
-export type FilePairState = {
-  data: GitFilePair | undefined
+/** 一个文件对应的内容；error 非空时表示这个文件取失败。 */
+export type FileEntry = {
+  before?: import('../../../api/types.ts').GitContent
+  after?: import('../../../api/types.ts').GitContent
+  error?: string
+}
+
+export type FileContents = {
+  entries: Map<string, FileEntry>
   error: BackendError | undefined
   loading: boolean
 }
 
+/** fileKey 是文件在内容表里的键：内容按路径存放，旧路径只用于显示与取内容。 */
+export function fileKey(change: GitFileChange): string {
+  return change.path
+}
+
+/** 一批里带多少个文件：一次全发会把单次请求拉得很长，分批既快又不至于卡住。 */
+const BATCH_SIZE = 40
+
 /**
- * useFilePair 取一个文件改动前后的两份内容。
+ * useFileContents 一次取走一组文件的内容。
  *
- * 每次切换文件都重新读取：暂存区与工作区的内容随时可能变，缓存反而会显示旧内容。
+ * 逐个文件发请求时，每个都要穿过控制台后台、服务器再到子进程，
+ * 一个提交改几十个文件就排成长队，界面看起来像卡死。这里按批取，往返次数降到个位数。
+ * 某一批失败只影响那一批，其余照常显示。
  */
-export function useFilePair(
+export function useFileContents(
   space: string,
   kind: DiffSide,
   target: string,
   commit: string,
-  change: GitFileChange,
-): FilePairState {
+  changes: GitFileChange[],
+): FileContents {
   const call = useCall()
-  const [state, setState] = React.useState<FilePairState>({ data: undefined, error: undefined, loading: true })
-  const key = [space, kind, target, commit, change.oldPath ?? '', change.path].join('\u0000')
+  const [state, setState] = React.useState<FileContents>({ entries: new Map(), error: undefined, loading: true })
+  // 依赖用键表达：文件清单与范围一变就重新取。
+  const key = [space, kind, target, commit, changes.map(fileKey).join('|')].join('\u0000')
 
   React.useEffect(() => {
     let cancelled = false
-    setState({ data: undefined, error: undefined, loading: true })
+    setState(prev => ({ entries: prev.entries, error: undefined, loading: true }))
     void (async () => {
+      const entries = new Map<string, FileEntry>()
       try {
-        const data = await call('gitview.file', {
-          space,
-          side: kind,
-          target: kind === 'commit' ? undefined : target,
-          commit: kind === 'commit' ? commit : undefined,
-          path: change.path,
-          oldPath: change.oldPath,
-        })
-        if (!cancelled) setState({ data, error: undefined, loading: false })
+        for (let start = 0; start < changes.length; start += BATCH_SIZE) {
+          const slice = changes.slice(start, start + BATCH_SIZE)
+          const result = await call('gitview.files', {
+            space,
+            side: kind,
+            target: kind === 'commit' ? undefined : target,
+            commit: kind === 'commit' ? commit : undefined,
+            items: slice.map(change => ({ path: change.path, oldPath: change.oldPath })),
+          })
+          for (const file of result.files) {
+            entries.set(file.path, {
+              before: file.before,
+              after: file.after,
+              error: file.error,
+            })
+          }
+          if (cancelled) return
+        }
+        if (!cancelled) setState({ entries, error: undefined, loading: false })
       } catch (failure) {
-        if (!cancelled) setState({ data: undefined, error: toBackendError(failure), loading: false })
+        if (!cancelled) setState({ entries, error: toBackendError(failure), loading: false })
       }
     })()
     return () => {
       cancelled = true
     }
-  }, [call, key, space])
+    // changes 的内容由 key 覆盖，这里只按 key 变化重取。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
 
   return state
 }
@@ -126,4 +156,3 @@ function kindTone(kind: GitFileChange['kind']): 'ok' | 'bad' | 'warn' | 'neutral
       return 'neutral'
   }
 }
-

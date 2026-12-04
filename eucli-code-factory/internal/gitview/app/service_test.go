@@ -37,6 +37,7 @@ type fakeReader struct {
 	logArgs     []string
 	logWorktree string
 	fileWT      string
+	batchSize   int
 }
 
 func (r *fakeReader) Log(_ context.Context, wt string, tips []string, _, _ int) (gitview.LogPage, error) {
@@ -173,15 +174,15 @@ func TestQueriesRouteToTheRightWorktree(t *testing.T) {
 	if _, err := e.svc.Status(ctx, spaceID, "001-a/gone"); err == nil || !strings.Contains(err.Error(), "工作树不存在") {
 		t.Fatalf("不可查看的目标应带原因报错：%v", err)
 	}
-	if _, err := e.svc.File(ctx, spaceID, gitview.FileQuery{Side: gitview.SideUnstaged, Target: "001-a/x", Path: "a.go"}); err != nil ||
+	if _, err := e.svc.File(ctx, spaceID, gitview.FileQuery{Scope: gitview.FileScope{Side: gitview.SideUnstaged, Target: "001-a/x"}, Path: "a.go"}); err != nil ||
 		e.reader.fileWT != e.wt("001-a/x") {
 		t.Fatalf("未暂存文件应从目标工作树读取：%s %v", e.reader.fileWT, err)
 	}
-	if _, err := e.svc.File(ctx, spaceID, gitview.FileQuery{Side: gitview.SideCommit, Commit: headX, Path: "a.go"}); err != nil ||
+	if _, err := e.svc.File(ctx, spaceID, gitview.FileQuery{Scope: gitview.FileScope{Side: gitview.SideCommit, Commit: headX}, Path: "a.go"}); err != nil ||
 		e.reader.fileWT != e.wt("main") {
 		t.Fatalf("提交中的文件应从主工作树读取：%s %v", e.reader.fileWT, err)
 	}
-	if _, err := e.svc.File(ctx, spaceID, gitview.FileQuery{Side: gitview.SideStaged, Path: "a.go"}); err == nil {
+	if _, err := e.svc.File(ctx, spaceID, gitview.FileQuery{Scope: gitview.FileScope{Side: gitview.SideStaged}, Path: "a.go"}); err == nil {
 		t.Fatal("缺少 target 的暂存区查询应被拒绝")
 	}
 }
@@ -225,12 +226,16 @@ func TestChangesWakesOnlyOnRealChange(t *testing.T) {
 	}
 	gitDir := filepath.Join(e.root, "repo", ".git")
 	if _, ok := e.watch.onChange[gitDir]; !ok {
-		t.Fatal("工作树之外的 .git 目录也应被监听")
+		t.Fatal("仓库元数据目录应被监听")
+	}
+	// 工作树不监听：里面的文件改动不会触发重算，改由界面按需查询。
+	if _, ok := e.watch.onChange[wt]; ok {
+		t.Fatal("工作树不应被监听：大仓库上会把磁盘拖满")
 	}
 
-	// 文件变了但状态没变：等到超时，版本号不变。
+	// 有变化信号但状态没变：等到超时，版本号不变。
 	start := time.Now()
-	go func() { time.Sleep(30 * time.Millisecond); e.watch.fire(wt) }()
+	go func() { time.Sleep(30 * time.Millisecond); e.watch.fire(gitDir) }()
 	if v, err := e.svc.Changes(ctx, spaceID, "001-a/x", v0); err != nil || v != v0 {
 		t.Fatalf("状态未变时版本号不应推进：%d %v", v, err)
 	}
@@ -261,13 +266,13 @@ func TestChangesWakesOnlyOnRealChange(t *testing.T) {
 func TestChangesDebouncesBursts(t *testing.T) {
 	e := newEnv(t, time.Minute)
 	ctx := context.Background()
-	wt := e.wt("001-a/x")
 	if _, err := e.svc.Changes(ctx, spaceID, "001-a/x", 0); err != nil {
 		t.Fatal(err)
 	}
+	gitDir := filepath.Join(e.root, "repo", ".git")
 	before := e.reader.statusCalls.Load()
 	for i := 0; i < 50; i++ {
-		e.watch.fire(wt)
+		e.watch.fire(gitDir)
 	}
 	time.Sleep(100 * time.Millisecond)
 	if n := e.reader.statusCalls.Load() - before; n < 1 || n > 2 {
@@ -278,12 +283,12 @@ func TestChangesDebouncesBursts(t *testing.T) {
 func TestIdleTargetsStopWatching(t *testing.T) {
 	e := newEnv(t, 60*time.Millisecond)
 	ctx := context.Background()
-	wt := e.wt("001-a/x")
+	gitDir := filepath.Join(e.root, "repo", ".git")
 	if _, err := e.svc.Changes(ctx, spaceID, "001-a/x", 0); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(2 * time.Second)
-	for e.watch.closedCount(wt) == 0 {
+	for e.watch.closedCount(gitDir) == 0 {
 		if time.Now().After(deadline) {
 			t.Fatal("没人轮询的目标应停止监听")
 		}
@@ -299,12 +304,12 @@ func TestIdleTargetsStopWatching(t *testing.T) {
 func TestWatchFailureWakesWaitersAndRetires(t *testing.T) {
 	e := newEnv(t, time.Minute)
 	ctx := context.Background()
-	wt := e.wt("001-a/x")
+	gitDir := filepath.Join(e.root, "repo", ".git")
 	v0, err := e.svc.Changes(ctx, spaceID, "001-a/x", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	go func() { time.Sleep(30 * time.Millisecond); e.watch.fail(wt) }()
+	go func() { time.Sleep(30 * time.Millisecond); e.watch.fail(gitDir) }()
 	start := time.Now()
 	if v, err := e.svc.Changes(ctx, spaceID, "001-a/x", v0); err != nil || v == v0 {
 		t.Fatalf("监听中止时等待者应被唤醒并看到新版本：%d %v", v, err)
@@ -318,7 +323,7 @@ func TestWatchFailureWakesWaitersAndRetires(t *testing.T) {
 		t.Fatal("监听中止应报告错误")
 	}
 	deadline := time.Now().Add(2 * time.Second)
-	for e.watch.closedCount(wt) == 0 {
+	for e.watch.closedCount(gitDir) == 0 {
 		if time.Now().After(deadline) {
 			t.Fatal("中止的监听应被关闭")
 		}
@@ -341,12 +346,31 @@ func TestChangesCancelledByContext(t *testing.T) {
 
 func TestWatchDirs(t *testing.T) {
 	repo := filepath.Join("E:", "space", "repo")
-	inside := gitview.Target{Worktree: repo, GitDir: filepath.Join(repo, ".git")}
-	if got := watchDirs(inside); len(got) != 1 {
-		t.Fatalf("主工作树的 .git 在其内部，只需监听一个目录：%v", got)
+	gitDir := filepath.Join(repo, ".git")
+	// 主工作树与分支工作树都只监听仓库元数据目录：工作树本身不监听。
+	for _, target := range []gitview.Target{
+		{Worktree: repo, GitDir: gitDir},
+		{Worktree: filepath.Join("E:", "space", "wt", "x"), GitDir: gitDir},
+	} {
+		got := watchDirs(target)
+		if len(got) != 1 || got[0] != gitDir {
+			t.Fatalf("应只监听仓库元数据目录，实际：%v", got)
+		}
+		if target.Worktree == gitDir {
+			t.Fatalf("工作树不该出现在监听列表里：%v", got)
+		}
 	}
-	outside := gitview.Target{Worktree: filepath.Join("E:", "space", "wt", "x"), GitDir: filepath.Join(repo, ".git")}
-	if got := watchDirs(outside); len(got) != 2 {
-		t.Fatalf("分支工作树还需监听共享的 .git：%v", got)
+}
+
+// Files 记录批量取内容时用的工作树与文件数。
+func (r *fakeReader) Files(_ context.Context, wt string, q gitview.FilesQuery) ([]gitview.FileContent, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.fileWT = wt
+	r.batchSize = len(q.Items)
+	out := make([]gitview.FileContent, 0, len(q.Items))
+	for _, item := range q.Items {
+		out = append(out, gitview.FileContent{Path: item.Path})
 	}
+	return out, nil
 }

@@ -146,6 +146,27 @@ func (e GitFileChangeKind) Valid() bool {
 	}
 }
 
+// Defines values for GitFilesRequestSide.
+const (
+	GitFilesRequestSideCommit   GitFilesRequestSide = "commit"
+	GitFilesRequestSideStaged   GitFilesRequestSide = "staged"
+	GitFilesRequestSideUnstaged GitFilesRequestSide = "unstaged"
+)
+
+// Valid indicates whether the value is a known member of the GitFilesRequestSide enum.
+func (e GitFilesRequestSide) Valid() bool {
+	switch e {
+	case GitFilesRequestSideCommit:
+		return true
+	case GitFilesRequestSideStaged:
+		return true
+	case GitFilesRequestSideUnstaged:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LocationArea.
 const (
 	LocationAreaBranch     LocationArea = "branch"
@@ -298,19 +319,19 @@ func (e ListFeedbackParamsKind) Valid() bool {
 
 // Defines values for GitViewFileParamsSide.
 const (
-	Commit   GitViewFileParamsSide = "commit"
-	Staged   GitViewFileParamsSide = "staged"
-	Unstaged GitViewFileParamsSide = "unstaged"
+	GitViewFileParamsSideCommit   GitViewFileParamsSide = "commit"
+	GitViewFileParamsSideStaged   GitViewFileParamsSide = "staged"
+	GitViewFileParamsSideUnstaged GitViewFileParamsSide = "unstaged"
 )
 
 // Valid indicates whether the value is a known member of the GitViewFileParamsSide enum.
 func (e GitViewFileParamsSide) Valid() bool {
 	switch e {
-	case Commit:
+	case GitViewFileParamsSideCommit:
 		return true
-	case Staged:
+	case GitViewFileParamsSideStaged:
 		return true
-	case Unstaged:
+	case GitViewFileParamsSideUnstaged:
 		return true
 	default:
 		return false
@@ -523,6 +544,48 @@ type GitFileChangeKind string
 type GitFilePair struct {
 	After  GitContent `json:"after"`
 	Before GitContent `json:"before"`
+}
+
+// GitFilesEntry defines model for GitFilesEntry.
+type GitFilesEntry struct {
+	After  *GitContent `json:"after,omitempty"`
+	Before *GitContent `json:"before,omitempty"`
+
+	// Error 这个文件取内容失败的原因；成功时没有此项
+	Error *string `json:"error,omitempty"`
+	Path  string  `json:"path"`
+}
+
+// GitFilesItem defines model for GitFilesItem.
+type GitFilesItem struct {
+	// OldPath 改名或复制的来源路径；缺省时两侧都取 path
+	OldPath *string `json:"oldPath,omitempty"`
+
+	// Path 以 / 分隔的仓库内相对路径
+	Path string `json:"path"`
+}
+
+// GitFilesRequest defines model for GitFilesRequest.
+type GitFilesRequest struct {
+	// Commit side 为 commit 时必填，完整提交号
+	Commit *string `json:"commit,omitempty"`
+
+	// Items 要取内容的文件；一次不宜过多，调用方按批发送
+	Items []GitFilesItem `json:"items"`
+
+	// Side commit（第一个父提交 → 该提交）、staged（HEAD → 暂存区）或 unstaged（暂存区 → 工作树）
+	Side GitFilesRequestSide `json:"side"`
+
+	// Target side 为 staged 或 unstaged 时必填
+	Target *string `json:"target,omitempty"`
+}
+
+// GitFilesRequestSide commit（第一个父提交 → 该提交）、staged（HEAD → 暂存区）或 unstaged（暂存区 → 工作树）
+type GitFilesRequestSide string
+
+// GitFilesResult defines model for GitFilesResult.
+type GitFilesResult struct {
+	Files []GitFilesEntry `json:"files"`
 }
 
 // GitLineStats defines model for GitLineStats.
@@ -917,6 +980,9 @@ type RefreshPortsJSONRequestBody = BranchRequest
 // RetireBranchJSONRequestBody defines body for RetireBranch for application/json ContentType.
 type RetireBranchJSONRequestBody = BranchRequest
 
+// GitViewFilesJSONRequestBody defines body for GitViewFiles for application/json ContentType.
+type GitViewFilesJSONRequestBody = GitFilesRequest
+
 // CreatePRJSONRequestBody defines body for CreatePR for application/json ContentType.
 type CreatePRJSONRequestBody = CreatePRRequest
 
@@ -1159,6 +1225,26 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/spaces/{id}/gitview/file (the `GitViewFile` operationId).
 	GitViewFile(ctx context.Context, id SpaceID, params *GitViewFileParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GitViewFilesWithBody 一次取多个文件改动前后的内容
+	//
+	// 逐个文件取内容时，每个都要穿过控制台后台与服务器再到子进程，改动多时会排成长队。
+	// 这里一次取一批，把往返压成一次。个别文件取失败不影响其余文件，失败原因随该项返回。
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/spaces/{id}/gitview/files (the `GitViewFiles` operationId).
+	GitViewFilesWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GitViewFiles 一次取多个文件改动前后的内容
+	//
+	// 逐个文件取内容时，每个都要穿过控制台后台与服务器再到子进程，改动多时会排成长队。
+	// 这里一次取一批，把往返压成一次。个别文件取失败不影响其余文件，失败原因随该项返回。
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/spaces/{id}/gitview/files (the `GitViewFiles` operationId).
+	GitViewFiles(ctx context.Context, id SpaceID, body GitViewFilesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GitViewLog 提交图的一页（拓扑顺序，新的在前）
 	//
@@ -1649,6 +1735,46 @@ func (c *Client) GitViewCommit(ctx context.Context, id SpaceID, commit string, r
 // Corresponds with GET /v1/spaces/{id}/gitview/file (the `GitViewFile` operationId).
 func (c *Client) GitViewFile(ctx context.Context, id SpaceID, params *GitViewFileParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGitViewFileRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GitViewFilesWithBody 一次取多个文件改动前后的内容
+//
+// 逐个文件取内容时，每个都要穿过控制台后台与服务器再到子进程，改动多时会排成长队。
+// 这里一次取一批，把往返压成一次。个别文件取失败不影响其余文件，失败原因随该项返回。
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/spaces/{id}/gitview/files (the `GitViewFiles` operationId).
+func (c *Client) GitViewFilesWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGitViewFilesRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GitViewFiles 一次取多个文件改动前后的内容
+//
+// 逐个文件取内容时，每个都要穿过控制台后台与服务器再到子进程，改动多时会排成长队。
+// 这里一次取一批，把往返压成一次。个别文件取失败不影响其余文件，失败原因随该项返回。
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/spaces/{id}/gitview/files (the `GitViewFiles` operationId).
+func (c *Client) GitViewFiles(ctx context.Context, id SpaceID, body GitViewFilesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGitViewFilesRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2674,6 +2800,53 @@ func NewGitViewFileRequest(server string, id SpaceID, params *GitViewFileParams)
 	return req, nil
 }
 
+// NewGitViewFilesRequest calls the generic GitViewFiles builder with application/json body
+func NewGitViewFilesRequest(server string, id SpaceID, body GitViewFilesJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewGitViewFilesRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewGitViewFilesRequestWithBody constructs an http.Request for the GitViewFiles method, with any body, and a specified content type
+func NewGitViewFilesRequestWithBody(server string, id SpaceID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/spaces/%s/gitview/files", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGitViewLogRequest constructs an http.Request for the GitViewLog method
 func NewGitViewLogRequest(server string, id SpaceID, params *GitViewLogParams) (*http.Request, error) {
 	var err error
@@ -3472,6 +3645,26 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/spaces/{id}/gitview/file (the `GitViewFile` operationId).
 	GitViewFileWithResponse(ctx context.Context, id SpaceID, params *GitViewFileParams, reqEditors ...RequestEditorFn) (*GitViewFileResponse, error)
+
+	// GitViewFilesWithBodyWithResponse 一次取多个文件改动前后的内容
+	//
+	// 逐个文件取内容时，每个都要穿过控制台后台与服务器再到子进程，改动多时会排成长队。
+	// 这里一次取一批，把往返压成一次。个别文件取失败不影响其余文件，失败原因随该项返回。
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/spaces/{id}/gitview/files (the `GitViewFiles` operationId).
+	GitViewFilesWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GitViewFilesResponse, error)
+
+	// GitViewFilesWithResponse 一次取多个文件改动前后的内容
+	//
+	// 逐个文件取内容时，每个都要穿过控制台后台与服务器再到子进程，改动多时会排成长队。
+	// 这里一次取一批，把往返压成一次。个别文件取失败不影响其余文件，失败原因随该项返回。
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/spaces/{id}/gitview/files (the `GitViewFiles` operationId).
+	GitViewFilesWithResponse(ctx context.Context, id SpaceID, body GitViewFilesJSONRequestBody, reqEditors ...RequestEditorFn) (*GitViewFilesResponse, error)
 
 	// GitViewLogWithResponse 提交图的一页（拓扑顺序，新的在前）
 	//
@@ -4388,6 +4581,54 @@ func (r GitViewFileResponse) ContentType() string {
 	return ""
 }
 
+type GitViewFilesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GitFilesResult
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GitViewFilesResponse) GetJSON200() *GitFilesResult {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r GitViewFilesResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GitViewFilesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GitViewFilesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GitViewFilesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GitViewFilesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GitViewLogResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -5241,6 +5482,38 @@ func (c *ClientWithResponses) GitViewFileWithResponse(ctx context.Context, id Sp
 	return ParseGitViewFileResponse(rsp)
 }
 
+// GitViewFilesWithBodyWithResponse 一次取多个文件改动前后的内容
+//
+// 逐个文件取内容时，每个都要穿过控制台后台与服务器再到子进程，改动多时会排成长队。
+// 这里一次取一批，把往返压成一次。个别文件取失败不影响其余文件，失败原因随该项返回。
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/spaces/{id}/gitview/files (the `GitViewFiles` operationId).
+func (c *ClientWithResponses) GitViewFilesWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GitViewFilesResponse, error) {
+	rsp, err := c.GitViewFilesWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGitViewFilesResponse(rsp)
+}
+
+// GitViewFilesWithResponse 一次取多个文件改动前后的内容
+//
+// 逐个文件取内容时，每个都要穿过控制台后台与服务器再到子进程，改动多时会排成长队。
+// 这里一次取一批，把往返压成一次。个别文件取失败不影响其余文件，失败原因随该项返回。
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/spaces/{id}/gitview/files (the `GitViewFiles` operationId).
+func (c *ClientWithResponses) GitViewFilesWithResponse(ctx context.Context, id SpaceID, body GitViewFilesJSONRequestBody, reqEditors ...RequestEditorFn) (*GitViewFilesResponse, error) {
+	rsp, err := c.GitViewFiles(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGitViewFilesResponse(rsp)
+}
+
 // GitViewLogWithResponse 提交图的一页（拓扑顺序，新的在前）
 //
 // Returns a wrapper object for the known response body format(s).
@@ -5993,6 +6266,39 @@ func ParseGitViewFileResponse(rsp *http.Response) (*GitViewFileResponse, error) 
 	return response, nil
 }
 
+// ParseGitViewFilesResponse parses an HTTP response from a GitViewFilesWithResponse call
+func ParseGitViewFilesResponse(rsp *http.Response) (*GitViewFilesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GitViewFilesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GitFilesResult
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGitViewLogResponse parses an HTTP response from a GitViewLogWithResponse call
 func ParseGitViewLogResponse(rsp *http.Response) (*GitViewLogResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -6409,6 +6715,9 @@ type ServerInterface interface {
 	// GitViewFile 一个文件改动前、改动后的两份内容
 	// (GET /v1/spaces/{id}/gitview/file)
 	GitViewFile(w http.ResponseWriter, r *http.Request, id SpaceID, params GitViewFileParams)
+	// GitViewFiles 一次取多个文件改动前后的内容
+	// (POST /v1/spaces/{id}/gitview/files)
+	GitViewFiles(w http.ResponseWriter, r *http.Request, id SpaceID)
 	// GitViewLog 提交图的一页（拓扑顺序，新的在前）
 	// (GET /v1/spaces/{id}/gitview/log)
 	GitViewLog(w http.ResponseWriter, r *http.Request, id SpaceID, params GitViewLogParams)
@@ -6928,6 +7237,32 @@ func (siw *ServerInterfaceWrapper) GitViewFile(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GitViewFile(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GitViewFiles operation middleware
+func (siw *ServerInterfaceWrapper) GitViewFiles(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SpaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GitViewFiles(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7486,6 +7821,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/gitview/commits/{commit}", wrapper.GitViewCommit)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/gitview/status", wrapper.GitViewStatus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/gitview/file", wrapper.GitViewFile)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/gitview/files", wrapper.GitViewFiles)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/gitview/changes", wrapper.GitViewChanges)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/guides", wrapper.ListGuides)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/guides/{name}", wrapper.GetGuide)
@@ -8159,6 +8495,46 @@ func (response GitViewFiledefaultJSONResponse) VisitGitViewFileResponse(w http.R
 	return err
 }
 
+type GitViewFilesRequestObject struct {
+	Id   SpaceID `json:"id"`
+	Body *GitViewFilesJSONRequestBody
+}
+
+type GitViewFilesResponseObject interface {
+	VisitGitViewFilesResponse(w http.ResponseWriter) error
+}
+
+type GitViewFiles200JSONResponse GitFilesResult
+
+func (response GitViewFiles200JSONResponse) VisitGitViewFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GitViewFilesdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GitViewFilesdefaultJSONResponse) VisitGitViewFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GitViewLogRequestObject struct {
 	Id     SpaceID `json:"id"`
 	Params GitViewLogParams
@@ -8651,6 +9027,9 @@ type StrictServerInterface interface {
 	// GitViewFile 一个文件改动前、改动后的两份内容
 	// (GET /v1/spaces/{id}/gitview/file)
 	GitViewFile(ctx context.Context, request GitViewFileRequestObject) (GitViewFileResponseObject, error)
+	// GitViewFiles 一次取多个文件改动前后的内容
+	// (POST /v1/spaces/{id}/gitview/files)
+	GitViewFiles(ctx context.Context, request GitViewFilesRequestObject) (GitViewFilesResponseObject, error)
 	// GitViewLog 提交图的一页（拓扑顺序，新的在前）
 	// (GET /v1/spaces/{id}/gitview/log)
 	GitViewLog(ctx context.Context, request GitViewLogRequestObject) (GitViewLogResponseObject, error)
@@ -9205,6 +9584,39 @@ func (sh *strictHandler) GitViewFile(w http.ResponseWriter, r *http.Request, id 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GitViewFileResponseObject); ok {
 		if err := validResponse.VisitGitViewFileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GitViewFiles operation middleware
+func (sh *strictHandler) GitViewFiles(w http.ResponseWriter, r *http.Request, id SpaceID) {
+	var request GitViewFilesRequestObject
+
+	request.Id = id
+
+	var body GitViewFilesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GitViewFiles(ctx, request.(GitViewFilesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GitViewFiles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GitViewFilesResponseObject); ok {
+		if err := validResponse.VisitGitViewFilesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

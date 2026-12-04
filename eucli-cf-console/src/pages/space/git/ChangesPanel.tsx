@@ -2,9 +2,12 @@ import * as React from 'react'
 import type { Call } from '../../../api/methods.ts'
 import type { GitWorktreeStatus } from '../../../api/types.ts'
 import { useGitData } from '../../../hooks/useGitData.ts'
+import { POLL } from '../../../hooks/usePolling.ts'
+import { useWindowActive } from '../../../shell/useWindowActive.ts'
 import { EmptyState } from '../../../ui/EmptyState.tsx'
 import { ErrorBanner } from '../../../ui/ErrorBanner.tsx'
-import { DiffFile } from './DiffFile.tsx'
+import { FileDiffList } from './DiffFile.tsx'
+import { useFileContents } from './FileDiffView.tsx'
 
 export type ChangesPanelProps = {
   space: string
@@ -21,9 +24,19 @@ export type ChangesPanelProps = {
  */
 export function ChangesPanel(props: ChangesPanelProps): JSX.Element {
   const { space, call, target, head, version } = props
+  // 工作区里的文件改动不动 .git，服务器不会主动通知，所以在看的时候自己定期问一次。
+  // 没人看这个页签就不发请求；窗口不在前台也停。
+  const active = useWindowActive()
+  const [tick, setTick] = React.useState(0)
+  React.useEffect(() => {
+    if (head === '' || !active) return
+    const timer = setInterval(() => setTick(n => n + 1), POLL.gitStatus)
+    return () => clearInterval(timer)
+  }, [active, head])
+
   const status = useGitData<GitWorktreeStatus>(
     () => call('gitview.status', { space, target }),
-    [space, target, version].join('|'),
+    [space, target, version, tick].join('|'),
     head !== '',
   )
 
@@ -75,10 +88,20 @@ function Section(props: {
       {files.length === 0 ? (
         <p className="cc-muted">没有内容</p>
       ) : (
-        files.map(file => (
-          <DiffFile key={kind + '\u0000' + file.path} space={space} kind={kind} target={target} commit="" change={file} />
-        ))
+        <SectionFiles space={space} target={target} kind={kind} files={files} />
       )}
     </section>
   )
+}
+
+/** SectionFiles 取这一组的全部文件内容并渲染；内容一次批量取齐，不逐个发请求。 */
+function SectionFiles(props: {
+  space: string
+  target: string
+  kind: 'staged' | 'unstaged'
+  files: GitWorktreeStatus['staged']
+}): JSX.Element {
+  const { space, target, kind, files } = props
+  const contents = useFileContents(space, kind, target, '', files)
+  return <FileDiffList changes={files} contents={contents.entries} loading={contents.loading} />
 }

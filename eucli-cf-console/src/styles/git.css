@@ -287,3 +287,20 @@
   flex-direction: column;
   gap: 8px;
 }
+
+/* 文件清单的虚拟化容器：固定高度才有滚动区域，库只渲染看得见的那几屏。
+   高度跟视口走，一次改动上千个文件也只渲染可见部分。 */
+.cc-git-filelist-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cc-git-codeview {
+  height: calc(100vh - 260px);
+  min-height: 320px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius);
+  background: var(--cc-surface);
+  overflow: auto;
+}

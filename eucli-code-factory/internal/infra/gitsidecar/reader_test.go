@@ -142,27 +142,27 @@ func TestReaderAgainstRealRepo(t *testing.T) {
 	}
 
 	// 文件两侧内容。
-	pair, err := r.File(ctx, repo, gitview.FileQuery{Side: gitview.SideCommit, Commit: change, Path: "a.txt"})
+	pair, err := r.File(ctx, repo, gitview.FileQuery{Scope: gitview.FileScope{Side: gitview.SideCommit, Commit: change}, Path: "a.txt"})
 	if err != nil || pair.Before.Text != "1\n2\n3\n" || pair.After.Text != "1\nTWO\n3\n4\n" {
 		t.Fatalf("提交中的文件两侧不对：%+v %v", pair, err)
 	}
-	pair, err = r.File(ctx, repo, gitview.FileQuery{Side: gitview.SideCommit, Commit: change, Path: "new.txt", OldPath: "old.txt"})
+	pair, err = r.File(ctx, repo, gitview.FileQuery{Scope: gitview.FileScope{Side: gitview.SideCommit, Commit: change}, Path: "new.txt", OldPath: "old.txt"})
 	if err != nil || pair.Before.Kind != gitview.Text || pair.Before.Text != pair.After.Text {
 		t.Fatalf("改名文件两侧应取各自路径：%+v %v", pair, err)
 	}
-	pair, err = r.File(ctx, repo, gitview.FileQuery{Side: gitview.SideStaged, Path: "a.txt"})
+	pair, err = r.File(ctx, repo, gitview.FileQuery{Scope: gitview.FileScope{Side: gitview.SideStaged}, Path: "a.txt"})
 	if err != nil || pair.Before.Text != "1\nTWO\n3\n4\n" || pair.After.Text != "1\nTWO\n3\n4\n5\n" {
 		t.Fatalf("已暂存的文件两侧不对：%+v %v", pair, err)
 	}
-	pair, err = r.File(ctx, repo, gitview.FileQuery{Side: gitview.SideUnstaged, Path: "a.txt"})
+	pair, err = r.File(ctx, repo, gitview.FileQuery{Scope: gitview.FileScope{Side: gitview.SideUnstaged}, Path: "a.txt"})
 	if err != nil || pair.Before.Text != "1\nTWO\n3\n4\n5\n" || pair.After.Text != "1\nTWO\n3\n4\n5\n6\n" {
 		t.Fatalf("未暂存的文件两侧不对：%+v %v", pair, err)
 	}
-	pair, err = r.File(ctx, repo, gitview.FileQuery{Side: gitview.SideUnstaged, Path: "new.txt"})
+	pair, err = r.File(ctx, repo, gitview.FileQuery{Scope: gitview.FileScope{Side: gitview.SideUnstaged}, Path: "new.txt"})
 	if err != nil || pair.Before.Kind != gitview.Text || pair.After.Kind != gitview.Absent {
 		t.Fatalf("删除文件的改动后应为不存在：%+v %v", pair, err)
 	}
-	pair, err = r.File(ctx, repo, gitview.FileQuery{Side: gitview.SideCommit, Commit: git(t, repo, "rev-parse", "side"), Path: "side.bin"})
+	pair, err = r.File(ctx, repo, gitview.FileQuery{Scope: gitview.FileScope{Side: gitview.SideCommit, Commit: git(t, repo, "rev-parse", "side")}, Path: "side.bin"})
 	if err != nil || pair.Before.Kind != gitview.Absent || pair.After.Kind != gitview.Binary || pair.After.Size != 3 {
 		t.Fatalf("二进制文件只应返回大小：%+v %v", pair, err)
 	}

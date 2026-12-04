@@ -1,10 +1,11 @@
 import * as React from 'react'
 import { useCall } from '../../../backend/BackendProvider.tsx'
-import type { GitFileChange } from '../../../api/types.ts'
+import type { GitCommitDetail, GitFileChange } from '../../../api/types.ts'
 import { useGitData } from '../../../hooks/useGitData.ts'
 import { ErrorBanner } from '../../../ui/ErrorBanner.tsx'
 import { Mono } from '../../../ui/Mono.tsx'
-import { DiffFile } from './DiffFile.tsx'
+import { FileDiffList } from './DiffFile.tsx'
+import { useFileContents } from './FileDiffView.tsx'
 import { formatCommitTime } from './filePair.ts'
 
 type CommitPage = {
@@ -128,19 +129,22 @@ export function CommitDetailPanel(props: CommitDetailPanelProps): JSX.Element {
         </div>
       </header>
       <div className="cc-git-commit-detail__files">
-        {d.files.map(file => (
-          <DiffFile
-            key={(file.oldPath ?? '') + file.path}
-            space={space}
-            kind="commit"
-            target={target}
-            commit={d.id}
-            change={file}
-          />
-        ))}
+        <CommitFiles space={space} target={target} commit={d.id} files={d.files} />
       </div>
     </article>
   )
+}
+
+/** CommitFiles 取这次提交涉及的全部文件内容并渲染；一次批量取齐，不逐个发请求。 */
+function CommitFiles(props: {
+  space: string
+  target: string
+  commit: string
+  files: GitCommitDetail['files']
+}): JSX.Element {
+  const { space, target, commit, files } = props
+  const contents = useFileContents(space, 'commit', target, commit, files)
+  return <FileDiffList changes={files} contents={contents.entries} loading={contents.loading} />
 }
 
 function firstLine(message: string): string {

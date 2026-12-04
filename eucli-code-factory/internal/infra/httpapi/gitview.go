@@ -87,12 +87,41 @@ func (s *Server) GitViewFile(ctx context.Context, req api.GitViewFileRequestObje
 		return nil, err
 	}
 	p := req.Params
-	pair, err := svc.File(ctx, id, gitview.FileQuery{Side: gitview.Side(p.Side), Target: deref(p.Target),
-		Commit: deref(p.Commit), Path: p.Path, OldPath: deref(p.OldPath)})
+	scope := gitview.FileScope{Side: gitview.Side(p.Side), Target: deref(p.Target), Commit: deref(p.Commit)}
+	pair, err := svc.File(ctx, id, gitview.FileQuery{Scope: scope, Path: p.Path, OldPath: deref(p.OldPath)})
 	if err != nil {
 		return nil, err
 	}
 	return api.GitViewFile200JSONResponse(api.GitFilePair{Before: content(pair.Before), After: content(pair.After)}), nil
+}
+
+func (s *Server) GitViewFiles(ctx context.Context, req api.GitViewFilesRequestObject) (api.GitViewFilesResponseObject, error) {
+	svc, id, err := s.gitViewFor(req.Id)
+	if err != nil {
+		return nil, err
+	}
+	scope := gitview.FileScope{Side: gitview.Side(req.Body.Side), Target: deref(req.Body.Target), Commit: deref(req.Body.Commit)}
+	items := make([]gitview.FileItem, 0, len(req.Body.Items))
+	for _, item := range req.Body.Items {
+		items = append(items, gitview.FileItem{Path: item.Path, OldPath: deref(item.OldPath)})
+	}
+	files, err := svc.Files(ctx, id, gitview.FilesQuery{Scope: scope, Items: items})
+	if err != nil {
+		return nil, err
+	}
+	out := api.GitFilesResult{Files: make([]api.GitFilesEntry, 0, len(files))}
+	for _, f := range files {
+		entry := api.GitFilesEntry{Path: f.Path}
+		if f.Error != "" {
+			message := f.Error
+			entry.Error = &message
+		} else {
+			before, after := content(f.Before), content(f.After)
+			entry.Before, entry.After = &before, &after
+		}
+		out.Files = append(out.Files, entry)
+	}
+	return api.GitViewFiles200JSONResponse(out), nil
 }
 
 func (s *Server) GitViewChanges(ctx context.Context, req api.GitViewChangesRequestObject) (api.GitViewChangesResponseObject, error) {

@@ -1,10 +1,11 @@
 import * as React from 'react'
-import { MultiFileDiff } from '@pierre/diffs/react'
+import { CodeView } from '@pierre/diffs/react'
+import type { FileDiffMetadata } from '@pierre/diffs/react'
+import { parseDiffFromFile } from '@pierre/diffs'
 import type { GitFileChange } from '../../../api/types.ts'
-import { DiffPlaceholder, FileRow, useFilePair } from './FileDiffView.tsx'
-import type { DiffSide } from './FileDiffView.tsx'
+import { FileRow } from './FileDiffView.tsx'
+import type { FileEntry } from './FileDiffView.tsx'
 import { filePairOf } from './filePair.ts'
-import type { FilePairFiles } from './filePair.ts'
 
 /** diff 渲染选项：左右对照、跟随系统主题、未改动的行可折叠展开。放在模块作用域，保持引用稳定。 */
 const DIFF_OPTIONS = {
@@ -16,56 +17,72 @@ const DIFF_OPTIONS = {
   disableFileHeader: true,
 } as const
 
-export type DiffFileProps = {
-  space: string
-  kind: DiffSide
-  target: string
-  commit: string
-  change: GitFileChange
+/** 可用 diff 渲染的一个文件：两份内容已转成库要的元数据。 */
+type ReadyItem = {
+  id: string
+  fileDiff: FileDiffMetadata
 }
 
 /**
- * DiffFile 渲染一个文件的改动：服务器给改动前后两份内容，这里交给 MultiFileDiff 计算并显示。
+ * FileDiffList 把一组文件放进一个虚拟化列表里渲染。
  *
- * 标题行显示路径、种类与增删行数，未展开时也要看得到；diff 本体关掉自带表头，避免重复。
- * 默认全部展开：改动量本来就不大，先让人看到内容，需要跳过时再收起来。
+ * 关键在「虚拟化」：无论一次改动是一百个文件还是一千个，实际被渲染的只有看得到的那几屏。
+ * 早先每个文件各用一个独立组件直接渲染，全部展开时一千个 diff 同时解析与高亮，
+ * 全部渲染完之后依然卡——现在是按需渲染，规模不影响手感。
  */
-export function DiffFile(props: DiffFileProps): JSX.Element {
-  const { space, kind, target, commit, change } = props
-  const pair = useFilePair(space, kind, target, commit, change)
-  // 用非受控的默认展开：交给浏览器管开关状态，避免受控属性与原生折叠行为互相覆盖。
-  const [collapsed, setCollapsed] = React.useState(false)
+export function FileDiffList(props: {
+  changes: GitFileChange[]
+  contents: Map<string, FileEntry>
+  loading: boolean
+}): JSX.Element {
+  const { changes, contents, loading } = props
 
-  if (pair.error) return <DiffPlaceholder change={change} note={pair.error.message} />
-  if (pair.loading || !pair.data) return <DiffPlaceholder change={change} note="读取文件内容…" />
-  const files = filePairOf(change, pair.data)
-  if (files.kind === 'note') return <DiffPlaceholder change={change} note={files.note} />
+  // 把已取到内容的文件转成库要的元数据。解析本身不便宜，按内容缓存。
+  const items = React.useMemo<ReadyItem[]>(() => {
+    const ready: ReadyItem[] = []
+    for (const change of changes) {
+      const entry = contents.get(change.path)
+      if (!entry || entry.error || !entry.before || !entry.after) continue
+      const files = filePairOf(change, { before: entry.before, after: entry.after })
+      if (files.kind === 'note') continue
+      const oldFile = files.kind === 'deleted' || files.kind === 'both' ? files.oldFile : null
+      const newFile = files.kind === 'added' || files.kind === 'both' ? files.newFile : null
+      if (!oldFile && !newFile) continue
+      ready.push({ id: change.path, fileDiff: parseDiffFromFile(oldFile, newFile, { context: 4 }) })
+    }
+    return ready
+  }, [changes, contents])
+
+  // 没法显示 diff 的文件（二进制、过大、读取失败）单独列出说明，不占列表里的渲染。
+  const notes = changes.filter(change => {
+    const entry = contents.get(change.path)
+    if (!entry) return false
+    return Boolean(entry.error) || !entry.before || !entry.after
+  })
+
+  if (loading && items.length === 0) {
+    return <p className="cc-git-diff__note">读取文件内容…</p>
+  }
+
   return (
-    <details
-      className="cc-git-diff"
-      open={!collapsed}
-      onToggle={event => setCollapsed(!event.currentTarget.open)}
-    >
-      <summary className="cc-git-diff__summary">
-        <FileRow change={change} />
-      </summary>
-      <DiffBody files={files} />
-    </details>
+    <div className="cc-git-filelist-body">
+      {items.length > 0 ? (
+        <CodeView
+          items={items.map(item => ({ id: item.id, type: 'diff' as const, fileDiff: item.fileDiff }))}
+          options={DIFF_OPTIONS}
+          className="cc-git-codeview"
+        />
+      ) : null}
+      {notes.map(change => {
+        const entry = contents.get(change.path)
+        const note = entry?.error ?? (entry ? '这个文件没有可显示的内容' : '读取文件内容…')
+        return (
+          <div className="cc-git-diff" key={change.path}>
+            <FileRow change={change} />
+            <p className="cc-git-diff__note">{note}</p>
+          </div>
+        )
+      })}
+    </div>
   )
 }
-
-/** DiffBody 按两侧是否存在分别交给 MultiFileDiff：新增与删除要显式传 null。 */
-function DiffBody(props: { files: FilePairFiles }): JSX.Element | null {
-  const { files } = props
-  switch (files.kind) {
-    case 'both':
-      return <MultiFileDiff oldFile={files.oldFile} newFile={files.newFile} options={DIFF_OPTIONS} />
-    case 'added':
-      return <MultiFileDiff oldFile={null} newFile={files.newFile} options={DIFF_OPTIONS} />
-    case 'deleted':
-      return <MultiFileDiff oldFile={files.oldFile} newFile={null} options={DIFF_OPTIONS} />
-    default:
-      return null
-  }
-}
-

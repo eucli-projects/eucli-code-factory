@@ -25,6 +25,7 @@ type Reader interface {
 	Commit(ctx context.Context, worktree, commit string) (gitview.CommitDetail, error)
 	Status(ctx context.Context, worktree string) (gitview.WorktreeStatus, error)
 	File(ctx context.Context, worktree string, q gitview.FileQuery) (gitview.FilePair, error)
+	Files(ctx context.Context, worktree string, q gitview.FilesQuery) ([]gitview.FileContent, error)
 }
 
 // Watch 递归监听目录：有变化时调用 onChange（可能很频繁，须很快返回）；监听因错误中止时调用一次 onFail。
@@ -117,18 +118,40 @@ func (s *Service) File(ctx context.Context, id space.ID, q gitview.FileQuery) (g
 	if err := q.Validate(); err != nil {
 		return gitview.FilePair{}, err
 	}
-	if q.Side == gitview.SideCommit {
-		_, main, err := s.targets(ctx, id)
-		if err != nil {
-			return gitview.FilePair{}, err
-		}
-		return s.d.Reader.File(ctx, main.Worktree, q)
-	}
-	t, err := s.viewable(ctx, id, q.Target)
+	worktree, err := s.fileWorktree(ctx, id, q.Scope)
 	if err != nil {
 		return gitview.FilePair{}, err
 	}
-	return s.d.Reader.File(ctx, t.Worktree, q)
+	return s.d.Reader.File(ctx, worktree, q)
+}
+
+// Files 一次取多个文件的内容。范围参数只校验一次，逐个文件由读取器处理。
+func (s *Service) Files(ctx context.Context, id space.ID, q gitview.FilesQuery) ([]gitview.FileContent, error) {
+	if err := q.Validate(); err != nil {
+		return nil, err
+	}
+	worktree, err := s.fileWorktree(ctx, id, q.Scope)
+	if err != nil {
+		return nil, err
+	}
+	return s.d.Reader.Files(ctx, worktree, q)
+}
+
+// fileWorktree 定位范围参数该用哪个工作树：
+// 提交中的文件内容与具体工作树无关，统一走主分支；暂存与未暂存走目标自己的工作树。
+func (s *Service) fileWorktree(ctx context.Context, id space.ID, scope gitview.FileScope) (string, error) {
+	if scope.Side == gitview.SideCommit {
+		_, main, err := s.targets(ctx, id)
+		if err != nil {
+			return "", err
+		}
+		return main.Worktree, nil
+	}
+	t, err := s.viewable(ctx, id, scope.Target)
+	if err != nil {
+		return "", err
+	}
+	return t.Worktree, nil
 }
 
 // Changes 是长轮询：目标的版本号与 since 不同时立即返回当前版本号，否则等到有变化或超时。

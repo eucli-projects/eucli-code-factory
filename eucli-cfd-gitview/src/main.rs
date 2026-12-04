@@ -56,6 +56,7 @@ fn dispatch(method: &str, params: Value) -> Result<Value> {
         "commit" => to_value(commit::run(parse(params)?)?),
         "status" => to_value(status::run(parse(params)?)?),
         "file" => to_value(file::run(parse(params)?)?),
+        "files" => to_value(file::run_batch(parse(params)?)?),
         other => bail!("未知方法 {other:?}"),
     }
 }

@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"path/filepath"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -286,11 +284,13 @@ func (w *watches) fingerprint(ctx context.Context, t gitview.Target) (string, er
 	return string(data), nil
 }
 
-// watchDirs 返回需要监听的目录：工作树本身，以及不在工作树内的仓库元数据目录。
+// watchDirs 返回需要监听的位置：只监听仓库元数据目录，不监听工作树。
+//
+// 提交、切换分支、暂存、合并都会动 .git 里的东西，监听它代价极低；
+// 而工作区里改文件不动 .git，改成由界面在看的时候主动来问。
+// 曾经递归监听整棵工作树：一份六万文件的工作树，一次状态检查约三百毫秒，
+// 写代码时文件几乎每秒都在变，后台就一直做全盘扫描——整机卡顿而 CPU 不高，
+// 时间全花在磁盘上。这条边界就是为此划的。
 func watchDirs(t gitview.Target) []string {
-	dirs := []string{t.Worktree}
-	if rel, err := filepath.Rel(t.Worktree, t.GitDir); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
-		dirs = append(dirs, t.GitDir)
-	}
-	return dirs
+	return []string{t.GitDir}
 }

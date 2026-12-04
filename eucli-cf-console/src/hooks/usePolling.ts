@@ -10,6 +10,8 @@ export const POLL = {
   space: 2_000,
   tasks: 5_000,
   feedback: 10_000,
+  // 未提交改动：工作区里的文件改动不会让服务器主动通知，看的时候按这个间隔自己问。
+  gitStatus: 5_000,
 } as const
 
 export type Polled<T> = {

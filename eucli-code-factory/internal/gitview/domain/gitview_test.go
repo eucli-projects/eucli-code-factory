@@ -5,10 +5,10 @@ import "testing"
 func TestFileQueryValidate(t *testing.T) {
 	commit := "0123456789abcdef0123456789abcdef01234567"
 	ok := []FileQuery{
-		{Side: SideCommit, Commit: commit, Path: "a/b.go"},
-		{Side: SideCommit, Commit: commit, Path: "new.go", OldPath: "old.go"},
-		{Side: SideStaged, Target: "main", Path: "a.go"},
-		{Side: SideUnstaged, Target: "012-x/y", Path: "a.go"},
+		{Scope: FileScope{Side: SideCommit, Commit: commit}, Path: "a/b.go"},
+		{Scope: FileScope{Side: SideCommit, Commit: commit}, Path: "new.go", OldPath: "old.go"},
+		{Scope: FileScope{Side: SideStaged, Target: "main"}, Path: "a.go"},
+		{Scope: FileScope{Side: SideUnstaged, Target: "012-x/y"}, Path: "a.go"},
 	}
 	for _, q := range ok {
 		if err := q.Validate(); err != nil {
@@ -16,24 +16,54 @@ func TestFileQueryValidate(t *testing.T) {
 		}
 	}
 	bad := []FileQuery{
-		{Side: "other", Target: "main", Path: "a.go"},
-		{Side: SideCommit, Path: "a.go"},
-		{Side: SideCommit, Commit: "abc", Path: "a.go"},
-		{Side: SideCommit, Commit: commit, Target: "main", Path: "a.go"},
-		{Side: SideStaged, Path: "a.go"},
-		{Side: SideUnstaged, Target: "main", Commit: commit, Path: "a.go"},
-		{Side: SideStaged, Target: "main", Path: ""},
-		{Side: SideStaged, Target: "main", Path: "../x"},
-		{Side: SideStaged, Target: "main", Path: "/abs"},
-		{Side: SideStaged, Target: "main", Path: `a\b`},
-		{Side: SideStaged, Target: "main", Path: "C:/x"},
-		{Side: SideStaged, Target: "main", Path: "a//b"},
-		{Side: SideStaged, Target: "main", Path: "a.go", OldPath: "./b"},
+		{Scope: FileScope{Side: "other", Target: "main"}, Path: "a.go"},
+		{Scope: FileScope{Side: SideCommit}, Path: "a.go"},
+		{Scope: FileScope{Side: SideCommit, Commit: "abc"}, Path: "a.go"},
+		{Scope: FileScope{Side: SideCommit, Commit: commit, Target: "main"}, Path: "a.go"},
+		{Scope: FileScope{Side: SideStaged}, Path: "a.go"},
+		{Scope: FileScope{Side: SideUnstaged, Target: "main", Commit: commit}, Path: "a.go"},
+		{Scope: FileScope{Side: SideStaged, Target: "main"}, Path: ""},
+		{Scope: FileScope{Side: SideStaged, Target: "main"}, Path: "../x"},
+		{Scope: FileScope{Side: SideStaged, Target: "main"}, Path: "/abs"},
+		{Scope: FileScope{Side: SideStaged, Target: "main"}, Path: `a\b`},
+		{Scope: FileScope{Side: SideStaged, Target: "main"}, Path: "C:/x"},
+		{Scope: FileScope{Side: SideStaged, Target: "main"}, Path: "a//b"},
+		{Scope: FileScope{Side: SideStaged, Target: "main"}, Path: "a.go", OldPath: "./b"},
 	}
 	for _, q := range bad {
 		if err := q.Validate(); err == nil {
 			t.Errorf("%+v 应被拒绝", q)
 		}
+	}
+}
+
+func TestFilesQueryValidate(t *testing.T) {
+	scope := FileScope{Side: SideStaged, Target: "main"}
+	if err := (FilesQuery{Scope: scope, Items: []FileItem{{Path: "a.go"}, {Path: "b.go"}}}).Validate(); err != nil {
+		t.Fatalf("正常批量应合法：%v", err)
+	}
+	// 空清单没有意义。
+	if err := (FilesQuery{Scope: scope}).Validate(); err == nil {
+		t.Fatal("空文件清单应被拒绝")
+	}
+	// 超过上限时拒绝：一次塞太多起不到分摊作用。
+	many := make([]FileItem, MaxFilesPerBatch+1)
+	for i := range many {
+		many[i] = FileItem{Path: "f.go"}
+	}
+	if err := (FilesQuery{Scope: scope, Items: many}).Validate(); err == nil {
+		t.Fatal("超过上限应被拒绝")
+	}
+	// 清单里任意一个路径不合法都拒绝，不让坏路径混进批里。
+	if err := (FilesQuery{Scope: scope, Items: []FileItem{{Path: "../x"}}}).Validate(); err == nil {
+		t.Fatal("清单里的越界路径应被拒绝")
+	}
+	if err := (FilesQuery{Scope: scope, Items: []FileItem{{Path: "a.go", OldPath: "./b"}}}).Validate(); err == nil {
+		t.Fatal("清单里的非法旧路径应被拒绝")
+	}
+	// 范围参数同样要校验。
+	if err := (FilesQuery{Scope: FileScope{Side: SideStaged}, Items: []FileItem{{Path: "a.go"}}}).Validate(); err == nil {
+		t.Fatal("缺少 target 的范围应被拒绝")
 	}
 }
 

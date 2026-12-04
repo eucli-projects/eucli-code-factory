@@ -330,6 +330,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/spaces/{id}/gitview/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 一次取多个文件改动前后的内容
+         * @description 逐个文件取内容时，每个都要穿过控制台后台与服务器再到子进程，改动多时会排成长队。
+         *     这里一次取一批，把往返压成一次。个别文件取失败不影响其余文件，失败原因随该项返回。
+         */
+        post: operations["gitViewFiles"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/spaces/{id}/gitview/changes": {
         parameters: {
             query?: never;
@@ -725,6 +746,35 @@ export interface components {
         GitFilePair: {
             before: components["schemas"]["GitContent"];
             after: components["schemas"]["GitContent"];
+        };
+        GitFilesRequest: {
+            /**
+             * @description commit（第一个父提交 → 该提交）、staged（HEAD → 暂存区）或 unstaged（暂存区 → 工作树）
+             * @enum {string}
+             */
+            side: "commit" | "staged" | "unstaged";
+            /** @description side 为 staged 或 unstaged 时必填 */
+            target?: string;
+            /** @description side 为 commit 时必填，完整提交号 */
+            commit?: string;
+            /** @description 要取内容的文件；一次不宜过多，调用方按批发送 */
+            items: components["schemas"]["GitFilesItem"][];
+        };
+        GitFilesItem: {
+            /** @description 以 / 分隔的仓库内相对路径 */
+            path: string;
+            /** @description 改名或复制的来源路径；缺省时两侧都取 path */
+            oldPath?: string;
+        };
+        GitFilesResult: {
+            files: components["schemas"]["GitFilesEntry"][];
+        };
+        GitFilesEntry: {
+            path: string;
+            before?: components["schemas"]["GitContent"];
+            after?: components["schemas"]["GitContent"];
+            /** @description 这个文件取内容失败的原因；成功时没有此项 */
+            error?: string;
         };
         GitChanges: {
             /**
@@ -1310,6 +1360,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GitFilePair"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    gitViewFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SpaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitFilesRequest"];
+            };
+        };
+        responses: {
+            /** @description 每个文件对应的两侧内容 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitFilesResult"];
                 };
             };
             default: components["responses"]["Error"];
