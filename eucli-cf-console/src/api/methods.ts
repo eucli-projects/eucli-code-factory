@@ -6,6 +6,12 @@ import type {
   FeedbackStatus,
   Guide,
   GuideList,
+  GitChanges,
+  GitCommitDetail,
+  GitFilePair,
+  GitLogPage,
+  GitTargetList,
+  GitWorktreeStatus,
   OpenedBranch,
   Ping,
   PullRequest,
@@ -57,6 +63,24 @@ export type Methods = {
   'guides.get': { params: { name: string }; result: Guide }
   'feedback.list': { params: { status: FeedbackStatus | 'all'; kind?: FeedbackKind }; result: FeedbackList }
   'feedback.update': { params: { id: string; status: FeedbackStatus; note?: string }; result: FeedbackEntry }
+  'gitview.targets': { params: SpaceArg; result: GitTargetList }
+  'gitview.log': {
+    params: SpaceArg & { target?: string; skip?: number; limit?: number }
+    result: GitLogPage
+  }
+  'gitview.commit': { params: SpaceArg & { commit: string }; result: GitCommitDetail }
+  'gitview.status': { params: SpaceArg & { target: string }; result: GitWorktreeStatus }
+  'gitview.file': {
+    params: SpaceArg & {
+      side: 'commit' | 'staged' | 'unstaged'
+      target?: string
+      commit?: string
+      path: string
+      oldPath?: string
+    }
+    result: GitFilePair
+  }
+  'gitview.changes': { params: SpaceArg & { target: string; since?: number }; result: GitChanges }
 }
 
 export type MethodName = keyof Methods

@@ -1,4 +1,4 @@
-export type SpaceTab = 'branches' | 'prs' | 'tasks'
+export type SpaceTab = 'branches' | 'prs' | 'git' | 'tasks'
 
 export type Route =
   | { page: 'overview' }

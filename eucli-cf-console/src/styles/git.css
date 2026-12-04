@@ -1,0 +1,289 @@
+/* Git 视图：左侧分支与历史，右侧提交详情或工作区改动。 */
+
+.cc-git {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.cc-git__side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.cc-git__main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cc-git__picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--cc-text-muted);
+}
+
+.cc-git__picker select {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius);
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  font-family: inherit;
+}
+
+.cc-git__problem {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--cc-radius);
+  background: var(--cc-bad-soft);
+  color: var(--cc-bad);
+  font-size: 12px;
+}
+
+.cc-git__summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 10px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.cc-git__summary dt {
+  color: var(--cc-text-muted);
+}
+
+.cc-git__summary dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* 提交历史 */
+
+.cc-git-history {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.cc-git-history__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 480px;
+  overflow: auto;
+}
+
+.cc-git-history__item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--cc-radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cc-git-history__item:hover {
+  background: var(--cc-surface-alt);
+}
+
+.cc-git-history__item--active {
+  border-color: var(--cc-primary);
+  background: var(--cc-primary-soft);
+}
+
+.cc-git-history__summary {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-git-history__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--cc-text-muted);
+}
+
+.cc-git-history__merge {
+  color: var(--cc-accent);
+}
+
+.cc-git-history__more {
+  align-self: flex-start;
+  padding: 4px 10px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius);
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* 变更面板与文件行 */
+
+.cc-git-changes {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cc-git-changes__section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cc-git-changes__head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cc-git-changes__title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cc-git-changes__hint {
+  font-size: 11px;
+  color: var(--cc-text-muted);
+}
+
+.cc-git-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.cc-git-file__path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--cc-font-mono);
+}
+
+.cc-git-file__stats {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+  font-family: var(--cc-font-mono);
+}
+
+.cc-git-file__add {
+  color: #2f7d52;
+}
+
+.cc-git-file__del {
+  color: var(--cc-bad);
+}
+
+/* 单个文件的 diff */
+
+.cc-git-diff {
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius);
+  background: var(--cc-surface);
+  overflow: hidden;
+}
+
+.cc-git-diff__summary {
+  padding: 6px 10px;
+  background: var(--cc-surface-alt);
+  cursor: pointer;
+  list-style: none;
+}
+
+.cc-git-diff__summary::-webkit-details-marker {
+  display: none;
+}
+
+.cc-git-diff__note {
+  margin: 0;
+  padding: 10px;
+  font-size: 12px;
+  color: var(--cc-text-muted);
+}
+
+/* 提交详情 */
+
+.cc-git-commit-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cc-git-commit-detail__head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--cc-border);
+}
+
+.cc-git-commit-detail__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.cc-git-commit-detail__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--cc-text-muted);
+}
+
+.cc-git-commit-detail__body {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--cc-radius);
+  background: var(--cc-surface-alt);
+  font-family: var(--cc-font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cc-git-commit-detail__stats {
+  display: flex;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--cc-text-muted);
+}
+
+.cc-git-commit-detail__files {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

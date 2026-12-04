@@ -1,6 +1,6 @@
 # eucli-cf-console（eucli-code-factory-console）
 
-`eucli-cfd` 的 fast-window 桌面客户端：填好服务器地址与钥匙后，可视化观测并操作开发空间、分支（含实例身份与端口）、PR 看板、任务、体系反馈与指南。
+`eucli-cfd` 的 fast-window 桌面客户端：填好服务器地址与钥匙后，可视化观测并操作开发空间、分支（含实例身份与端口）、PR 看板、任务、Git 视图、体系反馈与指南。
 
 ## 结构
 
@@ -19,14 +19,22 @@
 | `src/api/` | 接口数据形状：`schema.gen.ts` 由 `pnpm gen:api` 生成；`types.ts` 起短名；`methods.ts` 是小进程的方法表 |
 | `src/backend/` | 与小进程的连接：`directClient.ts` 管 websocket 与恢复，`BackendProvider.tsx` 管连接生命周期，`errors.ts` 归类错误 |
 | `src/shell/` | 壳命令只在这里调用（`shell.ts`），`useWindowActive.ts` 判断窗口是否在前台 |
-| `src/hooks/` | `usePolling.ts` 做轮询与间隔常量 `POLL` |
+| `src/hooks/` | `usePolling.ts` 做轮询与间隔常量 `POLL`；`useGitData.ts` 做长轮询取版本号与按版本号重新取数据 |
 | `src/ui/` | 通用组件：按钮、徽标、错误条、对话框、提示、表单字段、标签页、菜单等 |
 | `src/app/` | 外框：路由 `route.ts`、`App.tsx`、`Sidebar.tsx`、`Topbar.tsx`、`ConnectionPill.tsx` |
-| `src/pages/` | 页面：总览 `OverviewPage.tsx`、开发空间 `SpacePage.tsx`（分支 / PR / 任务三个标签页，位于 `space/`）、体系反馈 `FeedbackPage.tsx`、指南 `GuidesPage.tsx`、连接设置 `ConnectionPage.tsx`；表单对话框在 `dialogs/` |
+| `src/pages/` | 页面：总览 `OverviewPage.tsx`、开发空间 `SpacePage.tsx`（分支 / PR / Git / 任务四个标签页，位于 `space/`）、体系反馈 `FeedbackPage.tsx`、指南 `GuidesPage.tsx`、连接设置 `ConnectionPage.tsx`；表单对话框在 `dialogs/` |
 | `src/format.ts`、`src/pages/branchRules.ts` | 纯函数：时间、时长、提交号与各类标签文案的格式化；分支操作可用性的判断 |
-| `src/styles/` | `tokens.css`（色彩与尺寸变量）、`base.css`（重置与外框）、`components.css`、`pages.css` |
+| `src/styles/` | `tokens.css`（色彩与尺寸变量）、`base.css`（重置与外框）、`components.css`、`pages.css`、`git.css`（Git 视图） |
 
 导入写法：相对导入写全扩展名（`./format.ts`），只导入类型时用 `import type`。
+
+## Git 视图
+
+开发空间的「Git」标签页（`src/pages/space/GitTab.tsx`）：左边选分支、看提交历史，右边看选中提交的改动或这个分支还没提交的改动。全部只读，没有提交、暂存、切换分支之类的操作。
+
+- 数据全部来自服务器的 `/gitview/*` 接口。提交详情按提交号缓存；工作区与提交历史由 `useGitData.ts` 的长轮询驱动——没有变化时请求停在服务器上，有变化才重新获取，因此既不做无用的定时轮询，也不会延迟显示。
+- diff 由 `@pierre/diffs` 渲染：服务器只给改动前后两份完整内容，前端自己计算并显示，未改动的行可展开。改动超过 400 行的文件默认收起，点标题行再展开。
+- 二进制文件与超过 2 MiB 的文件只显示说明，不传内容、不计行数。
 
 ## 继承自 fast-window Go 模范应用的机制
 

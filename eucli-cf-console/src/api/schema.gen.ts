@@ -245,6 +245,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/spaces/{id}/gitview/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 可查看的目标：主分支与已登记分支，各自的工作树与当前提交 */
+        get: operations["gitViewTargets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/spaces/{id}/gitview/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 提交图的一页（拓扑顺序，新的在前） */
+        get: operations["gitViewLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/spaces/{id}/gitview/commits/{commit}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 一次提交的完整信息与它改动的文件（相对第一个父提交） */
+        get: operations["gitViewCommit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/spaces/{id}/gitview/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 目标工作树的未提交改动：已暂存与未暂存（含未跟踪） */
+        get: operations["gitViewStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/spaces/{id}/gitview/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 一个文件改动前、改动后的两份内容 */
+        get: operations["gitViewFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/spaces/{id}/gitview/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 长轮询：目标的未提交改动或当前提交有变化时返回新版本号，否则最多等待 25 秒后返回原版本号 */
+        get: operations["gitViewChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/guides": {
         parameters: {
             query?: never;
@@ -543,6 +645,94 @@ export interface components {
         TaskList: {
             tasks: components["schemas"]["Task"][];
         };
+        GitTarget: {
+            /** @description 分支名 */
+            name: string;
+            /** @description 工作树路径 */
+            worktree: string;
+            /** @description 是否为主分支 */
+            main: boolean;
+            /** @description 当前提交（可查看时有值） */
+            head?: string;
+            /** @description 不可查看的原因（工作树缺失、不在该分支上或读不到 HEAD） */
+            problem?: string;
+        };
+        GitTargetList: {
+            /** @description 主分支在前，随后是登记分支 */
+            targets: components["schemas"]["GitTarget"][];
+        };
+        GitCommit: {
+            id: string;
+            parents: string[];
+            author: string;
+            email: string;
+            /**
+             * Format: int64
+             * @description 作者时间（Unix 秒）
+             */
+            time: number;
+            /** @description 提交说明的第一行 */
+            summary: string;
+        };
+        GitLogPage: {
+            commits: components["schemas"]["GitCommit"][];
+            /** @description 这一页之后是否还有更早的提交 */
+            hasMore: boolean;
+        };
+        GitLineStats: {
+            added: number;
+            removed: number;
+        };
+        GitFileChange: {
+            path: string;
+            /** @description 改名或复制的来源路径 */
+            oldPath?: string;
+            /** @enum {string} */
+            kind: "added" | "deleted" | "modified" | "renamed" | "copied" | "typeChanged" | "conflicted";
+            stats?: components["schemas"]["GitLineStats"];
+            /** @description 任一侧是二进制；此时没有 stats */
+            binary: boolean;
+        };
+        GitCommitDetail: {
+            id: string;
+            parents: string[];
+            author: string;
+            email: string;
+            /** Format: int64 */
+            time: number;
+            /** @description 完整提交说明 */
+            message: string;
+            files: components["schemas"]["GitFileChange"][];
+        };
+        GitWorktreeStatus: {
+            /** @description 当前提交；尚无提交时没有 */
+            head?: string;
+            staged: components["schemas"]["GitFileChange"][];
+            /** @description 未暂存的改动，含未跟踪文件（种类为 added） */
+            unstaged: components["schemas"]["GitFileChange"][];
+        };
+        GitContent: {
+            /** @enum {string} */
+            kind: "absent" | "text" | "binary" | "tooLarge";
+            /** @description kind 为 text 时的正文 */
+            text?: string;
+            /**
+             * Format: int64
+             * @description kind 为 binary 或 tooLarge 时的字节数
+             */
+            size?: number;
+        };
+        GitFilePair: {
+            before: components["schemas"]["GitContent"];
+            after: components["schemas"]["GitContent"];
+        };
+        GitChanges: {
+            /**
+             * Format: int64
+             * @description 版本号；与上次不同即表示需要重新获取状态
+             */
+            version: number;
+        };
     };
     responses: {
         /** @description 错误 */
@@ -557,6 +747,8 @@ export interface components {
     };
     parameters: {
         SpaceID: string;
+        /** @description 目标名：主分支名或已登记的分支名 */
+        GitTargetParam: string;
     };
     requestBodies: {
         Branch: {
@@ -981,6 +1173,171 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Task"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    gitViewTargets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SpaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 目标列表，主分支在前 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitTargetList"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    gitViewLog: {
+        parameters: {
+            query?: {
+                /** @description 只看该目标的历史；缺省时从全部目标的当前提交出发 */
+                target?: string;
+                skip?: number;
+                /** @description 一页的提交数，1～500，缺省 100 */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["SpaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 一页提交 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitLogPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    gitViewCommit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SpaceID"];
+                /** @description 完整提交号 */
+                commit: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 提交详情 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitCommitDetail"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    gitViewStatus: {
+        parameters: {
+            query: {
+                /** @description 目标名：主分支名或已登记的分支名 */
+                target: components["parameters"]["GitTargetParam"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["SpaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 工作区状态 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitWorktreeStatus"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    gitViewFile: {
+        parameters: {
+            query: {
+                /** @description commit（第一个父提交 → 该提交）、staged（HEAD → 暂存区）或 unstaged（暂存区 → 工作树） */
+                side: "commit" | "staged" | "unstaged";
+                /** @description side 为 staged 或 unstaged 时必填 */
+                target?: string;
+                /** @description side 为 commit 时必填，完整提交号 */
+                commit?: string;
+                /** @description 以 / 分隔的仓库内相对路径 */
+                path: string;
+                /** @description 改名或复制的来源路径；缺省时两侧都取 path */
+                oldPath?: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["SpaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 文件两侧内容 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitFilePair"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    gitViewChanges: {
+        parameters: {
+            query: {
+                /** @description 目标名：主分支名或已登记的分支名 */
+                target: components["parameters"]["GitTargetParam"];
+                /** @description 上次拿到的版本号；缺省为 0，表示开始关注该目标并立即返回当前版本号 */
+                since?: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["SpaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前版本号 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitChanges"];
                 };
             };
             default: components["responses"]["Error"];

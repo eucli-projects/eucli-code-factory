@@ -9,6 +9,7 @@ import { Loading } from '../ui/Loading.tsx'
 import { Mono } from '../ui/Mono.tsx'
 import { Tabs } from '../ui/Tabs.tsx'
 import { BranchesTab } from './space/BranchesTab.tsx'
+import { GitTab } from './space/GitTab.tsx'
 import { PrsTab } from './space/PrsTab.tsx'
 import { TasksTab } from './space/TasksTab.tsx'
 
@@ -87,6 +88,7 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
         items={[
           { id: 'branches', label: `分支（${branchCount}）` },
           { id: 'prs', label: `PR（${openPRCount}）` },
+          { id: 'git', label: 'Git' },
           { id: 'tasks', label: '任务' },
         ]}
         value={tab}
@@ -105,6 +107,8 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
         />
       ) : tab === 'prs' ? (
         <PrsTab space={spaceId} prs={prs.data?.items ?? []} onChanged={refresh} />
+      ) : tab === 'git' ? (
+        <GitTab space={spaceId} call={call} />
       ) : (
         <TasksTab space={spaceId} />
       )}
