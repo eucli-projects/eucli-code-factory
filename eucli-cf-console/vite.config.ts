@@ -11,6 +11,11 @@ export default defineConfig({
     // 多分支各开一个控制台时，由 eucli-cfd 按分支渲染不同的值。
     port: devServerPort(),
     strictPort: true,
+    // 不监听 src-tauri：里面是 Rust 编译产物，Tauri 编译时会锁住文件，
+    // vite 的监听碰到被锁的 exe 会以 EBUSY 崩溃，把开发服务器一起带走。
+    watch: {
+      ignored: ['**/src-tauri/**'],
+    },
   },
   envPrefix: ['VITE_', 'TAURI_'],
   build: {
