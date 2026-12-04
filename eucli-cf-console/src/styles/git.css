@@ -89,9 +89,9 @@
 }
 
 .cc-git-history__item {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: 0 6px;
   width: 100%;
   padding: 6px 8px;
   border: 1px solid transparent;
@@ -303,4 +303,126 @@
   border-radius: var(--cc-radius);
   background: var(--cc-surface);
   overflow: auto;
+}
+
+/* 虚拟化列表里的文件表头：每个文件开头都有一条，用来分清楚哪段是哪个文件。
+   粘在顶部，滚动时也能看到当前在看哪个文件。 */
+.cc-git-codeview [data-file-header],
+.cc-git-codeview .cc-git-file {
+  padding: 6px 10px;
+}
+
+.cc-git-codeview .cc-git-file {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--cc-surface-alt);
+  border-bottom: 1px solid var(--cc-border);
+}
+
+/* 两级列表：提交是可展开的条目，展开后列出这次提交改动的文件。
+   提交本身不再用「选中」表达，只用箭头与展开状态；只有文件才有选中态。 */
+
+.cc-git-history__entry {
+  display: flex;
+  flex-direction: column;
+}
+
+.cc-git-history__caret {
+  grid-row: span 2;
+  align-self: center;
+  color: var(--cc-text-muted);
+  font-size: 11px;
+}
+
+.cc-git-history__item--open {
+  background: var(--cc-surface-alt);
+}
+
+/* 提交下面的文件清单：缩进一点，与提交本身区分开。 */
+.cc-git-history__files {
+  list-style: none;
+  margin: 2px 0 6px 20px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 280px;
+  overflow: auto;
+}
+
+.cc-git-history__file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cc-git-history__file:hover {
+  background: var(--cc-surface-alt);
+}
+
+.cc-git-history__file--active {
+  border-color: var(--cc-primary);
+  background: var(--cc-primary-soft);
+}
+
+.cc-git-history__file-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--cc-font-mono);
+}
+
+.cc-git-history__file-stats {
+  display: flex;
+  gap: 5px;
+  font-family: var(--cc-font-mono);
+  font-size: 11px;
+}
+
+/* 改动种类的短标：增、删、变等，一个字符，不占地方。 */
+.cc-git-history__kind {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  line-height: 16px;
+  border-radius: 3px;
+  text-align: center;
+  font-size: 10px;
+  background: var(--cc-surface-alt);
+  color: var(--cc-text-muted);
+}
+
+.cc-git-history__kind--ok {
+  background: #e3efe9;
+  color: #2f7d52;
+}
+
+.cc-git-history__kind--bad {
+  background: var(--cc-bad-soft);
+  color: var(--cc-bad);
+}
+
+.cc-git-history__kind--warn {
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent);
+}
+
+.cc-git-history__files-loading,
+.cc-git-history__files-error {
+  margin: 2px 0 6px 20px;
+  font-size: 12px;
+  color: var(--cc-text-muted);
 }

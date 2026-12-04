@@ -20,29 +20,39 @@ type CommitPage = {
   hasMore: boolean
 }
 
+/** 被选中的位置：哪一条提交、哪一个文件。文件为空表示只看提交概要。 */
+export type Selection = {
+  commit: string
+  file: string
+}
+
 export type HistoryPanelProps = {
   space: string
   target: string
   version: number
-  selected: string
-  onSelect: (commit: string) => void
+  selection: Selection
+  onSelect: (selection: Selection) => void
 }
 
 const PAGE = 60
 
 /**
- * HistoryPanel 是分支的提交历史：新的在前，可继续加载更早的提交。
+ * HistoryPanel 是分支的提交历史，两级展开：点提交展开它的文件清单，点文件选中它。
  *
- * 列表按拓扑顺序来自服务器，合并提交标注父提交数量；选中一条交给右侧的详情面板。
+ * 提交本身不再有「选中高亮」这个状态——它只是展开与收起。
+ * 文件清单在这里就列全，但只是文字行，不读内容；右侧只渲染被点中的那一个文件。
+ * 这样一次改上千个文件时，左侧再长也只是列表，右侧始终只画一个。
  */
 export function HistoryPanel(props: HistoryPanelProps): JSX.Element {
-  const { space, target, version, selected, onSelect } = props
+  const { space, target, version, selection, onSelect } = props
   const call = useCall()
   const [limit, setLimit] = React.useState(PAGE)
+  const [expanded, setExpanded] = React.useState<string>('')
 
   // 换目标时把已加载的页数收回去，避免把上一个分支的数量带过来。
   React.useEffect(() => {
     setLimit(PAGE)
+    setExpanded('')
   }, [space, target])
 
   const page = useGitData<CommitPage>(
@@ -56,29 +66,42 @@ export function HistoryPanel(props: HistoryPanelProps): JSX.Element {
 
   return (
     <div className="cc-git-history">
-      <ul className="cc-git-history__list" role="listbox" aria-label="提交历史">
-        {page.data.commits.map(commit => (
-          <li key={commit.id}>
-            <button
-              type="button"
-              role="option"
-              aria-selected={commit.id === selected}
-              className={`cc-git-history__item${commit.id === selected ? ' cc-git-history__item--active' : ''}`}
-              onClick={() => onSelect(commit.id)}
-              title={commit.id}
-            >
-              <span className="cc-git-history__summary">{commit.summary || '（无提交说明）'}</span>
-              <span className="cc-git-history__meta">
-                <Mono>{commit.id.slice(0, 7)}</Mono>
-                <span>{commit.author}</span>
-                <span>{formatCommitTime(commit.time)}</span>
-                {commit.parents.length > 1 ? (
-                  <span className="cc-git-history__merge">合并 {commit.parents.length} 个父提交</span>
-                ) : null}
-              </span>
-            </button>
-          </li>
-        ))}
+      <ul className="cc-git-history__list" aria-label="提交历史">
+        {page.data.commits.map(commit => {
+          const open = expanded === commit.id
+          return (
+            <li key={commit.id} className="cc-git-history__entry">
+              <button
+                type="button"
+                aria-expanded={open}
+                className={`cc-git-history__item${open ? ' cc-git-history__item--open' : ''}`}
+                onClick={() => setExpanded(open ? '' : commit.id)}
+                title={commit.id}
+              >
+                <span className="cc-git-history__caret" aria-hidden="true">
+                  {open ? '▾' : '▸'}
+                </span>
+                <span className="cc-git-history__summary">{commit.summary || '（无提交说明）'}</span>
+                <span className="cc-git-history__meta">
+                  <Mono>{commit.id.slice(0, 7)}</Mono>
+                  <span>{commit.author}</span>
+                  <span>{formatCommitTime(commit.time)}</span>
+                  {commit.parents.length > 1 ? (
+                    <span className="cc-git-history__merge">合并 {commit.parents.length} 个父提交</span>
+                  ) : null}
+                </span>
+              </button>
+              {open ? (
+                <CommitFiles
+                  space={space}
+                  commit={commit.id}
+                  selectedFile={selection.commit === commit.id ? selection.file : ''}
+                  onSelectFile={file => onSelect({ commit: commit.id, file })}
+                />
+              ) : null}
+            </li>
+          )
+        })}
       </ul>
       {page.data.hasMore ? (
         <button type="button" className="cc-git-history__more" onClick={() => setLimit(limit + PAGE)}>
@@ -89,15 +112,78 @@ export function HistoryPanel(props: HistoryPanelProps): JSX.Element {
   )
 }
 
+/** CommitFiles 列出这次提交改动的文件，一行一个；点一行就选中它。 */
+function CommitFiles(props: {
+  space: string
+  commit: string
+  selectedFile: string
+  onSelectFile: (path: string) => void
+}): JSX.Element {
+  const { space, commit, selectedFile, onSelectFile } = props
+  const call = useCall()
+  const detail = useGitData(
+    () => call('gitview.commit', { space, commit }),
+    [space, commit].join('|'),
+  )
+
+  if (detail.error) return <p className="cc-git-history__files-error">{detail.error.message}</p>
+  if (!detail.data) return <p className="cc-git-history__files-loading">正在读取文件清单…</p>
+
+  const files = detail.data.files
+  return (
+    <ul className="cc-git-history__files">
+      {files.map(file => (
+        <li key={file.path}>
+          <button
+            type="button"
+            className={`cc-git-history__file${file.path === selectedFile ? ' cc-git-history__file--active' : ''}`}
+            onClick={() => onSelectFile(file.path)}
+            title={file.path}
+          >
+            <KindBadge change={file} />
+            <span className="cc-git-history__file-path">{file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}</span>
+            <span className="cc-git-history__file-stats">
+              {file.stats ? (
+                <>
+                  <span className="cc-git-file__add">+{file.stats.added}</span>
+                  <span className="cc-git-file__del">−{file.stats.removed}</span>
+                </>
+              ) : (
+                <span className="cc-muted">{file.binary ? '二进制' : '—'}</span>
+              )}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** KindBadge 是改动种类的短标：新增、修改、删除等。 */
+function KindBadge(props: { change: GitFileChange }): JSX.Element {
+  const kind = props.change.kind
+  const label =
+    kind === 'added' ? '增' : kind === 'deleted' ? '删' : kind === 'renamed' ? '改' : kind === 'copied' ? '复' : kind === 'conflicted' ? '冲' : '变'
+  const tone = kind === 'added' ? 'ok' : kind === 'deleted' ? 'bad' : kind === 'conflicted' ? 'warn' : 'neutral'
+  return <span className={`cc-git-history__kind cc-git-history__kind--${tone}`}>{label}</span>
+}
+
 export type CommitDetailPanelProps = {
   space: string
   target: string
   commit: string
+  /** 只显示这一个文件；为空时只显示提交概要。 */
+  file: string
 }
 
-/** CommitDetailPanel 是一次提交的详情：说明与它改动的文件，逐个文件可展开看 diff。 */
+/**
+ * CommitDetailPanel 是右侧的详情：一次提交的概要，加上被选中的那一个文件的 diff。
+ *
+ * 只渲染被点中的文件：一次改上千个文件时，右侧永远只画一个，
+ * 不会因为文件多而变慢，也不会出现一屏几十个 diff 看不清边界。
+ */
 export function CommitDetailPanel(props: CommitDetailPanelProps): JSX.Element {
-  const { space, target, commit } = props
+  const { space, target, commit, file } = props
   const call = useCall()
   const detail = useGitData(
     () => call('gitview.commit', { space, commit }),
@@ -105,11 +191,12 @@ export function CommitDetailPanel(props: CommitDetailPanelProps): JSX.Element {
     commit !== '',
   )
 
-  if (commit === '') return <p className="cc-muted">从左侧选择一条提交查看改动。</p>
+  if (commit === '') return <p className="cc-muted">从左侧展开一条提交，再点其中的文件查看改动。</p>
   if (detail.error) return <ErrorBanner error={detail.error} onRetry={detail.refresh} />
   if (!detail.data) return <p className="cc-muted">正在读取提交详情…</p>
 
   const d = detail.data
+  const chosen = d.files.find(item => item.path === file)
   return (
     <article className="cc-git-commit-detail">
       <header className="cc-git-commit-detail__head">
@@ -129,20 +216,26 @@ export function CommitDetailPanel(props: CommitDetailPanelProps): JSX.Element {
         </div>
       </header>
       <div className="cc-git-commit-detail__files">
-        <CommitFiles space={space} target={target} commit={d.id} files={d.files} />
+        {chosen ? (
+          <SingleFileDiff space={space} target={target} commit={d.id} change={chosen} />
+        ) : (
+          <p className="cc-muted">左侧选一个文件，这里显示它的改动。</p>
+        )}
       </div>
     </article>
   )
 }
 
-/** CommitFiles 取这次提交涉及的全部文件内容并渲染；一次批量取齐，不逐个发请求。 */
-function CommitFiles(props: {
+/** SingleFileDiff 取一个文件的内容并渲染它的 diff。 */
+function SingleFileDiff(props: {
   space: string
   target: string
   commit: string
-  files: GitCommitDetail['files']
+  change: GitFileChange
 }): JSX.Element {
-  const { space, target, commit, files } = props
+  const { space, target, commit, change } = props
+  // 只有这一个文件：取内容与渲染都只针对它。
+  const files = React.useMemo(() => [change], [change])
   const contents = useFileContents(space, 'commit', target, commit, files)
   return <FileDiffList changes={files} contents={contents.entries} loading={contents.loading} />
 }
@@ -158,6 +251,6 @@ function bodyText(message: string): string {
   return message.slice(index + 1).trim()
 }
 
-function sum(files: GitFileChange[], field: 'added' | 'removed'): number {
+function sum(files: GitCommitDetail['files'], field: 'added' | 'removed'): number {
   return files.reduce((total, file) => total + (file.stats ? file.stats[field] : 0), 0)
 }

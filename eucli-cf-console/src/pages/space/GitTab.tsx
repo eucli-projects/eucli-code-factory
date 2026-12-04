@@ -10,6 +10,7 @@ import { Mono } from '../../ui/Mono.tsx'
 import { Segmented } from '../../ui/Segmented.tsx'
 import { ChangesPanel } from './git/ChangesPanel.tsx'
 import { CommitDetailPanel, HistoryPanel } from './git/HistoryPanel.tsx'
+import type { Selection } from './git/HistoryPanel.tsx'
 
 export type GitTabProps = {
   space: string
@@ -29,7 +30,7 @@ export function GitTab(props: GitTabProps): JSX.Element {
   const targets = useGitData(() => call('gitview.targets', { space }), 'targets:' + space)
   const [target, setTarget] = React.useState('')
   const [mode, setMode] = React.useState<Mode>('changes')
-  const [selected, setSelected] = React.useState('')
+  const [selection, setSelection] = React.useState<Selection>({ commit: '', file: '' })
 
   const list = targets.data?.targets ?? []
   // 默认看主分支；选中的目标消失（如分支退役）时退回列表第一个。
@@ -42,9 +43,9 @@ export function GitTab(props: GitTabProps): JSX.Element {
   const head = current?.head ?? ''
   const version = useGitVersion(call, space, current?.name ?? '', head !== '')
 
-  // 换目标时清掉上一次选中的提交：它未必属于新分支。
+  // 换目标时清掉上一次的选择：它未必属于新分支。
   React.useEffect(() => {
-    setSelected('')
+    setSelection({ commit: '', file: '' })
   }, [space, current?.name])
 
   if (targets.error) return <ErrorBanner error={targets.error} onRetry={targets.refresh} />
@@ -84,8 +85,8 @@ export function GitTab(props: GitTabProps): JSX.Element {
             space={space}
             target={current.name}
             version={version}
-            selected={selected}
-            onSelect={setSelected}
+            selection={selection}
+            onSelect={setSelection}
           />
         ) : (
           <TargetSummary target={current} />
@@ -93,7 +94,7 @@ export function GitTab(props: GitTabProps): JSX.Element {
       </aside>
       <div className="cc-git__main">
         {mode === 'history' ? (
-          <CommitDetailPanel space={space} target={current.name} commit={selected} />
+          <CommitDetailPanel space={space} target={current.name} commit={selection.commit} file={selection.file} />
         ) : (
           <ChangesPanel space={space} call={call} target={current.name} head={head} version={version} />
         )}

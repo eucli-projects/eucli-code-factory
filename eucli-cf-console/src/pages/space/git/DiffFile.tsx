@@ -7,20 +7,25 @@ import { FileRow } from './FileDiffView.tsx'
 import type { FileEntry } from './FileDiffView.tsx'
 import { filePairOf } from './filePair.ts'
 
-/** diff 渲染选项：左右对照、跟随系统主题、未改动的行可折叠展开。放在模块作用域，保持引用稳定。 */
+/**
+ * diff 渲染选项：左右对照、跟随系统主题、未改动的行可折叠展开。
+ *
+ * 保留库自带的文件表头：它会显示文件名，是区分「这段是哪个文件」的唯一标记。
+ * 早先为了省空间把它关掉，结果一堆文件糊成一片，分不清边界。
+ */
 const DIFF_OPTIONS = {
   theme: { dark: 'pierre-dark', light: 'pierre-light' },
   themeType: 'system',
   diffStyle: 'split',
   hunkSeparators: 'line-info',
   overflow: 'scroll',
-  disableFileHeader: true,
 } as const
 
 /** 可用 diff 渲染的一个文件：两份内容已转成库要的元数据。 */
 type ReadyItem = {
   id: string
   fileDiff: FileDiffMetadata
+  change: GitFileChange
 }
 
 /**
@@ -48,7 +53,7 @@ export function FileDiffList(props: {
       const oldFile = files.kind === 'deleted' || files.kind === 'both' ? files.oldFile : null
       const newFile = files.kind === 'added' || files.kind === 'both' ? files.newFile : null
       if (!oldFile && !newFile) continue
-      ready.push({ id: change.path, fileDiff: parseDiffFromFile(oldFile, newFile, { context: 4 }) })
+      ready.push({ id: change.path, fileDiff: parseDiffFromFile(oldFile, newFile, { context: 4 }), change })
     }
     return ready
   }, [changes, contents])
@@ -71,6 +76,13 @@ export function FileDiffList(props: {
           items={items.map(item => ({ id: item.id, type: 'diff' as const, fileDiff: item.fileDiff }))}
           options={DIFF_OPTIONS}
           className="cc-git-codeview"
+          // 每个文件的表头自己画：路径、改动种类、增删行数。
+          // 库自带的表头只给文件名，看不出改动种类与行数，也看不出改名。
+          renderCustomHeader={item => {
+            const ready = items.find(it => it.id === item.id)
+            if (!ready) return null
+            return <FileRow change={ready.change} />
+          }}
         />
       ) : null}
       {notes.map(change => {
