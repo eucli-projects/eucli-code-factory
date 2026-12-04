@@ -1,10 +1,16 @@
 /* Git 视图：左侧分支与历史，右侧提交详情或工作区改动。 */
 
+/*
+ * Git 页左右两栏各自滚动：整块撑满页面高度，两栏内部独立滚。
+ * 左栏滚历史时右栏的 diff 不动，反之亦然。
+ */
 .cc-git {
   display: grid;
   grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
   gap: 16px;
-  align-items: start;
+  flex: 1;
+  min-height: 0;
+  max-height: 100%;
 }
 
 .cc-git__side {
@@ -12,10 +18,14 @@
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+  min-height: 0;
+  overflow: auto;
 }
 
 .cc-git__main {
   min-width: 0;
+  min-height: 0;
+  overflow: auto;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -84,8 +94,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  max-height: 480px;
-  overflow: auto;
 }
 
 .cc-git-history__item {
@@ -425,4 +433,119 @@
   margin: 2px 0 6px 20px;
   font-size: 12px;
   color: var(--cc-text-muted);
+}
+
+/* 提交信息条：默认只占一行，点开才展开完整说明。
+   目的是把纵向空间让给下面的 diff。 */
+.cc-git-brief {
+  flex: none;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius);
+  background: var(--cc-surface);
+  overflow: hidden;
+}
+
+.cc-git-brief__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cc-git-brief__bar:hover {
+  background: var(--cc-surface-alt);
+}
+
+.cc-git-brief__caret {
+  flex: none;
+  width: 10px;
+  color: var(--cc-text-muted);
+  font-size: 11px;
+}
+
+.cc-git-brief__summary {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.cc-git-brief__meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  flex: none;
+  color: var(--cc-text-muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+/* 展开后的补充信息：完整提交号、邮箱、正文。 */
+.cc-git-brief__more {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 10px 10px 28px;
+  border-top: 1px solid var(--cc-border);
+  padding-top: 8px;
+}
+
+.cc-git-brief__more .cc-git-commit-detail__body {
+  margin: 0;
+  max-height: 200px;
+  overflow: auto;
+}
+
+/* Git 页整体：顶部那条固定的分支与视图切换，下面的左右两栏各自滚。 */
+.cc-git-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+}
+
+/* 顶部两行：第一行分支下拉，第二行视图切换，都靠左。 */
+.cc-git-tab__bar {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  flex: none;
+}
+
+.cc-git-tab__bar .cc-git__picker {
+  min-width: 220px;
+}
+
+/* 未提交改动：已暂存与未暂存两组之间留点空隙，其余沿用提交历史那套文件行样式。 */
+.cc-git-changes__section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cc-git-changes__title {
+  margin: 6px 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cc-text-muted);
+}
+
+.cc-git__side .cc-git-changes__section .cc-git-history__files {
+  margin-left: 0;
+  max-height: none;
+  overflow: visible;
 }

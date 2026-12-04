@@ -1,12 +1,11 @@
 import * as React from 'react'
 import type { SpaceTab } from '../app/route.ts'
 import { useCall } from '../backend/BackendProvider.tsx'
-import { shortCommit, spaceName } from '../format.ts'
+import { spaceName } from '../format.ts'
 import { POLL, usePolling } from '../hooks/usePolling.ts'
 import { Button } from '../ui/Button.tsx'
 import { ErrorBanner } from '../ui/ErrorBanner.tsx'
 import { Loading } from '../ui/Loading.tsx'
-import { Mono } from '../ui/Mono.tsx'
 import { Tabs } from '../ui/Tabs.tsx'
 import { BranchesTab } from './space/BranchesTab.tsx'
 import { GitTab } from './space/GitTab.tsx'
@@ -53,23 +52,27 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
   const problems = status.data?.problems ?? []
 
   return (
-    <section className="cc-page">
-      <header className="cc-page__header">
+    <section className="cc-page cc-page--wide">
+      {/*
+       * 一整行搞定：返回、空间名、页签。
+       * 路径与主分支不再单独占一行，它们的信息在总览页与「分支」页里都有。
+       */}
+      <header className="cc-space__bar">
         <Button variant="ghost" onClick={onBack}>
           ← 总览
         </Button>
-      </header>
-
-      <div className="cc-space__head">
         <h1 className="cc-page__title">{status.data ? spaceName(status.data.root) : '开发空间'}</h1>
-        {status.data ? (
-          <div className="cc-space__meta">
-            <Mono>{status.data.root}</Mono>
-            <span>主分支 {status.data.mainBranch}</span>
-            <Mono>{shortCommit(status.data?.mainCommit)}</Mono>
-          </div>
-        ) : null}
-      </div>
+        <Tabs
+          items={[
+            { id: 'branches', label: `分支（${branchCount}）` },
+            { id: 'prs', label: `PR（${openPRCount}）` },
+            { id: 'git', label: 'Git' },
+            { id: 'tasks', label: '任务' },
+          ]}
+          value={tab}
+          onChange={id => onTabChange(id as SpaceTab)}
+        />
+      </header>
 
       {problems.length > 0 ? (
         <div className="cc-problems" role="alert">
@@ -84,34 +87,26 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
 
       {status.error ? <ErrorBanner error={status.error} onRetry={status.refresh} /> : null}
 
-      <Tabs
-        items={[
-          { id: 'branches', label: `分支（${branchCount}）` },
-          { id: 'prs', label: `PR（${openPRCount}）` },
-          { id: 'git', label: 'Git' },
-          { id: 'tasks', label: '任务' },
-        ]}
-        value={tab}
-        onChange={id => onTabChange(id as SpaceTab)}
-      />
-
-      {status.loading ? (
-        <Loading />
-      ) : tab === 'branches' ? (
-        <BranchesTab
-          space={spaceId}
-          status={status.data}
-          prs={prs.data?.items ?? []}
-          onOpenPrs={() => onTabChange('prs')}
-          onChanged={refresh}
-        />
-      ) : tab === 'prs' ? (
-        <PrsTab space={spaceId} prs={prs.data?.items ?? []} onChanged={refresh} />
-      ) : tab === 'git' ? (
-        <GitTab space={spaceId} call={call} />
-      ) : (
-        <TasksTab space={spaceId} />
-      )}
+      {/* 顶部与页签固定，只有下面这块随页签切换内容并各自滚动。 */}
+      <div className="cc-page__body">
+        {status.loading ? (
+          <Loading />
+        ) : tab === 'branches' ? (
+          <BranchesTab
+            space={spaceId}
+            status={status.data}
+            prs={prs.data?.items ?? []}
+            onOpenPrs={() => onTabChange('prs')}
+            onChanged={refresh}
+          />
+        ) : tab === 'prs' ? (
+          <PrsTab space={spaceId} prs={prs.data?.items ?? []} onChanged={refresh} />
+        ) : tab === 'git' ? (
+          <GitTab space={spaceId} call={call} />
+        ) : (
+          <TasksTab space={spaceId} />
+        )}
+      </div>
     </section>
   )
 }

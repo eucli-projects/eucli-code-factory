@@ -7,6 +7,7 @@ import { Mono } from '../../../ui/Mono.tsx'
 import { FileDiffList } from './DiffFile.tsx'
 import { useFileContents } from './FileDiffView.tsx'
 import { formatCommitTime } from './filePair.ts'
+import { KindBadge } from './KindBadge.tsx'
 
 type CommitPage = {
   commits: {
@@ -159,15 +160,6 @@ function CommitFiles(props: {
   )
 }
 
-/** KindBadge 是改动种类的短标：新增、修改、删除等。 */
-function KindBadge(props: { change: GitFileChange }): JSX.Element {
-  const kind = props.change.kind
-  const label =
-    kind === 'added' ? '增' : kind === 'deleted' ? '删' : kind === 'renamed' ? '改' : kind === 'copied' ? '复' : kind === 'conflicted' ? '冲' : '变'
-  const tone = kind === 'added' ? 'ok' : kind === 'deleted' ? 'bad' : kind === 'conflicted' ? 'warn' : 'neutral'
-  return <span className={`cc-git-history__kind cc-git-history__kind--${tone}`}>{label}</span>
-}
-
 export type CommitDetailPanelProps = {
   space: string
   target: string
@@ -199,22 +191,7 @@ export function CommitDetailPanel(props: CommitDetailPanelProps): JSX.Element {
   const chosen = d.files.find(item => item.path === file)
   return (
     <article className="cc-git-commit-detail">
-      <header className="cc-git-commit-detail__head">
-        <h2 className="cc-git-commit-detail__title">{firstLine(d.message) || '（无提交说明）'}</h2>
-        <div className="cc-git-commit-detail__meta">
-          <Mono>{d.id}</Mono>
-          <span>{d.author}</span>
-          <span>{d.email}</span>
-          <span>{formatCommitTime(d.time)}</span>
-          {d.parents.length > 1 ? <span>合并 · {d.parents.length} 个父提交</span> : null}
-        </div>
-        {bodyText(d.message) ? <pre className="cc-git-commit-detail__body">{bodyText(d.message)}</pre> : null}
-        <div className="cc-git-commit-detail__stats">
-          共 {d.files.length} 个文件，
-          <span className="cc-git-file__add">+{sum(d.files, 'added')}</span>
-          <span className="cc-git-file__del">−{sum(d.files, 'removed')}</span>
-        </div>
-      </header>
+      <CommitBrief detail={d} />
       <div className="cc-git-commit-detail__files">
         {chosen ? (
           <SingleFileDiff space={space} target={target} commit={d.id} change={chosen} />
@@ -238,6 +215,59 @@ function SingleFileDiff(props: {
   const files = React.useMemo(() => [change], [change])
   const contents = useFileContents(space, 'commit', target, commit, files)
   return <FileDiffList changes={files} contents={contents.entries} loading={contents.loading} />
+}
+
+/**
+ * CommitBrief 是提交信息条：默认只占一行，点一下展开完整说明与元信息。
+ *
+ * 提交说明经常有好几段，平铺出来会把下面的 diff 挤得只剩半屏。
+ * 收成一条之后，默认看到的是「提交号、摘要、作者、时间、改动规模」这几项关键信息，
+ * 想细读再展开。
+ */
+function CommitBrief(props: { detail: GitCommitDetail }): JSX.Element {
+  const { detail } = props
+  const [open, setOpen] = React.useState(false)
+  const body = bodyText(detail.message)
+  const title = firstLine(detail.message) || '（无提交说明）'
+
+  return (
+    <header className={`cc-git-brief${open ? ' cc-git-brief--open' : ''}`}>
+      <button
+        type="button"
+        className="cc-git-brief__bar"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        title={open ? '收起提交说明' : '展开完整提交说明'}
+      >
+        <span className="cc-git-brief__caret" aria-hidden="true">
+          {open ? '▾' : '▸'}
+        </span>
+        <span className="cc-git-brief__summary">{title}</span>
+        <span className="cc-git-brief__meta">
+          <Mono>{detail.id.slice(0, 7)}</Mono>
+          <span>{detail.author}</span>
+          <span>{formatCommitTime(detail.time)}</span>
+          <span>
+            {detail.files.length} 个文件
+            <span className="cc-git-file__add"> +{sum(detail.files, 'added')}</span>
+            <span className="cc-git-file__del"> −{sum(detail.files, 'removed')}</span>
+          </span>
+        </span>
+      </button>
+      {open ? (
+        <div className="cc-git-brief__more">
+          <div className="cc-git-commit-detail__meta">
+            <Mono>{detail.id}</Mono>
+            <span>{detail.author}</span>
+            <span>{detail.email}</span>
+            <span>{formatCommitTime(detail.time)}</span>
+            {detail.parents.length > 1 ? <span>合并 · {detail.parents.length} 个父提交</span> : null}
+          </div>
+          {body ? <pre className="cc-git-commit-detail__body">{body}</pre> : null}
+        </div>
+      ) : null}
+    </header>
+  )
 }
 
 function firstLine(message: string): string {

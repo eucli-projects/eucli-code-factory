@@ -38,10 +38,13 @@ func ApplyDirty(opts DirtyOptions) (DirtySummary, error) {
 	if _, err := os.Stat(filepath.Join(opts.Worktree, ".git")); err != nil {
 		return DirtySummary{}, fmt.Errorf("%s 不是 git 工作树：%w", opts.Worktree, err)
 	}
-	// 先让 git 把索引与工作区的状态刷新一遍：刚检出的工作树在第一次扫描时
+	// 先让 git 把索引与工作区的状态刷两遍：刚检出的工作树在第一次扫描时
 	// 会因为换行转换尚未落定而把整棵树都报成已修改，那些不是这个函数造的改动。
-	if err := g.run("status", "--porcelain"); err != nil {
-		return DirtySummary{}, err
+	// 第一遍顺带把结果写回索引，第二遍才是稳定值。
+	for i := 0; i < 2; i++ {
+		if err := g.run("status", "--porcelain"); err != nil {
+			return DirtySummary{}, err
+		}
 	}
 
 	// 先准备一批已提交的文件，后面才能演示「修改」与「删除」。

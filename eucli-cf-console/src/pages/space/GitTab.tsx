@@ -1,12 +1,9 @@
 import * as React from 'react'
 import type { Call } from '../../api/methods.ts'
-import type { GitTarget } from '../../api/types.ts'
 import { useGitData, useGitVersion } from '../../hooks/useGitData.ts'
-import { shortCommit } from '../../format.ts'
 import { EmptyState } from '../../ui/EmptyState.tsx'
 import { ErrorBanner } from '../../ui/ErrorBanner.tsx'
 import { Loading } from '../../ui/Loading.tsx'
-import { Mono } from '../../ui/Mono.tsx'
 import { Segmented } from '../../ui/Segmented.tsx'
 import { ChangesPanel } from './git/ChangesPanel.tsx'
 import { CommitDetailPanel, HistoryPanel } from './git/HistoryPanel.tsx'
@@ -53,8 +50,9 @@ export function GitTab(props: GitTabProps): JSX.Element {
   if (!current) return <EmptyState title="没有可查看的分支" detail="开发空间里还没有主分支与已登记的分支。" />
 
   return (
-    <div className="cc-git">
-      <aside className="cc-git__side">
+    <div className="cc-git-tab">
+      {/* 分支与视图切换固定在顶部：下面的左右两栏各自滚动，这条不动。 */}
+      <header className="cc-git-tab__bar">
         <label className="cc-git__picker">
           <span>分支</span>
           <select value={current.name} onChange={event => setTarget(event.target.value)}>
@@ -80,40 +78,25 @@ export function GitTab(props: GitTabProps): JSX.Element {
             这个目标当前不可查看：{current.problem}
           </p>
         ) : null}
-        {mode === 'history' ? (
-          <HistoryPanel
-            space={space}
-            target={current.name}
-            version={version}
-            selection={selection}
-            onSelect={setSelection}
-          />
-        ) : (
-          <TargetSummary target={current} />
-        )}
-      </aside>
-      <div className="cc-git__main">
-        {mode === 'history' ? (
-          <CommitDetailPanel space={space} target={current.name} commit={selection.commit} file={selection.file} />
-        ) : (
-          <ChangesPanel space={space} call={call} target={current.name} head={head} version={version} />
-        )}
-      </div>
+      </header>
+      {mode === 'history' ? (
+        <div className="cc-git">
+          <aside className="cc-git__side">
+            <HistoryPanel
+              space={space}
+              target={current.name}
+              version={version}
+              selection={selection}
+              onSelect={setSelection}
+            />
+          </aside>
+          <div className="cc-git__main">
+            <CommitDetailPanel space={space} target={current.name} commit={selection.commit} file={selection.file} />
+          </div>
+        </div>
+      ) : (
+        <ChangesPanel space={space} call={call} target={current.name} head={head} version={version} />
+      )}
     </div>
-  )
-}
-
-/** TargetSummary 是「未提交改动」模式下目标的摘要：当前提交与工作树路径。 */
-function TargetSummary(props: { target: GitTarget }): JSX.Element {
-  const { target } = props
-  return (
-    <dl className="cc-git__summary">
-      <dt>当前提交</dt>
-      <dd>{target.head ? <Mono>{shortCommit(target.head)}</Mono> : <span className="cc-muted">尚无提交</span>}</dd>
-      <dt>工作树</dt>
-      <dd>
-        <Mono>{target.worktree}</Mono>
-      </dd>
-    </dl>
   )
 }

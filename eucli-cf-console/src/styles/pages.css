@@ -1,10 +1,29 @@
 /* 页面通用骨架；T5 追加各页面专用样式 */
 
+/*
+ * 页面本身不滚：高度撑满内容区，滚动交给页面内部各自的面板。
+ * 这样顶部的空间名与页签永远固定，只有下面的内容区滚动。
+ */
 .cc-page {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
+  height: 100%;
+  min-height: 0;
   max-width: 1040px;
+}
+
+/* 需要左右分区独立滚动的页面用这个变体：宽度放开，高度撑满。 */
+.cc-page--wide {
+  max-width: none;
+}
+
+/* 页面里真正装内容的那块：占满剩余高度，内部自己滚。 */
+.cc-page__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .cc-page__title {
@@ -266,19 +285,27 @@
 }
 
 /* 开发空间详情 */
-.cc-space__head {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.cc-space__meta {
+/* 空间页的头部压成一行：返回、空间名、路径与主分支并排，纵向只占一行。 */
+/* 空间页头部：返回、空间名、页签全在一行里，纵向只占一行。 */
+.cc-space__bar {
   display: flex;
   align-items: center;
   gap: 12px;
-  flex-wrap: wrap;
-  color: var(--cc-text-muted);
-  font-size: 12px;
+  min-width: 0;
+  flex: none;
+}
+
+.cc-space__bar .cc-page__title {
+  flex: none;
+  margin: 0;
+  white-space: nowrap;
+}
+
+/* 页签跟在标题后面，占剩余宽度；滚动区域留在页签自身内部。 */
+.cc-space__bar .cc-tabs {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
 }
 
 .cc-problems {
