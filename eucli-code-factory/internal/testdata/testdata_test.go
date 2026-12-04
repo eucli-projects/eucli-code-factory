@@ -164,3 +164,57 @@ func sameSet(a, b []string) bool {
 	}
 	return true
 }
+
+// TestHugeScenarioHasLargeCommit 固定住「能造出大提交」这个能力：
+// 大提交是卡顿类问题最容易漏测的规模，必须能随时复现。
+func TestHugeScenarioHasLargeCommit(t *testing.T) {
+	if testing.Short() {
+		t.Skip("造上千文件较慢")
+	}
+	result, err := Build(Options{Root: t.TempDir(), BranchCount: 1}, "huge")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 文件总数够多：这是让「全盘扫描」类问题暴露的前提。
+	tracked := gitOut(t, result.Repo, "ls-files")
+	if n := len(strings.Split(strings.TrimSpace(tracked), "\n")); n < 1000 {
+		t.Fatalf("文件数应超过一千，实际 %d", n)
+	}
+	// 至少有一次提交改动过千个文件：这是让「逐文件请求」类问题暴露的前提。
+	commits := strings.Split(strings.TrimSpace(gitOut(t, result.Repo, "log", "--format=%H")), "\n")
+	maxFiles := 0
+	for _, c := range commits {
+		// 根提交没有父提交，没有可比的对象，跳过。
+		if len(parentsOf(t, result.Repo, c)) == 0 {
+			continue
+		}
+		out := gitOut(t, result.Repo, "diff-tree", "--no-commit-id", "-r", "--name-only", c+"^", c)
+		if n := len(strings.Split(strings.TrimSpace(out), "\n")); n > maxFiles {
+			maxFiles = n
+		}
+	}
+	if maxFiles < 1000 {
+		t.Fatalf("应有提交改动过千个文件，实际最多 %d 个", maxFiles)
+	}
+}
+
+// TestBulkCommitScenarioScales 确认 manyfiles 可按需调整规模。
+func TestBulkCommitScenarioScales(t *testing.T) {
+	for _, count := range []int{1, 40, 500} {
+		sc := bulkCommitScenario(count)
+		if len(sc.Files) != count || len(sc.MainCommits) != 1 || len(sc.MainCommits[0].Files) != count {
+			t.Fatalf("规模 %d 的文件与改动数应一致：%d / %d", count, len(sc.Files), len(sc.MainCommits[0].Files))
+		}
+	}
+}
+
+// parentsOf 返回某个提交的父提交列表；根提交返回空。
+func parentsOf(t *testing.T, repo, commit string) []string {
+	t.Helper()
+	out := gitOut(t, repo, "rev-list", "--parents", "-n", "1", commit)
+	fields := strings.Fields(out)
+	if len(fields) <= 1 {
+		return nil
+	}
+	return fields[1:]
+}

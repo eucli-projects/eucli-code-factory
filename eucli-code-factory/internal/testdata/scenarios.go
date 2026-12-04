@@ -12,6 +12,7 @@ var scenarios = map[string]Scenario{
 	"adapter":   adapterScenario(),
 	"conflict":  conflictScenario(),
 	"manyfiles": manyFilesScenario(),
+	"huge":      hugeScenario(),
 	"full":      fullScenario(),
 }
 
@@ -121,22 +122,60 @@ func conflictScenario() Scenario {
 	}
 }
 
-// manyFilesScenario 让一次提交改动大量文件，用来验证长文件列表与滚动。
+// manyFilesScenario 让一次提交改动一批文件，用来验证长文件列表与滚动。
+// 默认 40 个：能看出列表行为，又不至于让测试变慢。要压更大的规模用 huge 场景。
 func manyFilesScenario() Scenario {
-	files := map[string]string{}
-	for i := 1; i <= 40; i++ {
-		files[fmt.Sprintf("many/file-%02d.txt", i)] = fmt.Sprintf("第 %02d 个文件\n初始内容\n", i)
+	return bulkCommitScenario(40)
+}
+
+// hugeScenario 造一次改动上千文件的提交，用来复现「打开大提交就卡死」这类问题。
+//
+// 真实场景里这种提交很常见：批量改名、换行统一、依赖版本一次性升级。
+// 上次卡死就是在这种规模上暴露的——每个文件一次请求、整棵树递归监听，
+// 单人手动造这种数据太费事，所以这里固定下来。
+func hugeScenario() Scenario {
+	sc := bulkCommitScenario(1200)
+	// 再加一个几百文件的提交，验证连续打开多个大提交时的表现。
+	extra := map[string]string{}
+	for i := 1; i <= 300; i++ {
+		extra[fmt.Sprintf("bulk/extra-%04d.txt", i)] = fmt.Sprintf("第二批文件 %04d\n初始内容\n", i)
 	}
+	sc.Files = mergeFiles(sc.Files, extra)
 	changed := map[string]string{}
-	for i := 1; i <= 40; i++ {
-		changed[fmt.Sprintf("many/file-%02d.txt", i)] = fmt.Sprintf("第 %02d 个文件\n初始内容\n追加一行\n", i)
+	for i := 1; i <= 300; i++ {
+		changed[fmt.Sprintf("bulk/extra-%04d.txt", i)] = fmt.Sprintf("第二批文件 %04d\n初始内容\n再改一行\n", i)
+	}
+	sc.MainCommits = append(sc.MainCommits, Commit{Message: "第二批：改动 300 个文件", Files: changed})
+	return sc
+}
+
+// bulkCommitScenario 造 count 个文件，并用一次提交把它们全部改一遍。
+func bulkCommitScenario(count int) Scenario {
+	files := make(map[string]string, count)
+	changed := make(map[string]string, count)
+	for i := 1; i <= count; i++ {
+		path := fmt.Sprintf("bulk/file-%04d.txt", i)
+		files[path] = fmt.Sprintf("第 %04d 个文件\n初始内容\n", i)
+		changed[path] = fmt.Sprintf("第 %04d 个文件\n初始内容\n追加一行\n", i)
 	}
 	return Scenario{
 		Files: files,
 		MainCommits: []Commit{
-			{Message: "一次改动 40 个文件", Files: changed},
+			{Message: fmt.Sprintf("一次改动 %d 个文件", count), Files: changed},
 		},
 	}
+}
+
+// mergeFiles 把另一批文件并进已有集合。
+func mergeFiles(base, extra map[string]string) map[string]string {
+	out := make(map[string]string, len(base)+len(extra))
+	for k, v := range base {
+		out[k] = v
+	}
+	for k, v := range extra {
+		out[k] = v
+	}
+	return out
 }
 
 // fullScenario 把能想到的情况都放进去：提交层面的各种改动，加上多条分支各自的提交。
