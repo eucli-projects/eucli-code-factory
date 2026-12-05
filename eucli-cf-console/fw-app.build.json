@@ -16,7 +16,7 @@
           "to": "eucli-code-factory-console.exe"
         },
         {
-          "from": "src-tauri/target/release/eucli-code-factory-console-backend.exe",
+          "from": "src-tauri/binaries/eucli-code-factory-console-backend-x86_64-pc-windows-msvc.exe",
           "to": "eucli-code-factory-console-backend.exe"
         },
         {
@@ -39,7 +39,7 @@
           "to": "eucli-code-factory-console.exe"
         },
         {
-          "from": "src-tauri/target/debug/eucli-code-factory-console-backend.exe",
+          "from": "src-tauri/binaries/eucli-code-factory-console-backend-x86_64-pc-windows-msvc.exe",
           "to": "eucli-code-factory-console-backend.exe"
         },
         {

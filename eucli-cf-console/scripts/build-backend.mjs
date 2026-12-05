@@ -72,11 +72,6 @@ async function main() {
     env: { ...process.env, GOTOOLCHAIN: 'local' },
   })
   await fs.copyFile(output, devOutput)
-  // release 装配要求这份文件已经在 release 目录里：
-  // Tauri 只把它放在 binaries，不会搬过去，正式构建时这里补齐。
-  const releaseDir = path.join(tauriDir, 'target', 'release')
-  await fs.mkdir(releaseDir, { recursive: true })
-  await fs.copyFile(output, path.join(releaseDir, devSidecarName()))
 }
 
 main().catch(error => {
