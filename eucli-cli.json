@@ -1,0 +1,15 @@
+{
+  "id": "eucli-cf",
+  "name": "eucli-cf",
+  "description": "eucli-code-factory 的命令行客户端：开分支、端口、PR 看板、指南与体系反馈",
+  "versionSource": "release.json",
+  "package": {
+    "windowsExecutable": "eucli-cf.exe"
+  },
+  "verify": {
+    "versionArgs": ["version"]
+  },
+  "build": {
+    "action": "package-cli"
+  }
+}
