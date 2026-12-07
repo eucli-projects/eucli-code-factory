@@ -1,3 +1,5 @@
+> 上级：[返回总入口](../README.md)
+
 # eucli-cf-console（eucli-code-factory-console）
 
 `eucli-cfd` 的 fast-window 桌面客户端：填好服务器地址与钥匙后，可视化观测并操作开发空间、分支（含实例身份与端口）、PR 看板、任务、Git 视图、体系反馈与指南。
@@ -76,7 +78,7 @@
 
 读取链：`scripts/lib/launch-config.mjs` 是唯一读取入口，vite 配置取 `devServerPort`，`scripts/tauri-dev.mjs` 用它对齐 tauri 的 `devUrl`；`pnpm build:resources` 把这份文件复制到开发程序本体旁边，Rust 壳启动时只读本体旁边那一份。实例名会追加到程序标识后，单实例锁因此按实例区分。
 
-细节见 `launch/README.md`。
+细节见 [launch/README.md](launch/README.md)。
 
 ## 连接配置
 
