@@ -27,9 +27,10 @@
 - `eucli-cf-console/`：Tauri v2 + React 桌面控制台。
 - `.dev-tools/release/eucli-cfd/`：服务端打包与版本管理工具（版本单一来源为根目录 `release.json`）。
 
-<!-- edm-dep: release.json @ 3805466e0607 -->
+<!-- edm-dep: release.json @ eafa29806a72 -->
 <!-- edm-dep: eucli-run.json @ 81ba2d9a6469 -->
 <!-- edm-dep: fw-app.json @ b6606e84b837 -->
 <!-- edm-dep: eucli-code-factory/go.mod @ 5a7a2dab6410 -->
 <!-- edm-dep: eucli-cfd-gitview/Cargo.toml @ 26541f52b54b -->
 <!-- edm-dep: eucli-cf-console/package.json @ afe57686d1fa -->
+<!-- edm-dep: eucli-cli.json @ eafa29806a72 -->
