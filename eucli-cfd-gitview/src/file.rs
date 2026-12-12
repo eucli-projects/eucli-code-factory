@@ -106,8 +106,12 @@ pub fn run_batch(p: BatchParams) -> Result<BatchOutcome> {
     for item in p.items {
         let old_path = item.old_path.clone().unwrap_or_else(|| item.path.clone());
         match reader.pair(&item.path, &old_path) {
-            Ok((before, after)) => files.push(BatchEntry { path: item.path, before: Some(before), after: Some(after), error: None }),
-            Err(err) => files.push(BatchEntry { path: item.path, before: None, after: None, error: Some(format!("{err:#}")) }),
+            Ok((before, after)) => {
+                files.push(BatchEntry { path: item.path, before: Some(before), after: Some(after), error: None })
+            }
+            Err(err) => {
+                files.push(BatchEntry { path: item.path, before: None, after: None, error: Some(format!("{err:#}")) })
+            }
         }
     }
     Ok(BatchOutcome { files })
@@ -130,14 +134,7 @@ struct Reader {
 impl Reader {
     fn open(scope: &Scope) -> Result<Self> {
         let repo = repo::open(&scope.worktree)?;
-        let mut reader = Reader {
-            repo,
-            side: scope.side,
-            commit: None,
-            parent: None,
-            head: None,
-            workdir: None,
-        };
+        let mut reader = Reader { repo, side: scope.side, commit: None, parent: None, head: None, workdir: None };
         match scope.side {
             Side::Commit => {
                 let raw = scope.commit.as_deref().context("side 为 commit 时必须提供 commit")?;
