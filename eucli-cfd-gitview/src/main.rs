@@ -8,6 +8,7 @@ mod commit;
 mod content;
 mod file;
 mod log;
+mod path;
 mod protocol;
 mod repo;
 mod status;
