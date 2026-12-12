@@ -224,6 +224,15 @@ async function verify() {
         timeoutMs: 30_000,
         label: '未配置连接时进入连接设置页',
       })
+      // 连接页标题先出现、后台状态后返回，先等两段关键文本就位再一次性断言。
+      await page.waitForFunction('document.body?.innerText?.includes("未配置")', {
+        timeoutMs: 30_000,
+        label: '未配置状态文本',
+      })
+      await page.waitForFunction(
+        `document.body?.innerText?.includes(${JSON.stringify(state.dataDir)})`,
+        { timeoutMs: 30_000, label: '租约数据目录文本' },
+      )
       const body = await page.bodyText()
       assert.match(body, /未配置/, '未配置连接时应显示未配置状态')
       assert.ok(body.includes(state.dataDir), '本机后台应展示租约数据目录')
