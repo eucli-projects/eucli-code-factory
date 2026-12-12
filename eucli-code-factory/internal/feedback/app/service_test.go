@@ -51,7 +51,7 @@ func TestServiceAddListAndUpdate(t *testing.T) {
 		Kind:   "idea",
 		Title:  "支持按关键词搜索指南",
 		Detail: "文档变多后方便快速定位",
-		Cwd:    `E:\other`,
+		Cwd:    `E:\somewhere`,
 	})
 	if err != nil {
 		t.Fatalf("Add 2 失败：%v", err)

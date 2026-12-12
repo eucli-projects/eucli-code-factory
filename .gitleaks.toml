@@ -1,0 +1,23 @@
+# 静态密钥扫描配置：继承 gitleaks 默认规则，只做最小化白名单。
+# 白名单只放行构建/依赖目录与一处已人工审计的合成测试串，绝不整目录放行测试目录。
+[extend]
+useDefault = true
+
+[allowlist]
+description = "构建/依赖目录与已审计的合成测试串"
+paths = [
+  # 依赖与构建产物目录。
+  '''(^|/)node_modules/''',
+  '''(^|/)target/''',
+  '''(^|/)dist/''',
+  '''(^|/)dist-app/''',
+  '''(^|/)\.tmp/''',
+  # 锁文件与校验文件只含哈希/版本，不含凭据。
+  '''(^|/)pnpm-lock\.yaml$''',
+  '''(^|/)Cargo\.lock$''',
+  '''(^|/)go\.sum$''',
+]
+regexes = [
+  # eucli-code-factory/internal/console/connection_test.go 中两处人工核实的合成 Key。
+  '''^abcdef123456$''',
+]

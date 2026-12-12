@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -146,13 +147,13 @@ func TestCallHonorsContextAndClose(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
 	var out any
-	if err := c.Call(ctx, "slow", 1, &out); err != context.DeadlineExceeded {
+	if err := c.Call(ctx, "slow", 1, &out); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("应因超时返回，实际 %v", err)
 	}
 	if err := c.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.Call(context.Background(), "echo", 1, &out); err != ErrClosed {
+	if err := c.Call(context.Background(), "echo", 1, &out); !errors.Is(err, ErrClosed) {
 		t.Fatalf("关闭后应返回 ErrClosed，实际 %v", err)
 	}
 }

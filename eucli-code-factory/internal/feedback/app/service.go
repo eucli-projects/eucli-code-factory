@@ -61,10 +61,11 @@ func (s *Service) Add(in AddInput) (feedback.Entry, error) {
 	var spaceRoot string
 	if cwd := strings.TrimSpace(in.Cwd); cwd != "" && s.locate != nil {
 		locSpace, locRoot, locBranch := s.locate(cwd)
-		if spaceID == "" {
+		switch spaceID {
+		case "":
 			spaceID = locSpace
 			spaceRoot = locRoot
-		} else if spaceID == locSpace {
+		case locSpace:
 			spaceRoot = locRoot
 		}
 		if branch == "" {

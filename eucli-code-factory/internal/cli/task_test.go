@@ -44,7 +44,7 @@ func TestTaskCommands(t *testing.T) {
 	}
 
 	status, respBody = http.StatusOK, `{"tasks":[]}`
-	code, res = run("task", "list", "--space", testSpace)
+	code, _ = run("task", "list", "--space", testSpace)
 	if code != exitOK || method != http.MethodGet || path != "/v1/spaces/"+testSpace+"/tasks" || query != "status=active" {
 		t.Fatalf("task list 异常：code=%d req=(%s %s?%s)", code, method, path, query)
 	}

@@ -70,7 +70,7 @@ func Package(options Options) (Artifact, error) {
 	if err != nil {
 		return Artifact{}, fmt.Errorf("创建临时构建目录失败：%w", err)
 	}
-	defer os.RemoveAll(workDir)
+	defer func() { _ = os.RemoveAll(workDir) }()
 
 	executable := filepath.Join(workDir, executableName)
 	if err := build.goServer(repo, version, executable, options.Log); err != nil {
@@ -96,7 +96,7 @@ func Package(options Options) (Artifact, error) {
 	if err != nil {
 		return Artifact{}, err
 	}
-	fmt.Fprintf(options.Log, "基础包 %s（%s）\n", zipPath, version)
+	_, _ = fmt.Fprintf(options.Log, "基础包 %s（%s）\n", zipPath, version)
 	return Artifact{ZipPath: zipPath, ZipName: zipName, SHA256: digest, Version: version}, nil
 }
 
@@ -131,7 +131,7 @@ func buildServer(repo, version, output string, log io.Writer) error {
 	command.Dir = filepath.Join(repo, moduleDir)
 	command.Stdout = log
 	command.Stderr = log
-	fmt.Fprintf(log, "构建 %s（版本 %s）\n", serverPackage, version)
+	_, _ = fmt.Fprintf(log, "构建 %s（版本 %s）\n", serverPackage, version)
 	if err := command.Run(); err != nil {
 		return fmt.Errorf("构建服务器失败：%w", err)
 	}
@@ -167,7 +167,7 @@ func buildGitView(repo, output string, log io.Writer) error {
 	command.Dir = filepath.Join(repo, gitViewCrateDir)
 	command.Stdout = log
 	command.Stderr = log
-	fmt.Fprintf(log, "构建 %s（release）\n", gitViewCrateDir)
+	_, _ = fmt.Fprintf(log, "构建 %s（release）\n", gitViewCrateDir)
 	if err := command.Run(); err != nil {
 		return fmt.Errorf("构建 %s 失败：%w", gitViewCrateDir, err)
 	}
@@ -214,7 +214,7 @@ func addFile(writer *zip.Writer, source, name string) error {
 	if err != nil {
 		return fmt.Errorf("读取 %s 失败：%w", name, err)
 	}
-	defer input.Close()
+	defer func() { _ = input.Close() }()
 	info, err := input.Stat()
 	if err != nil {
 		return fmt.Errorf("读取 %s 失败：%w", name, err)
@@ -240,7 +240,7 @@ func fileSHA256(path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("计算摘要失败：%w", err)
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	hash := sha256.New()
 	if _, err := io.Copy(hash, file); err != nil {
 		return "", fmt.Errorf("计算摘要失败：%w", err)

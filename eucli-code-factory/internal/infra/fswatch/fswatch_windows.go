@@ -49,9 +49,9 @@ func watch(dir string, onChange func(), onFail func(error)) (Watcher, error) {
 	w := &winWatcher{dir: h, stop: stop, done: make(chan struct{})}
 	go func() {
 		defer close(w.done)
-		defer windows.CloseHandle(h)
-		defer windows.CloseHandle(stop)
-		defer windows.CloseHandle(ready)
+		defer func() { _ = windows.CloseHandle(h) }()
+		defer func() { _ = windows.CloseHandle(stop) }()
+		defer func() { _ = windows.CloseHandle(ready) }()
 		if err := w.loop(ready, onChange); err != nil {
 			onFail(fmt.Errorf("监听 %s 中止：%w", dir, err))
 		}

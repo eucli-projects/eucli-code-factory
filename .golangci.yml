@@ -1,0 +1,127 @@
+# eucli-code-factory 统一 Go 静态检查配置（golangci-lint v2）。
+# 覆盖 eucli-code-factory/ 与 .dev-tools/release/eucli-cfd/ 两个模块。
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - bodyclose
+    - depguard
+    - errcheck
+    - errorlint
+    - forbidigo
+    - gocognit
+    - govet
+    - ineffassign
+    - misspell
+    - nestif
+    - nilerr
+    - staticcheck
+    - unconvert
+    - unused
+
+  settings:
+    staticcheck:
+      # ST1005 要求错误信息首字母小写且不以标点结尾，与本仓中文提示的既有风格冲突，故关闭。
+      checks:
+        - all
+        - -ST1005
+    nestif:
+      min-complexity: 6
+    gocognit:
+      min-complexity: 35
+    forbidigo:
+      forbid:
+        - pattern: '^time\.Sleep$'
+          msg: "禁止裸 time.Sleep：请改用基于 context 的超时/取消、time.Timer 或显式事件等待；确需受控等待的底层实现请在该处精准豁免"
+    depguard:
+      rules:
+        # 领域层保持纯净：不引用基础设施层，也不直接使用网络与进程技术包。
+        domain-purity:
+          files:
+            - "**/internal/*/domain/**"
+          deny:
+            - pkg: eucli-code-factory/internal/infra
+              desc: 领域层不得导入基础设施层（eucli-code-factory/docs/架构.md 第二节规则 5）
+            - pkg: net/http
+              desc: 领域层不得直接使用网络技术包（eucli-code-factory/docs/架构.md 第二节规则 5）
+            - pkg: os/exec
+              desc: 领域层不得直接使用进程技术包（eucli-code-factory/docs/架构.md 第二节规则 5）
+        # branch 通过自己定义的 Ports 接口使用端口能力，不得导入 port。
+        branch-no-port:
+          files:
+            - "**/internal/branch/**"
+          deny:
+            - pkg: eucli-code-factory/internal/port
+              desc: branch 不得导入 port，应通过自己定义的 Ports 接口协作（eucli-code-factory/docs/架构.md 第五节）
+        # adapter、port、gitview 互不依赖，也不依赖其他业务模块。
+        adapter-isolation:
+          files:
+            - "**/internal/adapter/**"
+          deny:
+            - pkg: eucli-code-factory/internal/port
+              desc: adapter 与 port 互相隔离（eucli-code-factory/docs/架构.md 第五节）
+            - pkg: eucli-code-factory/internal/gitview
+              desc: adapter 与 gitview 互相隔离（eucli-code-factory/docs/架构.md 第五节）
+            - pkg: eucli-code-factory/internal/space
+              desc: adapter 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
+            - pkg: eucli-code-factory/internal/branch
+              desc: adapter 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
+            - pkg: eucli-code-factory/internal/pr
+              desc: adapter 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
+            - pkg: eucli-code-factory/internal/task
+              desc: adapter 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
+            - pkg: eucli-code-factory/internal/feedback
+              desc: adapter 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
+        port-isolation:
+          files:
+            - "**/internal/port/**"
+          deny:
+            - pkg: eucli-code-factory/internal/adapter
+              desc: port 与 adapter 互相隔离（eucli-code-factory/docs/架构.md 第五节）
+            - pkg: eucli-code-factory/internal/gitview
+              desc: port 与 gitview 互相隔离（eucli-code-factory/docs/架构.md 第五节）
+            - pkg: eucli-code-factory/internal/space
+              desc: port 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
+            - pkg: eucli-code-factory/internal/branch
+              desc: port 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
+            - pkg: eucli-code-factory/internal/pr
+              desc: port 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
+            - pkg: eucli-code-factory/internal/task
+              desc: port 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
+            - pkg: eucli-code-factory/internal/feedback
+              desc: port 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
+        gitview-isolation:
+          files:
+            - "**/internal/gitview/**"
+          deny:
+            - pkg: eucli-code-factory/internal/adapter
+              desc: gitview 与 adapter 互相隔离（eucli-code-factory/docs/架构.md 第五节）
+            - pkg: eucli-code-factory/internal/port
+              desc: gitview 与 port 互相隔离（eucli-code-factory/docs/架构.md 第五节）
+            - pkg: eucli-code-factory/internal/space
+              desc: gitview 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
+            - pkg: eucli-code-factory/internal/branch
+              desc: gitview 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
+            - pkg: eucli-code-factory/internal/pr
+              desc: gitview 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
+            - pkg: eucli-code-factory/internal/task
+              desc: gitview 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
+            - pkg: eucli-code-factory/internal/feedback
+              desc: gitview 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
+
+  exclusions:
+    generated: lax
+    paths:
+      - '(^|/)internal/api/api\.gen\.go$'
+    rules:
+      # 测试文件豁免复杂度与裸等待检查；正确性、死代码、资源关闭与分层隔离照常检查。
+      - path: "_test\\.go"
+        linters:
+          - nestif
+          - gocognit
+          - forbidigo
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

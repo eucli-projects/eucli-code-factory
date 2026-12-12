@@ -211,8 +211,12 @@ func (c *Client) read(p *process, stdout io.Reader) {
 	if !closing {
 		c.logger.Printf("Git 视图子进程退出：%v", exit)
 	}
+	exitErr := errors.New("Git 视图子进程退出")
+	if exit != nil {
+		exitErr = fmt.Errorf("Git 视图子进程退出：%w", exit)
+	}
 	for _, ch := range failed {
-		ch <- reply{err: fmt.Errorf("Git 视图子进程退出：%v", exit)}
+		ch <- reply{err: exitErr}
 	}
 	close(p.done)
 }

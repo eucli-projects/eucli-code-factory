@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 
 export type FwLaunchInfo = { launched: boolean; standalone: boolean; mode: string }
 
@@ -21,6 +22,9 @@ export const shell = {
   restartBackend: () => invoke<DataDirStatus>('restart_backend'),
   hideToTray: () => invoke<void>('hide_to_tray'),
   pickFolder: (title: string) => invoke<string | null>('pick_folder', { title }),
+  startDragging: () => getCurrentWindow().startDragging(),
+  minimizeWindow: () => getCurrentWindow().minimize(),
+  toggleMaximizeWindow: () => getCurrentWindow().toggleMaximize(),
   onCommand: (handler: (command: string) => void) =>
     listen<{ command?: string }>('fw-app-command', e => {
       const c = String(e.payload?.command || '').trim()

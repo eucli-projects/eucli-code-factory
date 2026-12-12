@@ -143,7 +143,7 @@ func (s *Server) GitViewChanges(ctx context.Context, req api.GitViewChangesReque
 	return api.GitViewChanges200JSONResponse(api.GitChanges{Version: int64(v)}), nil
 }
 
-func (s *Server) gitViewFor(rawID string) (*gitviewapp.Service, space.ID, error) {
+func (s *Server) gitViewFor(rawID string) (*gitviewapp.Service, string, error) {
 	svc, err := s.gitView()
 	if err != nil {
 		return nil, "", err
@@ -152,7 +152,7 @@ func (s *Server) gitViewFor(rawID string) (*gitviewapp.Service, space.ID, error)
 	if err != nil {
 		return nil, "", err
 	}
-	return svc, id, nil
+	return svc, id.String(), nil
 }
 
 func fileChanges(in []gitview.FileChange) []api.GitFileChange {

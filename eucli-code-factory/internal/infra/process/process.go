@@ -87,14 +87,14 @@ func Run(ctx context.Context, spec Spec) (Result, error) {
 		return finish(cmd, err, &stdout, &stderr, spec)
 	case <-timeout:
 		tree.kill()
-		<-done
+		waitErr := <-done
 		return Result{Stdout: stdout.Bytes(), Stderr: stderr.Bytes()},
-			fmt.Errorf("%s 运行超过 %s：%w", describe(spec), spec.Timeout, ErrTimeout)
+			fmt.Errorf("%s 运行超过 %s：%w", describe(spec), spec.Timeout, errors.Join(ErrTimeout, waitErr))
 	case <-ctx.Done():
 		tree.kill()
-		<-done
+		waitErr := <-done
 		return Result{Stdout: stdout.Bytes(), Stderr: stderr.Bytes()},
-			fmt.Errorf("%s 被取消：%w", describe(spec), ctx.Err())
+			fmt.Errorf("%s 被取消：%w", describe(spec), errors.Join(ctx.Err(), waitErr))
 	}
 }
 

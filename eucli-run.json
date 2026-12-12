@@ -1,5 +1,5 @@
 {
-  "$comment": "eucli-code-factory 动作清单（eucli-run.json），默认工作目录为仓库根目录；打包直接调用仓库自带的服务器打包工具。",
+  "$comment": "eucli-code-factory 动作清单（eucli-run.json），默认工作目录为仓库根目录；打包直接调用仓库自带的服务器打包工具。atom-* 是单一职责的验证原子，verify-* 是薄串行封装。",
   "actions": {
     "package": {
       "command": "go -C .dev-tools/release/eucli-cfd run ./cmd/pack",
@@ -24,6 +24,19 @@
     "tools-test": "go -C .dev-tools/release/eucli-cfd test ./...",
     "vet": "go -C eucli-code-factory vet ./...",
     "version-check": "go -C .dev-tools/release/eucli-cfd run ./cmd/version",
-    "testdata": "go -C eucli-code-factory run ./cmd/eucli-cf-testdata"
+    "testdata": "go -C eucli-code-factory run ./cmd/eucli-cf-testdata",
+    "atom-static-lint": "node .dev-tools/general-verification-tools/verify-static-lint/run.mjs",
+    "atom-secret-scan": "node .dev-tools/general-verification-tools/verify-secret-scan/run.mjs",
+    "atom-version-check": "go -C .dev-tools/release/eucli-cfd run ./cmd/version",
+    "atom-api-drift": "pnpm --dir eucli-cf-console run check:api",
+    "atom-test-go-unit": "go -C eucli-code-factory test -short ./...",
+    "atom-test-go-e2e": "go -C eucli-code-factory test ./internal/e2e",
+    "atom-test-gitview": "cargo test --manifest-path eucli-cfd-gitview/Cargo.toml --locked",
+    "atom-test-console": "pnpm --dir eucli-cf-console run test",
+    "atom-test-tools": "go -C .dev-tools/release/eucli-cfd test ./...",
+    "atom-test-secret-scan": "node --test \".dev-tools/general-verification-tools/verify-secret-scan/**/*.test.mjs\"",
+    "atom-test-console-governance": "node --test \"eucli-cf-console/src/contracts/**/*.test.mjs\"",
+    "verify-static": "node .dev-tools/general-verification-tools/run-eucli-actions.mjs atom-static-lint atom-secret-scan",
+    "verify-unit": "node .dev-tools/general-verification-tools/run-eucli-actions.mjs atom-test-go-unit atom-test-gitview atom-test-console atom-test-tools atom-test-secret-scan atom-test-console-governance"
   }
 }

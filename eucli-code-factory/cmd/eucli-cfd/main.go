@@ -178,7 +178,11 @@ func serve(args []string) error {
 		return err
 	}
 	sidecar := gitsidecar.New(sidecarPath, log.New(os.Stderr, "eucli-cfd-gitview ", log.LstdFlags))
-	defer sidecar.Close()
+	defer func() {
+		if err := sidecar.Close(); err != nil {
+			logger.Printf("关闭 Git 视图子进程失败：%v", err)
+		}
+	}()
 	gitViews := gitviewapp.New(gitviewapp.Deps{
 		Targets: branchTargetsAdapter{branches}, Reader: gitsidecar.Reader{Client: sidecar}, Watch: watchDir,
 		Debounce: 300 * time.Millisecond, PollWait: 25 * time.Second, Idle: time.Minute,
@@ -256,8 +260,8 @@ type branchTargetsAdapter struct {
 var _ gitviewapp.Targets = branchTargetsAdapter{}
 
 // Targets 列出主分支与登记分支。
-func (a branchTargetsAdapter) Targets(ctx context.Context, id space.ID) ([]gitview.Target, error) {
-	views, err := a.branches.Views(ctx, id)
+func (a branchTargetsAdapter) Targets(ctx context.Context, spaceID string) ([]gitview.Target, error) {
+	views, err := a.branches.Views(ctx, space.ID(spaceID))
 	if err != nil {
 		return nil, err
 	}

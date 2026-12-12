@@ -3,6 +3,7 @@ package e2e
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"net"
@@ -182,7 +183,7 @@ func freePort(t *testing.T) int {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 	return l.Addr().(*net.TCPAddr).Port
 }
 
@@ -258,14 +259,6 @@ func (h *harness) stopServer() {
 		log, _ := os.ReadFile(filepath.Join(h.base, "server.log"))
 		h.t.Logf("服务器日志：\n%s", log)
 	}
-}
-
-// restartServer 重启服务器，用于让服务器重新读取改写过的数据。
-func (h *harness) restartServer() {
-	h.t.Helper()
-	h.stopServer()
-	h.startServer()
-	h.waitReady()
 }
 
 func (h *harness) waitReady() {
@@ -381,7 +374,8 @@ func (h *harness) cliRaw(dir string, args ...string) (int, string) {
 	cmd.Env = h.env
 	out, err := cmd.Output()
 	code := 0
-	if exitErr, ok := err.(*exec.ExitError); ok {
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
 		code = exitErr.ExitCode()
 	} else if err != nil {
 		h.t.Fatalf("运行 eucli-cf 失败：%v", err)
@@ -580,7 +574,7 @@ func TestPortsRefresh(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 
 	refreshed := h.succeeded(wt, "ports", "refresh")
 	after := portsOf(t, refreshed["ports"])

@@ -97,7 +97,7 @@ func TestPackageBuildsVerifiedBaseArchive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer reader.Close()
+	defer func() { _ = reader.Close() }()
 	want := map[string]bool{executableName: false, gitViewName: false}
 	for _, f := range reader.File {
 		if _, ok := want[f.Name]; !ok {

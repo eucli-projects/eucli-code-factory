@@ -7,13 +7,13 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
 
 	adapter "eucli-code-factory/internal/adapter/domain"
 	branch "eucli-code-factory/internal/branch/domain"
-	port "eucli-code-factory/internal/port/domain"
 	spaceapp "eucli-code-factory/internal/space/app"
 	space "eucli-code-factory/internal/space/domain"
 )
@@ -171,24 +171,118 @@ func (a *fakeAdapter) Write(dir string, writes []adapter.Write) error {
 	return nil
 }
 
-// fakePorts 用端口领域的分配表模拟全局端口服务。
+// fakePorts 用内存分配表模拟全局端口服务：保留仍可用的、换掉被占用的、补齐缺少的、释放不再需要的。
 type fakePorts struct {
-	table    *port.Table
+	owners   map[portOwner]map[string]int
 	occupied map[int]bool
 }
 
+type portOwner struct{ space, branch string }
+
+// fakePortRange 与测试环境使用的端口范围一致。
+const (
+	fakePortFrom = 20000
+	fakePortTo   = 20099
+)
+
+func newFakePorts() *fakePorts {
+	return &fakePorts{owners: map[portOwner]map[string]int{}, occupied: map[int]bool{}}
+}
+
 func (p *fakePorts) Ensure(sp, b string, names []string) (map[string]int, error) {
-	return p.table.Ensure(port.Owner{Space: sp, Branch: b}, names, port.Range{From: 20000, To: 20099},
-		func(n int) bool { return !p.occupied[n] })
+	owner := portOwner{space: sp, branch: b}
+	want := map[string]bool{}
+	for _, name := range names {
+		want[name] = true
+	}
+	taken := map[int]bool{}
+	kept := map[string]int{}
+	for other, ports := range p.owners {
+		if other == owner {
+			continue
+		}
+		for _, port := range ports {
+			taken[port] = true
+		}
+	}
+	for name, port := range p.owners[owner] {
+		if want[name] && !p.occupied[port] {
+			kept[name] = port
+			taken[port] = true
+		}
+	}
+	missing := make([]string, 0, len(want))
+	for name := range want {
+		if _, ok := kept[name]; !ok {
+			missing = append(missing, name)
+		}
+	}
+	sort.Strings(missing)
+	candidate := fakePortFrom
+	for _, name := range missing {
+		for ; candidate <= fakePortTo && (taken[candidate] || p.occupied[candidate]); candidate++ {
+		}
+		if candidate > fakePortTo {
+			return nil, fmt.Errorf("端口范围 %d-%d 内已没有可用端口", fakePortFrom, fakePortTo)
+		}
+		kept[name] = candidate
+		taken[candidate] = true
+		candidate++
+	}
+	if len(kept) == 0 {
+		delete(p.owners, owner)
+	} else {
+		p.owners[owner] = kept
+	}
+	return clonePorts(kept), nil
 }
+
 func (p *fakePorts) Release(sp, b string) (map[string]int, error) {
-	return p.table.Release(port.Owner{Space: sp, Branch: b}), nil
+	owner := portOwner{space: sp, branch: b}
+	released := clonePorts(p.owners[owner])
+	delete(p.owners, owner)
+	return released, nil
 }
+
 func (p *fakePorts) Of(sp, b string) (map[string]int, error) {
-	return p.table.Of(port.Owner{Space: sp, Branch: b}), nil
+	return clonePorts(p.owners[portOwner{space: sp, branch: b}]), nil
 }
+
 func (p *fakePorts) OfSpace(sp string) (map[string]map[string]int, error) {
-	return p.table.OfSpace(sp), nil
+	out := map[string]map[string]int{}
+	for owner, ports := range p.owners {
+		if owner.space == sp {
+			out[owner.branch] = clonePorts(ports)
+		}
+	}
+	return out, nil
+}
+
+// state 导出全部分配，供测试断言没有遗留端口。
+func (p *fakePorts) state() []portAllocation {
+	out := make([]portAllocation, 0, len(p.owners))
+	for owner, ports := range p.owners {
+		for name, port := range ports {
+			out = append(out, portAllocation{Space: owner.space, Branch: owner.branch, Name: name, Port: port})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Port < out[j].Port })
+	return out
+}
+
+type portAllocation struct {
+	Space  string
+	Branch string
+	Name   string
+	Port   int
+}
+
+func clonePorts(ports map[string]int) map[string]int {
+	out := make(map[string]int, len(ports))
+	for name, port := range ports {
+		out[name] = port
+	}
+	return out
 }
 
 type osDirs struct{}
@@ -196,7 +290,13 @@ type osDirs struct{}
 func (osDirs) Remove(p string) error { return os.RemoveAll(p) }
 func (osDirs) RemoveIfEmpty(p string) error {
 	entries, err := os.ReadDir(p)
-	if err != nil || len(entries) > 0 {
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if len(entries) > 0 {
 		return nil
 	}
 	return os.Remove(p)
@@ -227,7 +327,7 @@ func newEnv(t *testing.T) *env {
 		Layout: space.NewLayout(root, "my-app")}
 	e := &env{sp: sp, git: newFakeGit(sp), reg: &memRegistries{state: branch.RegistryState{}},
 		adapter: &fakeAdapter{commitFiles: map[string]string{}, manifests: map[string]adapter.Manifest{}},
-		ports:   &fakePorts{table: port.NewTable(), occupied: map[int]bool{}}}
+		ports:   newFakePorts()}
 	e.git.checkout = e.adapter.commitFiles
 	e.svc = New(Deps{Spaces: &fakeSpaces{sp: sp}, Registries: e.reg, Git: e.git, Adapter: e.adapter,
 		Ports: e.ports, Dirs: osDirs{}})
@@ -367,8 +467,8 @@ func (e *env) assertNothingLeft(t *testing.T, name string) {
 	if ok, _ := (osDirs{}).Exists(e.worktree(name)); ok {
 		t.Errorf("不应留下工作树")
 	}
-	if len(e.ports.table.State()) != 0 {
-		t.Errorf("不应留下端口：%v", e.ports.table.State())
+	if len(e.ports.state()) != 0 {
+		t.Errorf("不应留下端口：%v", e.ports.state())
 	}
 }
 

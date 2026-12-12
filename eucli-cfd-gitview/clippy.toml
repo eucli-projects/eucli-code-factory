@@ -1,0 +1,6 @@
+# eucli-cfd-gitview 的 Clippy 基线：与全仓 Rust 组件保持一致。
+cognitive-complexity-threshold = 30
+
+[[disallowed-methods]]
+path = "std::thread::sleep"
+reason = "禁止阻塞式裸睡眠：请改用可中断等待（通道/事件）或异步定时（tokio::time），避免卡住子进程的 JSON 循环"
