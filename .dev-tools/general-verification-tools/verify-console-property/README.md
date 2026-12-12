@@ -9,7 +9,7 @@
 - 清单：[launch/eucli-inst-console.toml](../../../launch/eucli-inst-console.toml)，与轻量直连档完全相同：租约申请 `api`（隔离 `eucli-cfd`）与 `web`（Vite）两个命名端口，`[protect] git_clean = true`。
 - 托管进程：清单内的 `stack` 进程复用 [verify-console-light/harness.mjs](../verify-console-light/harness.mjs) 的 `supervise` 模式，铺好隔离 `eucli-cfd`、真实 Go 侧车、演示空间/分支/PR/反馈与 Vite。
 - 被测命令：`eucli-inst run -- ... verify-console-property/harness.mjs verify --seed <n> --steps <n>`；浏览器进程由验证进程自己收尾。
-- 租约结束时 Job Object 终止整个托管栈；外层仍核验端口关闭、租约归零、租约进程退净与源码工作区零污染。
+- 租约结束时 Job Object 终止整个托管栈；外层仍核验端口关闭、本次租约释放、租约进程退净与源码工作区零污染。同机其他会话的并发租约不属于本次验证，只提示不触碰。
 
 ## 状态机与覆盖
 

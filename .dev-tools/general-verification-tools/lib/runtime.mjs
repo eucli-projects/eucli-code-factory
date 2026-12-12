@@ -89,22 +89,33 @@ export function eucliInstJson(args, { cwd } = {}) {
   return parsed.data
 }
 
-/** 返回 eucli-inst 当前的活跃租约数。 */
-export function activeLeaseCount() {
-  const data = eucliInstJson(['ping'])
-  return Number(data.activeLeases)
+/** 返回 eucli-inst 当前的活跃租约清单。 */
+export function activeLeases() {
+  const data = eucliInstJson(['ls'])
+  if (!Array.isArray(data)) throw new Error(`eucli-inst ls 返回了非数组：${JSON.stringify(data)}`)
+  return data
 }
 
-/** 等待服务端活跃租约归零；释放与台账刷新之间有短暂异步窗口。 */
-export async function waitForNoActiveLeases({ timeoutMs = 15_000, intervalMs = 200 } = {}) {
+/** 返回 eucli-inst 当前的活跃租约数。 */
+export function activeLeaseCount() {
+  return activeLeases().length
+}
+
+/**
+ * 等待本次验证的租约释放；释放与台账刷新之间有短暂异步窗口。
+ * 只认自己的租约：同一台机器上还可能有别的会话持有的租约，它们不属于本次验证，也不应影响结论。
+ */
+export async function waitForLeaseReleased(leaseId, { timeoutMs = 15_000, intervalMs = 200 } = {}) {
+  if (!leaseId) throw new Error('缺少租约 ID，无法核验释放状态')
   const deadline = Date.now() + timeoutMs
-  let count = activeLeaseCount()
+  let leases = activeLeases()
   while (Date.now() < deadline) {
-    if (count === 0) return
+    if (!leases.some(item => item.leaseId === leaseId)) return
     await new Promise(resolve => setTimeout(resolve, intervalMs))
-    count = activeLeaseCount()
+    leases = activeLeases()
   }
-  throw new Error(`eucli-inst 仍有 ${count} 个活跃租约，隔离资源没有归零`)
+  const stuck = leases.filter(item => item.leaseId === leaseId)
+  throw new Error(`租约 ${leaseId} 在 ${timeoutMs}ms 内没有释放：${JSON.stringify(stuck)}`)
 }
 
 // ---------------------------------------------------------------------------

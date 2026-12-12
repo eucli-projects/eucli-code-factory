@@ -27,13 +27,13 @@
 | [lib/binaries.mjs](lib/binaries.mjs) | 按需构建并定位 `eucli-cfd`、`eucli-cf`、控制台后台、测试数据生成器与 `eucli-cfd-gitview`；深工作树自动重定向 Cargo 目标目录；桌面装配包陈旧检测、构建与 schema 快照恢复 |
 | [lib/cfd-stack.mjs](lib/cfd-stack.mjs) | 隔离 `eucli-cfd` 栈的共用启动：复制租约内二进制、setup、常驻 serve、鉴权探活 |
 | [lib/cf-client.mjs](lib/cf-client.mjs) | 真实 `eucli-cf` CLI 与带 Key 的 HTTP 接口助手 |
-| [lib/atom.mjs](lib/atom.mjs) | 四个原子共用的 `eucli-inst run` 托管调用与收尾硬核验（端口关闭、租约归零、工作区前后一致） |
+| [lib/atom.mjs](lib/atom.mjs) | 四个原子共用的 `eucli-inst run` 托管调用与收尾硬核验（端口关闭、本次租约释放、工作区前后一致；其他会话的并发租约只提示不触碰） |
 
 ## 隔离原则
 
 - 所有实机原子只在 `eucli-inst` 租约内申请随机端口与隔离目录，全程剥离外部 `EUCLI_CF_*` 环境变量。
 - 服务端口、数据目录、WebView2 缓存与单实例状态全部落在租约内；宿主机常驻 `eucli-cfd`（`:9371`）与用户默认配置目录不被访问。
-- 托管进程由 `eucli-inst` 的 Windows Job Object 持有，租约结束时整棵进程树由内核终止；验证收尾仍会主动核验端口关闭与租约归零。
+- 托管进程由 `eucli-inst` 的 Windows Job Object 持有，租约结束时整棵进程树由内核终止；验证收尾仍会主动核验端口关闭与本次租约释放。同一台机器上其他会话持有的并发租约不属于本次验证，只提示不触碰。
 - 证据写入 `eucli-inst` 证据目录，运行产物只落在系统临时目录。
 
 ## 动作编排器
