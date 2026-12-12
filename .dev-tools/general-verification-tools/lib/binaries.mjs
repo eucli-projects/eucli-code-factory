@@ -89,7 +89,8 @@ function resolveBuildCommand(command, args) {
 
 function runBuild(command, args, { cwd, env, label }) {
   const spec = resolveBuildCommand(command, args)
-  process.stdout.write(`[binaries] 构建 ${label}：${command} ${args.join(' ')}\n`)
+  // 构建进度属于诊断信息，统一走 stderr：stdout 留给 --json 的数据输出。
+  process.stderr.write(`[binaries] 构建 ${label}：${command} ${args.join(' ')}\n`)
   const result = spawnSync(spec.command, spec.args, {
     cwd,
     env,
@@ -256,12 +257,33 @@ export function restoreTauriSchemas(snapshot) {
 }
 
 /**
+ * 把既有目标目录的内容迁到短路径。跨盘时 rename 会报 EXDEV，退化为复制后删除；
+ * 目标位置若有上次留下的同名缓存，先清掉再搬。
+ */
+function moveIntoShortTarget(targetPath, shortTarget) {
+  fs.mkdirSync(shortTarget, { recursive: true })
+  for (const entry of fs.readdirSync(targetPath)) {
+    const from = path.join(targetPath, entry)
+    const to = path.join(shortTarget, entry)
+    if (fs.existsSync(to)) fs.rmSync(to, { recursive: true, force: true })
+    try {
+      fs.renameSync(from, to)
+    } catch (error) {
+      if (error.code !== 'EXDEV') throw error
+      fs.cpSync(from, to, { recursive: true })
+      fs.rmSync(from, { recursive: true, force: true })
+    }
+  }
+  fs.rmdirSync(targetPath)
+}
+
+/**
  * 准备 Cargo 目标目录。
  *
- * 深工作树路径会让链接步骤报 LNK1104：当 `src-tauri/target` 不存在时，
- * 在短临时目录建立真实目标，并用目录联接（junction）把 `src-tauri/target`
- * 指过去。构建脚本按固定路径取产物，Cargo 则写短路径，两边都成立。
- * 已存在真实目录时尊重既有缓存，不强行搬动。
+ * 深工作树路径会让链接步骤报 LNK1104。无论 `src-tauri/target` 是否已存在，
+ * 真实目标都放在短临时目录，并用目录联接（junction）把固定路径指过去：
+ * 构建脚本按固定路径取产物，Cargo 写短路径，两边都成立。
+ * 已存在的真实目录先整体迁入短路径，保留既有缓存，不再退回长路径。
  */
 function prepareCargoTarget(repoRoot) {
   const consoleDir = path.join(repoRoot, 'eucli-cf-console')
@@ -272,9 +294,13 @@ function prepareCargoTarget(repoRoot) {
     if (stat.isSymbolicLink()) {
       return { cargoTargetDir: fs.realpathSync(targetPath), linkCreated: false }
     }
-    return { cargoTargetDir: '', linkCreated: false }
+    if (!stat.isDirectory()) {
+      throw new Error(`${targetPath} 已存在但不是目录；请先清理后重试`)
+    }
+    moveIntoShortTarget(targetPath, shortTarget)
+  } else {
+    fs.mkdirSync(shortTarget, { recursive: true })
   }
-  fs.mkdirSync(shortTarget, { recursive: true })
   fs.symlinkSync(shortTarget, targetPath, 'junction')
   return { cargoTargetDir: shortTarget, linkCreated: true }
 }

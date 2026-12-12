@@ -5,7 +5,6 @@
 //
 // 全部子进程都在 eucli-inst 的 Job Object 内，租约结束时整棵树由内核终止。
 import assert from 'node:assert/strict'
-import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
@@ -17,6 +16,7 @@ import {
   startServerStack,
 } from '../lib/cfd-stack.mjs'
 import { createCfCli, gitOutput } from '../lib/cf-client.mjs'
+import { startConsoleStack } from '../lib/console-stack.mjs'
 import {
   assertRepoRoot,
   readJsonIfExists,
@@ -25,7 +25,6 @@ import {
   runProcess,
   sanitizedEnv,
   setExitCodeFrom,
-  spawnLogged,
   tailFile,
   writeJsonEvidence,
 } from '../lib/runtime.mjs'
@@ -34,7 +33,6 @@ import { isProcessAlive, listProcesses, processTree, waitForPortClosed } from '.
 const repoRoot = assertRepoRoot(repoRootFrom(import.meta.url))
 const consoleDir = path.join(repoRoot, 'eucli-cf-console')
 const STACK_STATE = 'stack-state.json'
-const DEV_ENDPOINT = 'dev-endpoint.json'
 
 const requiredEnv = name => {
   const value = String(process.env[name] || '').trim()
@@ -53,54 +51,7 @@ function leaseContext() {
     userDataDir: requiredEnv('EUCLI_INST_USER_DATA_DIR'),
     evidenceDir: process.env.EUCLI_INST_EVIDENCE_DIR || '',
     stateFile: path.join(tempDir, STACK_STATE),
-    devEndpointFile: path.join(tempDir, DEV_ENDPOINT),
   }
-}
-
-async function waitForConsoleReady(logPath, { timeoutMs = 20_000 } = {}) {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    try {
-      for (const line of fs.readFileSync(logPath, 'utf8').split(/\r?\n/)) {
-        const text = line.trim()
-        if (!text.startsWith('{')) continue
-        let frame
-        try {
-          frame = JSON.parse(text)
-        } catch {
-          continue
-        }
-        if (frame.type === 'ready' && String(frame.ipc?.url || '').startsWith('ws://127.0.0.1:')) {
-          return frame.ipc
-        }
-      }
-    } catch {
-      /* 日志还没写出来 */
-    }
-    await new Promise(resolve => setTimeout(resolve, 100))
-  }
-  throw new Error(`控制台后台在 ${timeoutMs}ms 内没有写出就绪信息\n${tailFile(logPath, 40)}`)
-}
-
-async function waitForHttp(url, { timeoutMs = 60_000 } = {}) {
-  const deadline = Date.now() + timeoutMs
-  let lastError = ''
-  while (Date.now() < deadline) {
-    try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(3000) })
-      if (response.ok) return response
-      lastError = `HTTP ${response.status}`
-    } catch (error) {
-      lastError = error.message
-    }
-    await new Promise(resolve => setTimeout(resolve, 200))
-  }
-  throw new Error(`等待 ${url} 超时：${lastError}`)
-}
-
-function writeConnectionToml(file, server, key) {
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  fs.writeFileSync(file, `server = ${JSON.stringify(server)}\nkey = ${JSON.stringify(key)}\n`, 'utf8')
 }
 
 // ---------------------------------------------------------------------------
@@ -181,56 +132,23 @@ async function supervise() {
     '--branch', branch,
   ])
 
-  // 真实控制台后台：连接配置指向隔离 eucli-cfd。
+  // 真实控制台后台与 Vite：连接配置指向隔离 eucli-cfd。
   const consoleData = path.join(ctx.dataDir, 'console')
-  writeConnectionToml(path.join(consoleData, 'connection.toml'), stack.base, stack.profile.key)
-  const consoleToken = crypto.randomBytes(24).toString('hex')
-  const consoleLog = path.join(ctx.logsDir, 'console.log')
-  const consoleBackend = spawnLogged(bins.consoleBackend, [], {
-    cwd: ctx.tempDir,
-    env: sanitizedEnv({ FW_APP_SESSION_TOKEN: consoleToken, FW_APP_DATA_DIR: consoleData }),
-    logPath: consoleLog,
-    label: 'eucli-cf-console backend',
+  const consoleStack = await startConsoleStack({
+    bins,
+    consoleDir,
+    serverBase: stack.base,
+    key: stack.profile.key,
+    consoleData,
+    tempDir: ctx.tempDir,
+    webPort: ctx.webPort,
+    logsDir: ctx.logsDir,
+    viteEntry: path.join(consoleDir, 'node_modules', 'vite', 'bin', 'vite.js'),
   })
-  const ready = await waitForConsoleReady(consoleLog)
-  writeJsonEvidence(ctx.tempDir, DEV_ENDPOINT, {
-    url: ready.url,
-    token: consoleToken,
-    dataDir: consoleData,
-  })
-
-  // Vite：仅 serve 模式启用浏览器直连适配层，缓存改道租约临时目录。
-  const viteEntry = path.join(consoleDir, 'node_modules', 'vite', 'bin', 'vite.js')
-  if (!fs.existsSync(viteEntry)) {
-    throw new Error(`找不到 Vite：${viteEntry}；请先在 eucli-cf-console 执行 pnpm install`)
-  }
-  const viteLog = path.join(ctx.logsDir, 'vite.log')
-  const vite = spawnLogged(
-    process.execPath,
-    [viteEntry, '--host', '127.0.0.1', '--port', String(ctx.webPort), '--strictPort'],
-    {
-      cwd: consoleDir,
-      env: sanitizedEnv({
-        EUCLI_CF_CONSOLE_BROWSER_DIRECT: '1',
-        EUCLI_CF_CONSOLE_VITE_CACHE_DIR: path.join(ctx.tempDir, 'vite-cache'),
-        EUCLI_CF_CONSOLE_DEV_ENDPOINT_FILE: ctx.devEndpointFile,
-      }),
-      logPath: viteLog,
-      label: 'vite',
-    },
-  )
-  await waitForHttp(`http://127.0.0.1:${ctx.webPort}/`)
-  const endpointResponse = await fetch(`http://127.0.0.1:${ctx.webPort}/__eucli_cf_console_dev_endpoint`)
-  if (!endpointResponse.ok) {
-    throw new Error(`开发端点返回 HTTP ${endpointResponse.status}：${await endpointResponse.text()}`)
-  }
-  const endpoint = await endpointResponse.json()
-  assert.equal(endpoint.url, ready.url)
-  assert.equal(endpoint.token, consoleToken)
 
   for (const [label, child, log] of [
-    ['控制台后台', consoleBackend, consoleLog],
-    ['Vite', vite, viteLog],
+    ['控制台后台', consoleStack.backend, consoleStack.consoleLog],
+    ['Vite', consoleStack.vite, consoleStack.viteLog],
   ]) {
     child.once('exit', code => {
       process.stderr.write(`[verify-console-light] ${label} 提前退出（退出码 ${code}）\n${tailFile(log, 40)}\n`)
@@ -240,8 +158,8 @@ async function supervise() {
 
   writeJsonEvidence(ctx.tempDir, STACK_STATE, {
     serverPid: stack.child.pid,
-    consolePid: consoleBackend.pid,
-    vitePid: vite.pid,
+    consolePid: consoleStack.backend.pid,
+    vitePid: consoleStack.vite.pid,
     apiPort: ctx.apiPort,
     webPort: ctx.webPort,
     spaceId: registration.id,
@@ -255,11 +173,11 @@ async function supervise() {
     feedbackId: feedback.id,
     feedbackTitle,
     consoleData,
-    consoleReadyUrl: ready.url,
+    consoleReadyUrl: consoleStack.ready.url,
   })
 
   const shutdown = () => {
-    for (const child of [vite, consoleBackend, stack.child]) {
+    for (const child of [consoleStack.vite, consoleStack.backend, stack.child]) {
       try {
         if (child.pid) process.kill(child.pid, 'SIGTERM')
       } catch {
