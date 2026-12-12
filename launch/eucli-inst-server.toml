@@ -1,0 +1,28 @@
+# 服务端 + CLI + GitView 实机验证的隔离租约清单。
+#
+# 只申请命名端口与全套隔离目录，不声明常驻进程：
+# 被测的 eucli-cfd 必须先执行 setup 再常驻 serve，启动顺序由
+# .dev-tools/general-verification-tools/verify-inst-server/server-harness.mjs 自己编排，
+# 收尾时由它结束整棵进程树。eucli-inst 负责端口分配、目录隔离与工作区零污染核验。
+version = 1
+app = "eucli-code-factory-inst-server"
+
+[resources]
+ports = ["api"]
+
+[protect]
+git_clean = true
+
+# eucli-inst 只把端口与目录注入被测命令；托管进程通过清单环境拿到同一组值。
+[env]
+EUCLI_VERIFY_BIN_DIR = "{{var.binDir}}"
+EUCLI_INST_PORT_API = "{{port.api}}"
+EUCLI_INST_DATA_DIR = "{{dir.data}}"
+EUCLI_INST_TEMP_DIR = "{{dir.temp}}"
+EUCLI_INST_LOGS_DIR = "{{dir.logs}}"
+EUCLI_INST_USER_DATA_DIR = "{{dir.user_data}}"
+
+[[process]]
+name = "stack"
+cmd = ["node", ".dev-tools/general-verification-tools/verify-inst-server/server-harness.mjs", "supervise"]
+ready = { log_regex = "STACK_READY", timeout_ms = 120000 }

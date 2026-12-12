@@ -9,6 +9,8 @@ import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 
+import { restoreTauriSchemas, snapshotTauriSchemas } from '../lib/binaries.mjs'
+
 const scriptDir = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(scriptDir, '..', '..', '..')
 const factoryDir = path.join(repoRoot, 'eucli-code-factory')
@@ -145,6 +147,14 @@ function selectSteps(only) {
   return steps.filter(step => only.includes(step.name))
 }
 
+/** 静态项失败：保留原始退出码，交由统一出口恢复被构建触碰的文件。 */
+class StepFailure extends Error {
+  constructor(message, exitCode) {
+    super(message)
+    this.exitCode = exitCode
+  }
+}
+
 function main() {
   let options
   try {
@@ -154,20 +164,32 @@ function main() {
       return
     }
     const selected = selectSteps(options.only)
-    for (const step of selected) {
-      if (step.prepare) step.prepare()
-      const result = runChild(step.command, step.args, step.cwd, step.env || process.env)
-      if (result.error) {
-        process.stdout.write(`FAIL ${step.name}（无法执行 ${step.command}：${result.error.message}）\n`)
-        process.exit(1)
+    // tauri-build（clippy:console-tauri）会重写已跟踪的 schema 文件；
+    // 静态检查不得改变工作区，检查结束后按快照恢复。
+    const schemas = snapshotTauriSchemas(repoRoot)
+    try {
+      for (const step of selected) {
+        if (step.prepare) step.prepare()
+        const result = runChild(step.command, step.args, step.cwd, step.env || process.env)
+        if (result.error) {
+          throw new StepFailure(`FAIL ${step.name}（无法执行 ${step.command}：${result.error.message}）`, 1)
+        }
+        if (result.status !== 0) {
+          throw new StepFailure(`FAIL ${step.name}（退出码 ${result.status}）`, result.status || 1)
+        }
+        process.stdout.write(`PASS ${step.name}\n`)
       }
-      if (result.status !== 0) {
-        process.stdout.write(`FAIL ${step.name}（退出码 ${result.status}）\n`)
-        process.exit(result.status || 1)
+    } finally {
+      const restored = restoreTauriSchemas(schemas)
+      if (restored.length > 0) {
+        process.stdout.write(`RESTORE tauri-schemas（${restored.length} 个文件）\n`)
       }
-      process.stdout.write(`PASS ${step.name}\n`)
     }
   } catch (error) {
+    if (error instanceof StepFailure) {
+      process.stderr.write(`${error.message}\n`)
+      process.exit(error.exitCode)
+    }
     process.stderr.write(`${String(error?.message || error)}\n\n${usage}\n`)
     process.exit(2)
   }

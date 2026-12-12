@@ -36,4 +36,5 @@ node .dev-tools/general-verification-tools/verify-static-lint/run.mjs --only gol
 - 需要 `golangci-lint` v2（可用 `GOLANGCI_LINT_BIN` 覆盖）、`cargo`/`rustfmt`/`clippy`（可用 `CARGO_BIN` 覆盖）以及 Node。
 - `console:*` 需要先安装 `eucli-cf-console` 的依赖（`pnpm --dir eucli-cf-console install`）。
 - Tauri 在编译期要求前端产物 `eucli-cf-console/dist/` 与后台二进制 `eucli-cf-console/src-tauri/binaries/` 就位。缺失时本工具会先显式打印 `PREP` 并执行 `scripts/build-backend.mjs` 与 `vite build`，再运行 Clippy；这是编译期依赖，不是跳过检查。
+- Tauri 的 `build.rs`（`tauri-build`）会重写已跟踪的 `src-tauri/gen/schemas/*.json`。本工具在检查前快照这些文件、结束后按快照恢复并打印 `RESTORE tauri-schemas`，保证静态检查不改变工作区。
 - Windows 上工作树路径过长会让 Cargo 链接报 `LNK1104`。本工具按仓库根路径取短哈希，把 `CARGO_TARGET_DIR` 指到系统临时目录（已设置时尊重环境变量），不写死任何本机路径。
