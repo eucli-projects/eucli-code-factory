@@ -14,8 +14,12 @@ export default defineConfig({
     // 不监听 src-tauri：里面是 Rust 编译产物，Tauri 编译时会锁住文件，
     // vite 的监听碰到被锁的 exe 会以 EBUSY 崩溃，把开发服务器一起带走。
     watch: {
-      ignored: ['**/src-tauri/**'],
+      ignored: ['**/src-tauri/**', '**/dist/**', '**/dist-app/**', '**/.tmp/**'],
     },
+  },
+  // 依赖预构建只从界面入口出发，避免扫描构建产物与临时目录。
+  optimizeDeps: {
+    entries: ['index.html'],
   },
   envPrefix: ['VITE_', 'TAURI_'],
   build: {

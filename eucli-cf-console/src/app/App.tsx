@@ -1,5 +1,4 @@
 import * as React from 'react'
-import { getCurrentWindow } from '@tauri-apps/api/window'
 import type { Call } from '../api/methods.ts'
 import { useBackend } from '../backend/BackendProvider.tsx'
 import type { BackendError } from '../backend/errors.ts'
@@ -18,8 +17,6 @@ import type { Route, SpaceTab } from './route.ts'
 import { routeForCommand } from './route.ts'
 import { Sidebar } from './Sidebar.tsx'
 import { Topbar } from './Topbar.tsx'
-
-const appWindow = getCurrentWindow()
 
 /** App 是界面的外框：路由、导航与顶栏。 */
 export function App(): JSX.Element {
@@ -195,11 +192,11 @@ function Shell(props: { call: Call }): JSX.Element {
       <Topbar
         location={describeLocation(route, spaceTitle)}
         standalone={launchInfo.standalone}
-        onStartDragging={() => appWindow.startDragging()}
+        onStartDragging={() => shell.startDragging()}
         onOpenConnection={() => navigate({ page: 'connection' })}
         windowActions={{
-          minimize: () => appWindow.minimize(),
-          toggleMaximize: () => appWindow.toggleMaximize(),
+          minimize: () => shell.minimizeWindow(),
+          toggleMaximize: () => shell.toggleMaximizeWindow(),
           closeToTray: () => shell.hideToTray(),
         }}
       />

@@ -1,0 +1,25 @@
+{
+  "$comment": "治理棘轮基线：useEffect、前端原生定时器与业务层宿主导入的存量计数，只降不升。新增违规会被 eslint.config.mjs 拦截；计数下降后必须同步收紧本文件，由 governanceRatchet.contract.test.mjs 校验。",
+  "useEffect": {
+    "src/app/App.tsx": 6,
+    "src/backend/BackendProvider.tsx": 2,
+    "src/hooks/useGitData.ts": 3,
+    "src/hooks/usePolling.ts": 3,
+    "src/pages/ConnectionPage.tsx": 1,
+    "src/pages/GuidesPage.tsx": 2,
+    "src/pages/space/GitTab.tsx": 2,
+    "src/pages/SpacePage.tsx": 1,
+    "src/pages/space/git/ChangesPanel.tsx": 1,
+    "src/pages/space/git/FileDiffView.tsx": 1,
+    "src/pages/space/git/HistoryPanel.tsx": 1,
+    "src/ui/AsyncButton.tsx": 1,
+    "src/ui/Dialog.tsx": 2,
+    "src/ui/Menu.tsx": 1,
+    "src/ui/Toast.tsx": 1
+  },
+  "timers": {
+    "src/pages/space/git/ChangesPanel.tsx": 1,
+    "src/ui/Toast.tsx": 1
+  },
+  "hostImports": {}
+}

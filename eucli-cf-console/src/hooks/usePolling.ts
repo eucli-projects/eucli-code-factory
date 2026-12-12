@@ -94,10 +94,10 @@ export function usePolling<T>(fetcher: () => Promise<T>, intervalMs: number, key
           // 在途期间被要求再跑（含 key 切换）时，无论本次结果是否已作废都要补跑，否则新 key 永远等不到请求。
           if (state.again) {
             state.again = false
-            runRef.current()
-            return
+            void runRef.current()
+          } else if (state.generation === seq) {
+            schedule()
           }
-          if (state.generation === seq) schedule()
         }
       })()
     }

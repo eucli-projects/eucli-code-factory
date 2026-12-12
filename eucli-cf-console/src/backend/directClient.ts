@@ -21,6 +21,15 @@ type PendingRequest = {
   timer: ReturnType<typeof setTimeout>
 }
 
+/** IncomingFrame 是后台小进程经 websocket 发来的响应帧；未知字段按 unknown 处理。 */
+type IncomingFrame = {
+  type?: unknown
+  id?: unknown
+  ok?: unknown
+  result?: unknown
+  error?: { code?: unknown; message?: unknown }
+}
+
 const OPEN_TIMEOUT_MS = 15_000
 const REQUEST_TIMEOUT_MS = 30_000
 const RECONNECT_DELAY_MS = 300
@@ -157,8 +166,8 @@ class ConsoleDirectClient implements DirectClient {
   }
 
   private handleMessage(event: MessageEvent) {
-    let frame: any = null
-    try { frame = JSON.parse(String(event.data)) } catch { return }
+    let frame: IncomingFrame | null = null
+    try { frame = JSON.parse(String(event.data)) as IncomingFrame } catch { return }
     if (!frame || frame.type !== 'response') return
     const id = String(frame.id || '')
     const entry = this.pending.get(id)

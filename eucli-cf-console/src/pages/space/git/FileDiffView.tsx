@@ -98,7 +98,6 @@ export function useFileContents(
       cancelled = true
     }
     // changes 的内容由 key 覆盖，这里只按 key 变化重取。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
 
   return state
