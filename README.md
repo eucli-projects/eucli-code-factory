@@ -17,7 +17,7 @@
 | [eucli-code-factory 架构](eucli-code-factory/docs/架构.md) | Go 服务端/CLI/控制台后台的分层、模块、基础设施与内嵌指南镜像说明 | 开发或排查 `eucli-cfd` / `eucli-cf` / `eucli-cfd-gitview` 时 |
 | [eucli-cf-console 桌面控制台](eucli-cf-console/README.md) | `fast-window` 客户端结构、Git 视图、构建命令与多实例启动配置 | 开发、构建或调试桌面控制台时 |
 | [eucli-cfd 发布打包工具](.dev-tools/release/eucli-cfd/README.md) | 服务器与 Git 视图子进程的正式构建、基础包打包与版本号管理 | 构建发布包或调整发布版本时 |
-| [开发工具与验证原子](.dev-tools/README.md) | 适配器清单、发版工具与跨组件静态验证（统一 lint、密钥扫描、`eucli-run.json` 动作编排） | 修改 `.dev-tools/` 或运行 `verify-static` / `verify-unit` 时 |
+| [开发工具与验证原子](.dev-tools/README.md) | 适配器清单、发版工具与跨组件验证：统一 lint、密钥扫描、`eucli-inst` 租约内的服务端/CLI/GitView 与两档控制台实机验证、`eucli-run.json` 动作编排 | 修改 `.dev-tools/` 或运行 `verify-static` / `verify-unit` / `verify-e2e` 时 |
 
 ## 仓库组成
 
@@ -27,10 +27,10 @@
 - `eucli-cfd-gitview/`：Rust 只读 Git 视图子进程，随 `eucli-cfd` 同目录运行与打包。
 - `eucli-cf-console/`：Tauri v2 + React 桌面控制台。
 - `.dev-tools/release/eucli-cfd/`：服务端打包与版本管理工具（版本单一来源为根目录 `release.json`）。
-- `.dev-tools/general-verification-tools/`：零依赖 Node ESM 验证工具（统一静态检查、静态密钥扫描与 `eucli-run.json` 动作编排）。
+- `.dev-tools/general-verification-tools/`：零依赖 Node ESM 验证工具（统一静态检查、静态密钥扫描、`eucli-inst` 租约内的全栈隔离实机验证与 `eucli-run.json` 动作编排）。
 
 <!-- edm-dep: release.json @ eafa29806a72 -->
-<!-- edm-dep: eucli-run.json @ 49c3e2d739d4 -->
+<!-- edm-dep: eucli-run.json @ 1bae25e7e746 -->
 <!-- edm-dep: fw-app.json @ b6606e84b837 -->
 <!-- edm-dep: eucli-code-factory/go.mod @ 5a7a2dab6410 -->
 <!-- edm-dep: eucli-cfd-gitview/Cargo.toml @ 0c5079047253 -->

@@ -97,3 +97,23 @@ test('版本校验动作校验五处版本目标并输出三段版本号', () =>
   assert.match(result.currentVersion, /^\d+\.\d+\.\d+$/)
   assert.deepEqual(result.files.map(file => file.version), Array(5).fill(result.currentVersion))
 })
+
+test('浏览器直连适配层只在受控 serve 模式注册', () => {
+  const viteConfig = readFileSync(path.join(appDir, 'vite.config.ts'), 'utf8')
+  assert.match(viteConfig, /EUCLI_CF_CONSOLE_BROWSER_DIRECT === '1'/, '必须由环境变量显式开启')
+  assert.match(viteConfig, /EUCLI_CF_CONSOLE_VITE_CACHE_DIR/, 'Vite 缓存必须改道到租约目录变量')
+  assert.match(viteConfig, /apply: 'serve'/, '开发端点插件必须只作用于 serve')
+  assert.match(viteConfig, /\/__eucli_cf_console_dev_endpoint/, '必须注册只读开发端点')
+
+  for (const name of ['core.ts', 'event.ts', 'window.ts', 'endpoint.ts']) {
+    const file = path.join(appDir, 'src', 'shell', 'browserDirect', name)
+    assert.equal(existsSync(file), true, `浏览器直连适配层缺少 ${name}`)
+  }
+  const adapter = ['core.ts', 'event.ts', 'window.ts', 'endpoint.ts']
+    .map(name => readFileSync(path.join(appDir, 'src', 'shell', 'browserDirect', name), 'utf8'))
+    .join('\n')
+  assert.equal(/from ['"]@tauri-apps\//.test(adapter), false, '适配层自身不得再导入 @tauri-apps')
+  assert.match(viteConfig, /@tauri-apps\/api\/core/, '必须替换 core')
+  assert.match(viteConfig, /@tauri-apps\/api\/event/, '必须替换 event')
+  assert.match(viteConfig, /@tauri-apps\/api\/window/, '必须替换 window')
+})

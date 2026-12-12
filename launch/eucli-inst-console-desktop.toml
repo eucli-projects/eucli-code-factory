@@ -1,0 +1,25 @@
+# Console 完整静默桌面档的隔离租约清单。
+#
+# 只申请 WebView2 的 CDP 端口；桌面装配副本、WebView2 缓存与单实例状态
+# 全部落在租约目录内，由 verify-console-desktop-silent/harness.mjs 注入。
+version = 1
+app = "eucli-code-factory-inst-console-desktop"
+
+[resources]
+ports = ["cdp"]
+
+[protect]
+git_clean = true
+
+[env]
+EUCLI_VERIFY_APP_DIR = "{{var.appDir}}"
+EUCLI_INST_PORT_CDP = "{{port.cdp}}"
+EUCLI_INST_DATA_DIR = "{{dir.data}}"
+EUCLI_INST_TEMP_DIR = "{{dir.temp}}"
+EUCLI_INST_LOGS_DIR = "{{dir.logs}}"
+EUCLI_INST_USER_DATA_DIR = "{{dir.user_data}}"
+
+[[process]]
+name = "stack"
+cmd = ["node", ".dev-tools/general-verification-tools/verify-console-desktop-silent/harness.mjs", "supervise"]
+ready = { log_regex = "STACK_READY", timeout_ms = 180000 }

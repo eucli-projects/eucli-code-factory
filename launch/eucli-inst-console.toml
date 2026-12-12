@@ -1,0 +1,28 @@
+# Console 轻量界面直连档的隔离租约清单。
+#
+# api 供隔离 eucli-cfd 使用，web 供 Vite 使用；控制台后台固定监听 127.0.0.1:0，
+# 浏览器 CDP 端口由 Chromium/Edge 的 DevToolsActivePort 自行给出，都不需要预分配。
+# 进程栈由 verify-console-light/harness.mjs 按“先 seed、后启动界面”的顺序编排。
+version = 1
+app = "eucli-code-factory-inst-console"
+
+[resources]
+ports = ["api", "web"]
+
+[protect]
+git_clean = true
+
+# 托管进程拿不到被测命令才有的端口注入，统一在清单里补齐。
+[env]
+EUCLI_VERIFY_BIN_DIR = "{{var.binDir}}"
+EUCLI_INST_PORT_API = "{{port.api}}"
+EUCLI_INST_PORT_WEB = "{{port.web}}"
+EUCLI_INST_DATA_DIR = "{{dir.data}}"
+EUCLI_INST_TEMP_DIR = "{{dir.temp}}"
+EUCLI_INST_LOGS_DIR = "{{dir.logs}}"
+EUCLI_INST_USER_DATA_DIR = "{{dir.user_data}}"
+
+[[process]]
+name = "stack"
+cmd = ["node", ".dev-tools/general-verification-tools/verify-console-light/harness.mjs", "supervise"]
+ready = { log_regex = "STACK_READY", timeout_ms = 300000 }
