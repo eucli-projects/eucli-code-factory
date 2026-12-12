@@ -7,7 +7,7 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
 use crate::content::Content;
-use crate::{repo, status};
+use crate::{path, repo, status};
 
 /// 要看的是哪一种改动。
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -157,6 +157,9 @@ impl Reader {
     }
 
     fn pair(&self, path: &str, old_path: &str) -> Result<(Content, Content)> {
+        // 单个与批量都经过这里：路径防线只有一处，批量里的非法路径只影响该项。
+        let path = path::validate(path)?;
+        let old_path = path::validate(old_path)?;
         match self.side {
             Side::Commit => {
                 let before = match self.parent {

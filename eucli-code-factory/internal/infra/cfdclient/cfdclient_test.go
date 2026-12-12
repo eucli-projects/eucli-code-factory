@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"eucli-code-factory/internal/api"
 )
@@ -34,6 +35,22 @@ func TestMaskKey(t *testing.T) {
 	for key, want := range cases {
 		if got := MaskKey(key); got != want {
 			t.Errorf("MaskKey(%q) = %q，应为 %q", key, got, want)
+		}
+	}
+	// 非 ASCII Key 曾按字节截取，会切在半个字符上产生非法 UTF-8。
+	unicodeCases := map[string]string{
+		"密钥":    "**",
+		"密钥密钥":  "****",
+		"密钥密钥密": "密钥密钥********",
+		"🙂🙂🙂🙂🙂": "🙂🙂🙂🙂********",
+	}
+	for key, want := range unicodeCases {
+		got := MaskKey(key)
+		if got != want {
+			t.Errorf("MaskKey(%q) = %q，应为 %q", key, got, want)
+		}
+		if !utf8.ValidString(got) {
+			t.Errorf("MaskKey(%q) = %q 不是合法 UTF-8", key, got)
 		}
 	}
 }

@@ -153,15 +153,23 @@ func (r *runner) run(args []string) (int, error) {
 	}
 }
 
-// flags 解析子命令参数，并检查位置参数的个数范围。选项可以写在位置参数前后；"--" 之后全部是位置参数。
+// flags 解析子命令参数，并检查位置参数的个数范围。选项可以写在位置参数前后；首个 "--" 之后全部是位置参数。
+// 先按首个 "--" 切分再解析，终止符不会被误当作某个选项的取值。
 func flags(name string, args []string, minArgs, maxArgs int, define func(*flag.FlagSet)) ([]string, error) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	if define != nil {
 		define(fs)
 	}
+	var tail []string
+	for i, arg := range args {
+		if arg == "--" {
+			args, tail = args[:i], args[i+1:]
+			break
+		}
+	}
 	var pos []string
-	for {
+	for len(args) > 0 {
 		if err := fs.Parse(args); err != nil {
 			return nil, fmt.Errorf("%s：%w\n%s", name, err, usage)
 		}
@@ -169,12 +177,14 @@ func flags(name string, args []string, minArgs, maxArgs int, define func(*flag.F
 		if len(rest) == 0 {
 			break
 		}
-		if i := len(args) - len(rest) - 1; i >= 0 && args[i] == "--" {
-			pos = append(pos, rest...)
-			break
+		if len(rest) < len(args) {
+			args = rest
+			continue
 		}
+		// 一个选项也没消费：第一个参数是位置参数，收下后继续解析后面的选项。
 		pos, args = append(pos, rest[0]), rest[1:]
 	}
+	pos = append(pos, tail...)
 	if len(pos) < minArgs || (maxArgs >= 0 && len(pos) > maxArgs) {
 		return nil, fmt.Errorf("%s 的参数个数不对\n%s", name, usage)
 	}

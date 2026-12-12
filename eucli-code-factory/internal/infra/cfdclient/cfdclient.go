@@ -46,12 +46,14 @@ func ValidateServer(server string) error {
 	return nil
 }
 
-// MaskKey 打码显示 Key：长度 ≤ 4 时全部打成 *；否则保留前 4 位，后接 8 个 *。
+// MaskKey 打码显示 Key：不超过 4 个字符时全部打成 *；否则保留前 4 个字符，后接 8 个 *。
+// 按 Unicode 码点截取，Key 含中文或 Emoji 时也不会截断在半个字符上。
 func MaskKey(key string) string {
-	if len(key) <= 4 {
-		return strings.Repeat("*", len(key))
+	runes := []rune(key)
+	if len(runes) <= 4 {
+		return strings.Repeat("*", len(runes))
 	}
-	return key[:4] + strings.Repeat("*", 8)
+	return string(runes[:4]) + strings.Repeat("*", 8)
 }
 
 // New 创建调用服务器的客户端：每个请求携带 Authorization: Bearer <key> 与接口版本头。

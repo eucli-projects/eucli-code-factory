@@ -1,14 +1,15 @@
-// 验证原子的统一收口：同一套 eucli-inst 托管调用、端口关闭核验、租约归零与工作区前后比对。
+// 验证原子的统一收口：同一套 eucli-inst 托管调用、端口关闭核验、本次租约释放与工作区前后比对。
 // 三个 run.mjs 只保留各自的构建准备与用法说明。
 import assert from 'node:assert/strict'
 import process from 'node:process'
 import { spawn } from 'node:child_process'
 
 import {
+  activeLeases,
   assertGitUnchanged,
   gitStatus,
   sanitizedEnv,
-  waitForNoActiveLeases,
+  waitForLeaseReleased,
 } from './runtime.mjs'
 import { listProcesses, waitForPortClosed } from './process-probe.mjs'
 
@@ -67,7 +68,8 @@ export function runManagedProcess({
 
 /**
  * 验证结束后的硬核验：被测命令成功、零污染通过、租约端口全部关闭、
- * 活跃租约归零、源码工作区与验证前一致。
+ * 本次租约释放、源码工作区与验证前一致。
+ * 同机其他会话可能持有自己的租约，只提示不触碰，也不影响本次结论。
  */
 export async function verifyManagedFinish({ repoRoot, before, summary, label }) {
   assert.equal(summary.commandExit, 0, '被测命令应以 0 退出')
@@ -77,7 +79,12 @@ export async function verifyManagedFinish({ repoRoot, before, summary, label }) 
   for (const [name, port] of Object.entries(summary.ports || {})) {
     await waitForPortClosed(port, { timeoutMs: 15_000, label: `租约端口 ${name}=${port}` })
   }
-  await waitForNoActiveLeases()
+  await waitForLeaseReleased(summary.leaseId)
+  const foreign = activeLeases().filter(item => item.leaseId !== summary.leaseId)
+  if (foreign.length > 0) {
+    const names = foreign.map(item => `${item.leaseId}(${item.name || item.app})`).join('、')
+    process.stdout.write(`[${label}] 检测到 ${foreign.length} 个其他会话的并发租约：${names}；不属于本次验证，未触碰\n`)
+  }
 
   // 租约目录可能已被回收，但残留进程的可执行文件路径仍带着租约 ID。
   const leaseTag = String(summary.leaseId || '').toLowerCase()

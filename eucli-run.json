@@ -29,6 +29,7 @@
     "atom-secret-scan": "node .dev-tools/general-verification-tools/verify-secret-scan/run.mjs",
     "atom-inst-server": "node .dev-tools/general-verification-tools/verify-inst-server/run.mjs",
     "atom-console-light": "node .dev-tools/general-verification-tools/verify-console-light/run.mjs",
+    "atom-console-property": "node .dev-tools/general-verification-tools/verify-console-property/run.mjs",
     "atom-console-desktop-silent": "node .dev-tools/general-verification-tools/verify-console-desktop-silent/run.mjs",
     "atom-api-drift": "pnpm --dir eucli-cf-console run check:api",
     "atom-test-go-unit": "go -C eucli-code-factory test -short ./...",
@@ -38,8 +39,10 @@
     "atom-test-tools": "go -C .dev-tools/release/eucli-cfd test ./...",
     "atom-test-secret-scan": "node --test \".dev-tools/general-verification-tools/verify-secret-scan/**/*.test.mjs\"",
     "atom-test-console-governance": "node --test \"eucli-cf-console/src/contracts/**/*.test.mjs\"",
+    "atom-test-property": "node .dev-tools/general-verification-tools/verify-property-tests/run.mjs",
     "verify-static": "node .dev-tools/general-verification-tools/run-eucli-actions.mjs atom-static-lint atom-secret-scan version-check",
-    "verify-unit": "node .dev-tools/general-verification-tools/run-eucli-actions.mjs atom-test-go-unit atom-test-gitview atom-test-console atom-test-tools atom-test-secret-scan atom-test-console-governance",
+    "verify-unit": "node .dev-tools/general-verification-tools/run-eucli-actions.mjs atom-test-go-unit atom-test-gitview atom-test-console atom-test-tools atom-test-secret-scan atom-test-console-governance atom-test-property",
+    "verify-console-fast": "node .dev-tools/general-verification-tools/run-eucli-actions.mjs atom-console-light atom-console-property",
     "verify-e2e": "node .dev-tools/general-verification-tools/run-eucli-actions.mjs atom-inst-server atom-console-light atom-console-desktop-silent"
   }
 }
