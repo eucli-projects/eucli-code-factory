@@ -10,7 +10,7 @@ import {
   sanitizedEnv,
   waitForNoActiveLeases,
 } from './runtime.mjs'
-import { waitForPortClosed } from './process-probe.mjs'
+import { listProcesses, waitForPortClosed } from './process-probe.mjs'
 
 /** 启动 `eucli-inst run ... --json -- <command>`，转发被测命令输出并解析结果。 */
 export function runManagedProcess({
@@ -78,6 +78,17 @@ export async function verifyManagedFinish({ repoRoot, before, summary, label }) 
     await waitForPortClosed(port, { timeoutMs: 15_000, label: `租约端口 ${name}=${port}` })
   }
   await waitForNoActiveLeases()
+
+  // 租约目录可能已被回收，但残留进程的可执行文件路径仍带着租约 ID。
+  const leaseTag = String(summary.leaseId || '').toLowerCase()
+  if (leaseTag) {
+    const leftovers = listProcesses().filter(entry => entry.path.toLowerCase().includes(leaseTag))
+    assert.deepEqual(
+      leftovers.map(entry => `${entry.pid}:${entry.path}`),
+      [],
+      '租约进程树必须退净',
+    )
+  }
   assertGitUnchanged(before, gitStatus(repoRoot), '源码工作区')
 }
 
