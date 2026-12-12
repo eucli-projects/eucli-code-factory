@@ -66,6 +66,7 @@
 | `pnpm build:app:dev` | 完整生成本地 dev app 容器 `dist-app/v5-windows-dev/` |
 | `pnpm tauri:dev` | 开发启动应用：按启动配置对齐前端端口后再拉起 tauri |
 | `pnpm test` | 运行应用内脚本测试（含 `check:api`） |
+| `pnpm test:property` | 运行 `fast-check` 属性测试（固定种子 `20261212`） |
 | `pnpm gen:api` | 由 `../eucli-code-factory/api/openapi.yaml` 生成界面用的接口类型 `src/api/schema.gen.ts` |
 | `pnpm check:api` | 校验生成的接口类型与 `openapi.yaml` 无漂移 |
 
