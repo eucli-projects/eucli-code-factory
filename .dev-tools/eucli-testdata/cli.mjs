@@ -141,9 +141,9 @@ function parseGenerateArgs(argv) {
   return { help: false, options }
 }
 
-function describeTopic(topic) {
+function describeTopic(name, topic) {
   const requires = topic.requires?.length ? `（依赖 ${topic.requires.join('、')}）` : ''
-  return `  ${topic.kind.padEnd(8)} ${topic.description}${requires}`
+  return `  ${name.padEnd(16)} [${topic.kind.padEnd(8)}] ${topic.description}${requires}`
 }
 
 function printCatalog() {
@@ -154,12 +154,12 @@ function printCatalog() {
     process.stdout.write(`  ${name.padEnd(10)} ${topics}\n`)
   }
   process.stdout.write(`\n主题：\n`)
-  for (const topic of Object.values(doc.topics)) printTopicLine(topic)
+  for (const [name, topic] of Object.entries(doc.topics)) printTopicLine(name, topic)
   process.stdout.write(`\n默认种子 ${doc.defaultSeed}；默认计数 ${doc.defaultCount}；计数范围 ${doc.countRange.min}-${doc.countRange.max}\n`)
 }
 
-function printTopicLine(topic) {
-  const line = describeTopic(topic)
+function printTopicLine(name, topic) {
+  const line = describeTopic(name, topic)
   process.stdout.write(`${line}\n`)
 }
 

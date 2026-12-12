@@ -37,6 +37,11 @@ test('list --json 输出稳定清单', () => {
   for (const topic of ['gitview', 'adapter', 'server-state', 'dirty-worktree', 'bulk-random', 'corrupt-adapter', 'corrupt-space']) {
     assert.ok(doc.topics[topic], `清单缺少 ${topic}`)
   }
+  const plain = spawnSync(process.execPath, [cli, 'list'], { encoding: 'utf8' })
+  assert.equal(plain.status, 0, plain.stderr)
+  for (const topic of Object.keys(doc.topics)) {
+    assert.ok(plain.stdout.includes(topic), `list 文本清单缺少主题名 ${topic}`)
+  }
 })
 
 test('预设解析与依赖补齐', () => {
