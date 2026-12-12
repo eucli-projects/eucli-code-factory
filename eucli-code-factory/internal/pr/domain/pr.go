@@ -2,6 +2,7 @@
 package domain
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"sort"
@@ -278,7 +279,7 @@ func (b *Board) findIndex(selector string) (int, error) {
 	}
 	name, nameErr := branch.ParseName(selector)
 	if nameErr != nil {
-		return -1, fmt.Errorf("无法定位 PR %q：既不是 PR 编号（%v），也不是分支名（%v）", selector, idErr, nameErr)
+		return -1, fmt.Errorf("无法定位 PR %q：既不是 PR 编号，也不是分支名：%w", selector, errors.Join(idErr, nameErr))
 	}
 	key := name.String()
 	best, bestSeq := -1, 0
@@ -349,81 +350,119 @@ func (b *Board) Update(selector string, in UpdateInput, now time.Time) (PR, erro
 	if item.Status == StatusMerged {
 		return PR{}, fmt.Errorf("PR %s 已合并，不可再修改", item.ID)
 	}
+	values, err := validateUpdate(in)
+	if err != nil {
+		return PR{}, err
+	}
+	if err := b.checkStatusTransition(idx, item, in, values.target); err != nil {
+		return PR{}, err
+	}
+	if err := checkContentEditable(item, in, values.target); err != nil {
+		return PR{}, err
+	}
+	applyUpdate(&item, in, values, now)
+	b.items[idx] = item
+	return clonePR(item), nil
+}
 
-	var target Status
+// updateValues 保存更新输入里字段校验通过后的值。
+type updateValues struct {
+	target      Status
+	title       string
+	description string
+	note        string
+}
+
+// validateUpdate 校验更新输入里的字段取值。
+func validateUpdate(in UpdateInput) (updateValues, error) {
+	var out updateValues
+	var err error
 	if in.Status != nil {
-		if target, err = ParseStatus(string(*in.Status)); err != nil {
-			return PR{}, err
+		if out.target, err = ParseStatus(string(*in.Status)); err != nil {
+			return updateValues{}, err
 		}
 	}
-	var title, description, note string
 	if in.Title != nil {
-		if title, err = ValidateTitle(*in.Title); err != nil {
-			return PR{}, err
+		if out.title, err = ValidateTitle(*in.Title); err != nil {
+			return updateValues{}, err
 		}
 	}
 	if in.Description != nil {
-		if description, err = ValidateDescription(*in.Description); err != nil {
-			return PR{}, err
+		if out.description, err = ValidateDescription(*in.Description); err != nil {
+			return updateValues{}, err
 		}
 	}
 	if in.Commit != nil {
 		if err := branch.ValidateCommit(*in.Commit); err != nil {
-			return PR{}, err
+			return updateValues{}, err
 		}
 	}
 	if in.Note != nil {
-		if note, err = ValidateNote(*in.Note); err != nil {
-			return PR{}, err
+		if out.note, err = ValidateNote(*in.Note); err != nil {
+			return updateValues{}, err
 		}
 	}
+	return out, nil
+}
 
+// checkStatusTransition 校验状态变更是否符合状态机。
+func (b *Board) checkStatusTransition(idx int, item PR, in UpdateInput, target Status) error {
+	if in.Status == nil {
+		return nil
+	}
+	if target == item.Status {
+		return fmt.Errorf("PR %s 已是 %s 状态，无需重复变更", item.ID, item.Status)
+	}
+	switch target {
+	case StatusMerged, StatusClosed:
+		if item.Status != StatusOpen {
+			return fmt.Errorf("PR %s 当前为 %s 状态，只有 open 的 PR 才能变更为 %s", item.ID, item.Status, target)
+		}
+	case StatusOpen:
+		if item.Status != StatusClosed {
+			return fmt.Errorf("PR %s 当前为 %s 状态，只有 closed 的 PR 才能重新打开", item.ID, item.Status)
+		}
+		for i := range b.items {
+			if i != idx && b.items[i].Branch == item.Branch && b.items[i].Status == StatusOpen {
+				return fmt.Errorf("分支 %s 已有待处理的 PR %s，不能重新打开 %s", item.Branch, b.items[i].ID, item.ID)
+			}
+		}
+	}
+	return nil
+}
+
+// checkContentEditable 校验标题、描述与提交只在 open 状态可改。
+func checkContentEditable(item PR, in UpdateInput, target Status) error {
+	if in.Title == nil && in.Description == nil && in.Commit == nil {
+		return nil
+	}
+	result := item.Status
 	if in.Status != nil {
-		if target == item.Status {
-			return PR{}, fmt.Errorf("PR %s 已是 %s 状态，无需重复变更", item.ID, item.Status)
-		}
-		switch target {
-		case StatusMerged, StatusClosed:
-			if item.Status != StatusOpen {
-				return PR{}, fmt.Errorf("PR %s 当前为 %s 状态，只有 open 的 PR 才能变更为 %s", item.ID, item.Status, target)
-			}
-		case StatusOpen:
-			if item.Status != StatusClosed {
-				return PR{}, fmt.Errorf("PR %s 当前为 %s 状态，只有 closed 的 PR 才能重新打开", item.ID, item.Status)
-			}
-			for i := range b.items {
-				if i != idx && b.items[i].Branch == item.Branch && b.items[i].Status == StatusOpen {
-					return PR{}, fmt.Errorf("分支 %s 已有待处理的 PR %s，不能重新打开 %s", item.Branch, b.items[i].ID, item.ID)
-				}
-			}
-		}
+		result = target
 	}
-
-	if in.Title != nil || in.Description != nil || in.Commit != nil {
-		result := item.Status
-		if in.Status != nil {
-			result = target
-		}
-		if result != StatusOpen {
-			return PR{}, fmt.Errorf("PR %s 不在 open 状态，不能修改标题、描述或提交", item.ID)
-		}
+	if result != StatusOpen {
+		return fmt.Errorf("PR %s 不在 open 状态，不能修改标题、描述或提交", item.ID)
 	}
+	return nil
+}
 
+// applyUpdate 把校验通过的字段写入 PR。
+func applyUpdate(item *PR, in UpdateInput, values updateValues, now time.Time) {
 	if in.Title != nil {
-		item.Title = title
+		item.Title = values.title
 	}
 	if in.Description != nil {
-		item.Description = description
+		item.Description = values.description
 	}
 	if in.Commit != nil {
 		item.Commit = *in.Commit
 	}
 	if in.Note != nil {
-		item.Note = note
+		item.Note = values.note
 	}
 	if in.Status != nil {
-		item.Status = target
-		if target == StatusOpen {
+		item.Status = values.target
+		if values.target == StatusOpen {
 			item.ClosedAt = nil
 		} else {
 			closedAt := now
@@ -431,8 +470,6 @@ func (b *Board) Update(selector string, in UpdateInput, now time.Time) (PR, erro
 		}
 	}
 	item.UpdatedAt = now
-	b.items[idx] = item
-	return clonePR(item), nil
 }
 
 func clonePR(item PR) PR {

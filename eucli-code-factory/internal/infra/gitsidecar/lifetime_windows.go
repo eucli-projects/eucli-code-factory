@@ -35,7 +35,7 @@ func bindLifetime(cmd *exec.Cmd) (func(), error) {
 		_ = windows.CloseHandle(job)
 		return nil, fmt.Errorf("打开子进程失败：%w", err)
 	}
-	defer windows.CloseHandle(h)
+	defer func() { _ = windows.CloseHandle(h) }()
 	if err := windows.AssignProcessToJobObject(job, h); err != nil {
 		_ = windows.CloseHandle(job)
 		return nil, fmt.Errorf("把子进程放入作业对象失败：%w", err)

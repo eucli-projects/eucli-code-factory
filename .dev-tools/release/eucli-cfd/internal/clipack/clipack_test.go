@@ -96,7 +96,7 @@ func TestPackageProducesThreeAssets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer reader.Close()
+	defer func() { _ = reader.Close() }()
 	if len(reader.File) != 1 || reader.File[0].Name != executableName {
 		t.Fatalf("压缩包应只含 %s", executableName)
 	}

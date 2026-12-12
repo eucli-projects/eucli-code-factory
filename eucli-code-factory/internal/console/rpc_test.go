@@ -3,6 +3,7 @@ package console
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"regexp"
@@ -57,13 +58,16 @@ func startServe(t *testing.T) (ready *lockedBuffer, wsURL string) {
 
 // isClosedErr 判断是否是监听被关闭导致的错误。
 func isClosedErr(err error) bool {
-	return err == http.ErrServerClosed || strings.Contains(err.Error(), "use of closed network connection")
+	return errors.Is(err, http.ErrServerClosed) || strings.Contains(err.Error(), "use of closed network connection")
 }
 
 // dial 用令牌连接并返回连接。
 func dial(t *testing.T, wsURL string) *websocket.Conn {
 	t.Helper()
-	conn, _, err := websocket.DefaultDialer.Dial(wsURL+"?token=tk", nil)
+	conn, resp, err := websocket.DefaultDialer.Dial(wsURL+"?token=tk", nil)
+	if resp != nil && resp.Body != nil {
+		_ = resp.Body.Close()
+	}
 	if err != nil {
 		t.Fatalf("拨号失败：%v", err)
 	}

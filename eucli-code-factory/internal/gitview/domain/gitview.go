@@ -5,8 +5,6 @@ package domain
 import (
 	"fmt"
 	"strings"
-
-	branch "eucli-code-factory/internal/branch/domain"
 )
 
 // Target 是可查看的一个工作树：开发空间的主分支或一个已登记分支。
@@ -133,7 +131,7 @@ func (s FileScope) Validate() error {
 		if s.Commit == "" {
 			return fmt.Errorf("查看提交中的文件时必须提供 commit")
 		}
-		if err := branch.ValidateCommit(s.Commit); err != nil {
+		if err := ValidateCommit(s.Commit); err != nil {
 			return err
 		}
 		if s.Target != "" {
@@ -158,7 +156,7 @@ type FileItem struct {
 	OldPath string
 }
 
-// 一批里最多取多少个文件：一次塞太多会让单次请求过长，起不到分摊的作用。
+// MaxFilesPerBatch 是一批里最多取多少个文件：一次塞太多会让单次请求过长，起不到分摊的作用。
 const MaxFilesPerBatch = 200
 
 // Validate 校验批量参数：范围参数按单次规则校验，文件清单不能为空且不超过上限。

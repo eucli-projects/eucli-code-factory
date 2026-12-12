@@ -12,10 +12,9 @@ import (
 	"time"
 
 	gitview "eucli-code-factory/internal/gitview/domain"
-	space "eucli-code-factory/internal/space/domain"
 )
 
-var spaceID = space.ID("0123456789abcdef")
+const spaceID = "0123456789abcdef"
 
 const (
 	headMain = "1111111111111111111111111111111111111111"
@@ -24,7 +23,7 @@ const (
 
 type fakeTargets struct{ list []gitview.Target }
 
-func (f *fakeTargets) Targets(context.Context, space.ID) ([]gitview.Target, error) {
+func (f *fakeTargets) Targets(context.Context, string) ([]gitview.Target, error) {
 	return f.list, nil
 }
 
@@ -318,7 +317,10 @@ func TestWatchFailureWakesWaitersAndRetires(t *testing.T) {
 		t.Fatal("监听中止时应立即唤醒")
 	}
 	select {
-	case <-e.errs:
+	case err := <-e.errs:
+		if err == nil {
+			t.Fatal("监听中止应报告错误")
+		}
 	case <-time.After(time.Second):
 		t.Fatal("监听中止应报告错误")
 	}

@@ -76,7 +76,7 @@ func Package(options Options) (Artifact, error) {
 	if err != nil {
 		return Artifact{}, fmt.Errorf("创建临时构建目录失败：%w", err)
 	}
-	defer os.RemoveAll(workDir)
+	defer func() { _ = os.RemoveAll(workDir) }()
 
 	built := filepath.Join(workDir, executableName)
 	if err := build(repo, version, built, options.Log); err != nil {
@@ -113,7 +113,7 @@ func Package(options Options) (Artifact, error) {
 		return Artifact{}, fmt.Errorf("写出 %s 失败：%w", sumsPath, err)
 	}
 
-	fmt.Fprintf(options.Log, "CLI 包 %s（%s）\n", zipPath, version)
+	_, _ = fmt.Fprintf(options.Log, "CLI 包 %s（%s）\n", zipPath, version)
 	return Artifact{
 		Version: version,
 		ExePath: exePath,
@@ -147,7 +147,7 @@ func build(repo, version, output string, log io.Writer) error {
 	command.Dir = filepath.Join(repo, moduleDir)
 	command.Stdout = log
 	command.Stderr = log
-	fmt.Fprintf(log, "构建 %s（版本 %s）\n", clientPackage, version)
+	_, _ = fmt.Fprintf(log, "构建 %s（版本 %s）\n", clientPackage, version)
 	if err := command.Run(); err != nil {
 		return fmt.Errorf("构建命令行失败：%w", err)
 	}
@@ -203,7 +203,7 @@ func fileSHA256(path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("计算摘要失败：%w", err)
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	hash := sha256.New()
 	if _, err := io.Copy(hash, file); err != nil {
 		return "", fmt.Errorf("计算摘要失败：%w", err)
