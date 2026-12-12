@@ -30,9 +30,9 @@
 - `.dev-tools/general-verification-tools/`：零依赖 Node ESM 验证工具（统一静态检查、静态密钥扫描、多栈属性/模糊测试聚合、`eucli-inst` 租约内的全栈隔离实机验证与固定种子状态机探索、`eucli-run.json` 动作编排）。
 
 <!-- edm-dep: release.json @ eafa29806a72 -->
-<!-- edm-dep: eucli-run.json @ 1bae25e7e746 -->
+<!-- edm-dep: eucli-run.json @ 52adc663909a -->
 <!-- edm-dep: fw-app.json @ b6606e84b837 -->
 <!-- edm-dep: eucli-code-factory/go.mod @ 5a7a2dab6410 -->
-<!-- edm-dep: eucli-cfd-gitview/Cargo.toml @ 0c5079047253 -->
-<!-- edm-dep: eucli-cf-console/package.json @ d3f4b47a1fe9 -->
+<!-- edm-dep: eucli-cfd-gitview/Cargo.toml @ 303f047f2038 -->
+<!-- edm-dep: eucli-cf-console/package.json @ 4c54fa2785ce -->
 <!-- edm-dep: eucli-cli.json @ eafa29806a72 -->
