@@ -95,7 +95,7 @@
 - **可选本地发布**：显式要求本地执行时分别复用对应领域发布仓 CLI 并通过 `--core <release-workflows>` 指向通用内核（`node <fast-window-release-workflows>/bin/fw-release.mjs app ...` / `node <eucli-cli-release-workflows>/bin/cli-release.mjs ...`）。
 
 <!-- edm-dep: release.json @ eafa29806a72 -->
-<!-- edm-dep: eucli-run.json @ efd9c50d3212 -->
+<!-- edm-dep: eucli-run.json @ e8cff42e9573 -->
 <!-- edm-dep: fw-app.json @ b6606e84b837 -->
 <!-- edm-dep: eucli-code-factory/go.mod @ 5a7a2dab6410 -->
 <!-- edm-dep: eucli-cfd-gitview/Cargo.toml @ 303f047f2038 -->
