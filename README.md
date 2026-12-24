@@ -32,30 +32,30 @@
 
 ## 发布（Release）
 
-三个发布通道均默认通过本仓 GitHub Actions 手动触发，底层统一调用 `eucli-projects/release-workflows`：
+三个发布通道均默认通过本仓 GitHub Actions 手动触发，底层分别调用 `eucli-projects/fast-window-release-workflows` 与 `eucli-projects/eucli-cli-release-workflows`：
 
-- **服务端应用（`eucli-cfd`）**：[`.github/workflows/release-app.yml`](.github/workflows/release-app.yml)（调用 `release-fw-app.yml@main`，`app_dir: '.'`），发布至本仓 GitHub Releases 并自动更新 `eucli-projects/fast-window-plugins-download`：
+- **服务端应用（`eucli-cfd`）**：[`.github/workflows/release-app.yml`](.github/workflows/release-app.yml)（调用 `eucli-projects/fast-window-release-workflows/.github/workflows/release-fw-app.yml@main`，`app_dir: '.'`），发布至本仓 GitHub Releases 并自动更新 `eucli-projects/fast-window-plugins-download`：
 
   ```bash
   gh workflow run release-app.yml -f dry_run=true   # 预演（不上传、不写远端索引）
   gh workflow run release-app.yml                   # 正式发布
   ```
 
-- **命令行客户端（`eucli-cf`）**：[`.github/workflows/release-cli.yml`](.github/workflows/release-cli.yml)（调用 `release-cli.yml@main`），发布至本仓 GitHub Releases 并自动更新 `eucli-projects/eucli-cli-release`：
+- **命令行客户端（`eucli-cf`）**：[`.github/workflows/release-cli.yml`](.github/workflows/release-cli.yml)（调用 `eucli-projects/eucli-cli-release-workflows/.github/workflows/release-cli.yml@main`），发布至本仓 GitHub Releases 并自动更新 `eucli-projects/eucli-cli-release`：
 
   ```bash
   gh workflow run release-cli.yml -f dry_run=true   # 预演（不上传、不写远端索引）
   gh workflow run release-cli.yml                   # 正式发布
   ```
 
-- **桌面控制台（`eucli-cf-console`）**：[`.github/workflows/release-console.yml`](.github/workflows/release-console.yml)（调用 `release-fw-app.yml@main`，`app_dir: eucli-cf-console`），发布至本仓 GitHub Releases 并自动更新 `eucli-projects/fast-window-plugins-download`：
+- **桌面控制台（`eucli-cf-console`）**：[`.github/workflows/release-console.yml`](.github/workflows/release-console.yml)（调用 `eucli-projects/fast-window-release-workflows/.github/workflows/release-fw-app.yml@main`，`app_dir: eucli-cf-console`），发布至本仓 GitHub Releases 并自动更新 `eucli-projects/fast-window-plugins-download`：
 
   ```bash
   gh workflow run release-console.yml -f dry_run=true   # 预演（不上传、不写远端索引）
   gh workflow run release-console.yml                   # 正式发布
   ```
 
-- **可选本地发布**：显式要求本地执行时复用 `eucli-projects/release-workflows`（`node <release-workflows>/bin/release.mjs fw-app|cli ...`）。
+- **可选本地发布**：显式要求本地执行时分别复用对应领域发布仓 CLI 并通过 `--core <release-workflows>` 指向通用内核（`node <fast-window-release-workflows>/bin/fw-release.mjs app ...` / `node <eucli-cli-release-workflows>/bin/cli-release.mjs ...`）。
 
 <!-- edm-dep: release.json @ eafa29806a72 -->
 <!-- edm-dep: eucli-run.json @ efd9c50d3212 -->
