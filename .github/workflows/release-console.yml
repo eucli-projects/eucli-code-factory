@@ -37,7 +37,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
           cache: 'pnpm'
           cache-dependency-path: eucli-cf-console/pnpm-lock.yaml
 
@@ -60,6 +60,11 @@ jobs:
 
       - name: Check version consistency
         run: pnpm --dir eucli-cf-console run apps:version:check
+
+      - name: Run console typecheck and unit tests
+        run: |
+          pnpm --dir eucli-cf-console run typecheck
+          pnpm --dir eucli-cf-console run test
 
       - name: Build and package Windows console app
         shell: bash
