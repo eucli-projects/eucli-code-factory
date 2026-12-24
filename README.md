@@ -30,6 +30,33 @@
 - `.dev-tools/eucli-testdata/`：统一测试数据生成器（基底服务数据、固定 Git 场景、真实服务端状态、固定种子批量数据与冻结故障样本）。
 - `.dev-tools/general-verification-tools/`：零依赖 Node ESM 验证工具（统一静态检查、静态密钥扫描、多栈属性/模糊测试聚合、`eucli-inst` 租约内的全栈隔离实机验证、固定种子状态机探索与测试数据端到端验证、`eucli-run.json` 动作编排）。
 
+## 发布（Release）
+
+三个发布通道均默认通过本仓 GitHub Actions 手动触发，底层统一调用 `eucli-projects/release-workflows`：
+
+- **服务端应用（`eucli-cfd`）**：[`.github/workflows/release-app.yml`](.github/workflows/release-app.yml)（调用 `release-fw-app.yml@main`，`app_dir: '.'`），发布至本仓 GitHub Releases 并自动更新 `eucli-projects/fast-window-plugins-download`：
+
+  ```bash
+  gh workflow run release-app.yml -f dry_run=true   # 预演（不上传、不写远端索引）
+  gh workflow run release-app.yml                   # 正式发布
+  ```
+
+- **命令行客户端（`eucli-cf`）**：[`.github/workflows/release-cli.yml`](.github/workflows/release-cli.yml)（调用 `release-cli.yml@main`），发布至本仓 GitHub Releases 并自动更新 `eucli-projects/eucli-cli-release`：
+
+  ```bash
+  gh workflow run release-cli.yml -f dry_run=true   # 预演（不上传、不写远端索引）
+  gh workflow run release-cli.yml                   # 正式发布
+  ```
+
+- **桌面控制台（`eucli-cf-console`）**：[`.github/workflows/release-console.yml`](.github/workflows/release-console.yml)（调用 `release-fw-app.yml@main`，`app_dir: eucli-cf-console`），发布至本仓 GitHub Releases 并自动更新 `eucli-projects/fast-window-plugins-download`：
+
+  ```bash
+  gh workflow run release-console.yml -f dry_run=true   # 预演（不上传、不写远端索引）
+  gh workflow run release-console.yml                   # 正式发布
+  ```
+
+- **可选本地发布**：显式要求本地执行时复用 `eucli-projects/release-workflows`（`node <release-workflows>/bin/release.mjs fw-app|cli ...`）。
+
 <!-- edm-dep: release.json @ eafa29806a72 -->
 <!-- edm-dep: eucli-run.json @ efd9c50d3212 -->
 <!-- edm-dep: fw-app.json @ b6606e84b837 -->

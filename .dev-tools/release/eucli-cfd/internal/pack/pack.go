@@ -40,7 +40,7 @@ type Options struct {
 	Log io.Writer
 }
 
-// Artifact 是打包结果，字段名即协议工具按点号路径读取的键。
+// Artifact 是打包结果，字段名即发布流程按点号路径读取的键。
 type Artifact struct {
 	ZipPath string `json:"zipPath"`
 	ZipName string `json:"zipName"`
