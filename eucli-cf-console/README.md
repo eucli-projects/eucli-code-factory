@@ -98,11 +98,11 @@
 | `eucli-run run eucli-code-factory-console test` | 运行应用内测试 |
 | `eucli-run run eucli-code-factory-console package` | 调用应用自带的 `pnpm run build:app:package` 做 Release 编译并打出原始 ZIP（输出在被忽略的 `.tmp/dist-v5-apps/`） |
 
-正式发布默认通过仓库云端工作流 [`.github/workflows/release-console.yml`](../.github/workflows/release-console.yml)（调用 `eucli-projects/release-workflows/.github/workflows/release-fw-app.yml@main`，`app_dir: eucli-cf-console`）完成商店化封装、离线校验、发布至本仓 Releases 并自动更新 `eucli-projects/fast-window-plugins-download`：
+正式发布默认通过仓库云端工作流 [`.github/workflows/release-console.yml`](../.github/workflows/release-console.yml)（调用 `eucli-projects/fast-window-release-workflows/.github/workflows/release-fw-app.yml@main`，`app_dir: eucli-cf-console`）完成商店化封装、离线校验、发布至本仓 Releases 并自动更新 `eucli-projects/fast-window-plugins-download`：
 
 ```bash
 gh workflow run release-console.yml -f dry_run=true   # 预演（不上传、不写远端索引）
 gh workflow run release-console.yml                   # 正式发布
 ```
 
-如需显式在本地执行发布，可复用 `eucli-projects/release-workflows`（`node <release-workflows>/bin/release.mjs fw-app ...`）；应用与子代理都不直接发布。
+如需显式在本地执行发布，可复用 `eucli-projects/fast-window-release-workflows`（`node <fast-window-release-workflows>/bin/fw-release.mjs app --core <release-workflows> ...`）；应用与子代理都不直接发布。
