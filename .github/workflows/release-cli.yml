@@ -1,0 +1,119 @@
+name: Release CLI
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '仅构建与离线校验预演（不上传 Release、不写远端索引）'
+        type: boolean
+        required: false
+        default: false
+      force:
+        description: '覆写同版本 Release 资产与索引快照'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-cli-eucli-code-factory-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build (windows-x86_64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: eucli-code-factory/go.mod
+          cache-dependency-path: '**/go.sum'
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Check version consistency
+        shell: bash
+        run: |
+          set -euo pipefail
+          go -C .dev-tools/release/eucli-cfd run ./cmd/version
+
+      - name: Run Go unit and release tool tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          go -C eucli-code-factory test -count=1 -short ./...
+          go -C .dev-tools/release/eucli-cfd test -count=1 ./...
+
+      - name: Build and verify eucli-cf CLI (windows-x86_64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          go -C .dev-tools/release/eucli-cfd run ./cmd/pack-cli > package-result.json
+          cat package-result.json
+          node --input-type=module -e '
+            import fs from "node:fs";
+            import path from "node:path";
+
+            const resultFile = "package-result.json";
+            try {
+              const raw = fs.readFileSync(resultFile, "utf8").trim();
+              const lines = raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+              const payload = lines.at(-1);
+              if (!payload) {
+                throw new Error("cmd/pack-cli produced empty stdout");
+              }
+              const parsed = JSON.parse(payload);
+              const exePath = typeof parsed.exePath === "string" ? parsed.exePath.trim() : "";
+              if (!exePath) {
+                throw new Error(`cmd/pack-cli output missing exePath: ${payload}`);
+              }
+              if (!exePath.toLowerCase().endsWith(".exe")) {
+                throw new Error(`Expected .exe artifact, got: ${exePath}`);
+              }
+              if (!fs.existsSync(exePath)) {
+                throw new Error(`Built executable does not exist: ${exePath}`);
+              }
+              const stat = fs.statSync(exePath);
+              if (!stat.isFile() || stat.size === 0) {
+                throw new Error(`Built executable is empty or not a file: ${exePath}`);
+              }
+
+              const outDir = path.resolve("release-cli-artifact");
+              fs.rmSync(outDir, { recursive: true, force: true });
+              fs.mkdirSync(outDir, { recursive: true });
+              const dest = path.join(outDir, path.basename(exePath));
+              fs.copyFileSync(exePath, dest);
+              console.log(`Staged CLI binary: ${dest} (${stat.size} bytes)`);
+            } finally {
+              fs.rmSync(resultFile, { force: true });
+            }
+          '
+
+      - name: Upload CLI platform binary
+        uses: actions/upload-artifact@v7
+        with:
+          name: cli-windows-x86_64
+          path: release-cli-artifact/eucli-cf.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    name: Package, Verify & Publish CLI
+    needs: [build]
+    permissions:
+      contents: write
+    uses: noelle-silva/release-workflows/.github/workflows/release-cli.yml@main
+    with:
+      dry_run: ${{ inputs.dry_run }}
+      force: ${{ inputs.force }}
+    secrets:
+      INDEX_REPO_TOKEN: ${{ secrets.INDEX_REPO_TOKEN }}
