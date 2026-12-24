@@ -53,7 +53,17 @@ func rawWorktreeBranches(t *testing.T, repo string) map[string]string {
 	return result
 }
 
-// assertWorktreeBranchesMatch 校验纯文件解析结果与真 git 输出完全一致（路径按不区分大小写匹配，兼容 Windows 盘符大小写）。
+// normalizeTestPath 解析符号链接与 Windows 8.3 短路径（如 RUNNER~1 -> runneradmin），
+// 确保纯文件解析结果与真 git 输出在路径形态上可比。
+func normalizeTestPath(p string) string {
+	cleaned := filepath.Clean(p)
+	if resolved, err := filepath.EvalSymlinks(cleaned); err == nil {
+		return filepath.Clean(resolved)
+	}
+	return cleaned
+}
+
+// assertWorktreeBranchesMatch 校验纯文件解析结果与真 git 输出完全一致（路径按不区分大小写与真实路径形态匹配，兼容 Windows 盘符大小写与 8.3 短路径）。
 func assertWorktreeBranchesMatch(t *testing.T, got, want map[string]string) {
 	t.Helper()
 	if len(got) != len(want) {
@@ -61,8 +71,9 @@ func assertWorktreeBranchesMatch(t *testing.T, got, want map[string]string) {
 	}
 	for wantPath, wantBranch := range want {
 		matched := false
+		normWant := normalizeTestPath(wantPath)
 		for gotPath, gotBranch := range got {
-			if strings.EqualFold(filepath.Clean(gotPath), filepath.Clean(wantPath)) {
+			if strings.EqualFold(normalizeTestPath(gotPath), normWant) {
 				if gotBranch != wantBranch {
 					t.Fatalf("工作树 %s 分支不一致：got=%q，want=%q", wantPath, gotBranch, wantBranch)
 				}
