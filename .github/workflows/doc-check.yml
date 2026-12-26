@@ -5,11 +5,6 @@ on:
   push:
     branches:
       - master
-      - 'feat/**'
-      - 'fix/**'
-      - 'chore/**'
-      - 'docs/**'
-      - 'ci/**'
   pull_request:
     branches:
       - master
