@@ -46,39 +46,46 @@ func watch(dir string, onChange func(), onFail func(error)) (Watcher, error) {
 		_ = windows.CloseHandle(stop)
 		return nil, fmt.Errorf("创建监听事件失败：%w", err)
 	}
+	armed := make(chan error, 1)
 	w := &winWatcher{dir: h, stop: stop, done: make(chan struct{})}
 	go func() {
 		defer close(w.done)
 		defer func() { _ = windows.CloseHandle(h) }()
 		defer func() { _ = windows.CloseHandle(stop) }()
 		defer func() { _ = windows.CloseHandle(ready) }()
-		if err := w.loop(ready, onChange); err != nil {
+		buf := make([]byte, bufferSize)
+		ov := windows.Overlapped{HEvent: ready}
+		if err := windows.ReadDirectoryChanges(w.dir, &buf[0], uint32(len(buf)), true, notifyMask, nil, &ov, 0); err != nil {
+			armed <- err
+			return
+		}
+		armed <- nil
+		if err := w.loop(ready, buf, &ov, onChange); err != nil {
 			onFail(fmt.Errorf("监听 %s 中止：%w", dir, err))
 		}
 	}()
+	if err := <-armed; err != nil {
+		<-w.done
+		return nil, fmt.Errorf("启动监听 %s 失败：%w", dir, err)
+	}
 	return w, nil
 }
 
-// loop 循环等待变化；收到停止信号时返回 nil，出错时返回错误。
-func (w *winWatcher) loop(ready windows.Handle, onChange func()) error {
-	buf := make([]byte, bufferSize)
+// loop 等待已挂起的 ReadDirectoryChanges 完成并续挂下一轮；收到停止信号时返回 nil，出错时返回错误。
+func (w *winWatcher) loop(ready windows.Handle, buf []byte, ov *windows.Overlapped, onChange func()) error {
 	for {
-		ov := windows.Overlapped{HEvent: ready}
-		if err := windows.ReadDirectoryChanges(w.dir, &buf[0], uint32(len(buf)), true, notifyMask, nil, &ov, 0); err != nil {
-			return err
-		}
 		which, err := windows.WaitForMultipleObjects([]windows.Handle{ready, w.stop}, false, windows.INFINITE)
 		if err != nil {
 			return err
 		}
 		if which == windows.WAIT_OBJECT_0+1 {
-			_ = windows.CancelIoEx(w.dir, &ov)
+			_ = windows.CancelIoEx(w.dir, ov)
 			var n uint32
-			_ = windows.GetOverlappedResult(w.dir, &ov, &n, true)
+			_ = windows.GetOverlappedResult(w.dir, ov, &n, true)
 			return nil
 		}
 		var n uint32
-		if err := windows.GetOverlappedResult(w.dir, &ov, &n, false); err != nil &&
+		if err := windows.GetOverlappedResult(w.dir, ov, &n, false); err != nil &&
 			!errors.Is(err, windows.ERROR_NOTIFY_ENUM_DIR) {
 			return err
 		}
@@ -86,6 +93,10 @@ func (w *winWatcher) loop(ready windows.Handle, onChange func()) error {
 			return err
 		}
 		onChange()
+		*ov = windows.Overlapped{HEvent: ready}
+		if err := windows.ReadDirectoryChanges(w.dir, &buf[0], uint32(len(buf)), true, notifyMask, nil, ov, 0); err != nil {
+			return err
+		}
 	}
 }
 

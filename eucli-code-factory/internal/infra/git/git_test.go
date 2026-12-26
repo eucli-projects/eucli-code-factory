@@ -40,11 +40,7 @@ func rawWorktreeBranches(t *testing.T, repo string) map[string]string {
 }
 
 func normalizeTestPath(p string) string {
-	cleaned := filepath.Clean(p)
-	if resolved, err := filepath.EvalSymlinks(cleaned); err == nil {
-		return filepath.Clean(resolved)
-	}
-	return cleaned
+	return canonicalOrClean(p)
 }
 
 func assertWorktreeBranchesMatch(t *testing.T, got, want map[string]string) {

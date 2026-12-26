@@ -189,7 +189,21 @@ func canonicalOrClean(p string) string {
 	if real, err := filepath.EvalSymlinks(clean); err == nil {
 		return filepath.Clean(real)
 	}
-	return clean
+	// 路径末端不存在时（例如已被删除的工作树），沿父级找到最近存在的目录解析符号链接与 Windows 8.3 短路径，再拼回后缀。
+	var tail []string
+	cur := clean
+	for {
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return clean
+		}
+		tail = append([]string{filepath.Base(cur)}, tail...)
+		cur = parent
+		if real, err := filepath.EvalSymlinks(cur); err == nil {
+			parts := append([]string{filepath.Clean(real)}, tail...)
+			return filepath.Join(parts...)
+		}
+	}
 }
 
 func pathWithin(parent, child string) bool {
