@@ -72,9 +72,9 @@
 
 > 注：独立 FastWindow 服务应用发布通道（原根 `fw-app.json` 与 `release-app.yml`）已退役；`eucli-cfd` 在代码层面保持独立可部署的 HTTP 服务端形态，分发上随 `eucli-cf-console` 桌面包一起交付。
 
-<!-- edm-dep: release.json @ 4c3effd0bfaf -->
+<!-- edm-dep: release.json @ 1b290b6c26e5 -->
 <!-- edm-dep: eucli-run.json @ a9db55f03524 -->
 <!-- edm-dep: eucli-code-factory/go.mod @ 5a7a2dab6410 -->
 <!-- edm-dep: eucli-cfd-gitview/Cargo.toml @ 303f047f2038 -->
-<!-- edm-dep: eucli-cf-console/package.json @ 4c3effd0bfaf -->
+<!-- edm-dep: eucli-cf-console/package.json @ 1b290b6c26e5 -->
 <!-- edm-dep: eucli-cli.json @ a9db55f03524 -->
