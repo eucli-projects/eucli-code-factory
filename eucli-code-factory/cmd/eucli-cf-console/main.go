@@ -1,4 +1,5 @@
-// eucli-cf-console 是 eucli-code-factory-console 的后台小进程：保管服务器连接，把界面的请求转交 eucli-cfd。
+// eucli-cf-console 是 eucli-code-factory-console 的后台小进程：
+// 默认托管并直连同目录内置的 eucli-cfd 服务器，也支持在连接设置中切换为外部独立部署的 eucli-cfd。
 package main
 
 import (
@@ -7,14 +8,15 @@ import (
 	"log"
 	"net"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"eucli-code-factory/internal/console"
 	"eucli-code-factory/internal/infra/cfdclient"
 )
 
-// requestTimeout 是转交服务器的单次请求超时：创建开发空间（克隆）与开分支同步执行，与命令行使用同一上限。
 const requestTimeout = cfdclient.DefaultTimeout
 
 func main() {
@@ -24,7 +26,6 @@ func main() {
 	}
 }
 
-// run 读启动环境、准备数据目录并开始服务。
 func run() error {
 	token := strings.TrimSpace(os.Getenv("FW_APP_SESSION_TOKEN"))
 	if token == "" {
@@ -42,10 +43,31 @@ func run() error {
 		return fmt.Errorf("创建数据目录 %s 失败：%w", dir, err)
 	}
 	file := console.NewConnectionFile(filepath.Join(dir, "connection.toml"))
-	svc := console.NewService(file, requestTimeout)
+
+	var builtin console.BuiltinServer
+	if bundled := console.LocateBundledServer(); bundled != "" {
+		builtin = console.NewBuiltinManager(bundled, filepath.Join(dir, "server"), log.New(os.Stderr, "eucli-cf-console ", log.LstdFlags))
+	}
+	svc := console.NewServiceWithBuiltin(file, requestTimeout, builtin)
+	defer func() {
+		if err := svc.Close(); err != nil {
+			log.Printf("停止内置服务器失败：%v", err)
+		}
+	}()
+
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return fmt.Errorf("监听本机端口失败：%w", err)
 	}
-	return console.Serve(ln, token, svc, os.Stdout)
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-stop
+		_ = ln.Close()
+	}()
+	err = console.Serve(ln, token, svc, os.Stdout)
+	if errors.Is(err, net.ErrClosed) {
+		return nil
+	}
+	return err
 }

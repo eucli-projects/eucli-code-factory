@@ -3,8 +3,9 @@ import type { SpaceTab } from '../app/route.ts'
 import type { Registration } from '../api/types.ts'
 import { useCall } from '../backend/BackendProvider.tsx'
 import type { BackendError } from '../backend/errors.ts'
-import { shortCommit, spaceName } from '../format.ts'
+import { shortCommit, spaceKindLabel, spaceName } from '../format.ts'
 import { POLL, usePolling } from '../hooks/usePolling.ts'
+import { Badge } from '../ui/Badge.tsx'
 import { Button } from '../ui/Button.tsx'
 import { EmptyState } from '../ui/EmptyState.tsx'
 import { ErrorBanner } from '../ui/ErrorBanner.tsx'
@@ -13,21 +14,20 @@ import { Menu } from '../ui/Menu.tsx'
 import { Mono } from '../ui/Mono.tsx'
 import { useConfirm } from '../ui/Confirm.tsx'
 import { useToast } from '../ui/Toast.tsx'
-import { InitSpaceDialog } from './dialogs/InitSpaceDialog.tsx'
 import { RegisterSpaceDialog } from './dialogs/RegisterSpaceDialog.tsx'
 
 export type OverviewPageProps = {
-  onOpenSpace: (spaceId: string, tab: SpaceTab) => void
+  onOpenSpace: (spaceId: string, tab: SpaceTab, target?: string) => void
 }
 
-/** OverviewPage 列出全部开发空间，每张卡片自己轮询状态与待处理 PR。 */
+/** OverviewPage 列出全部已登记的开发空间与普通本地 Git 仓库。 */
 export function OverviewPage(props: OverviewPageProps): JSX.Element {
   const { onOpenSpace } = props
   const call = useCall()
 
   const spaces = usePolling(() => call('spaces.list', {}), POLL.overview, 'spaces')
 
-  const [dialog, setDialog] = React.useState<'init' | 'register' | undefined>(undefined)
+  const [registerOpen, setRegisterOpen] = React.useState(false)
 
   const onRegistered = React.useCallback(() => {
     spaces.refresh()
@@ -38,12 +38,11 @@ export function OverviewPage(props: OverviewPageProps): JSX.Element {
   return (
     <section className="cc-page">
       <header className="cc-page__header">
-        <h1 className="cc-page__title">开发空间</h1>
+        <h1 className="cc-page__title">仓库与开发空间</h1>
         <div className="cc-page__actions">
-          <Button variant="primary" onClick={() => setDialog('init')}>
-            新建开发空间
+          <Button variant="primary" onClick={() => setRegisterOpen(true)}>
+            登记仓库 / 空间
           </Button>
-          <Button onClick={() => setDialog('register')}>登记已有空间</Button>
         </div>
       </header>
 
@@ -53,15 +52,12 @@ export function OverviewPage(props: OverviewPageProps): JSX.Element {
         <Loading />
       ) : list.length === 0 ? (
         <EmptyState
-          title="还没有登记的开发空间"
-          detail="新建一个，或登记已有的开发空间"
+          title="还没有登记的仓库或开发空间"
+          detail="登记一个 xxx-dev-space 多分支目录或任意本地 Git 仓库，即可只读查看其全部工作树、分支历史与未提交改动"
           action={
-            <div className="cc-page__actions">
-              <Button variant="primary" onClick={() => setDialog('init')}>
-                新建开发空间
-              </Button>
-              <Button onClick={() => setDialog('register')}>登记已有空间</Button>
-            </div>
+            <Button variant="primary" onClick={() => setRegisterOpen(true)}>
+              登记仓库 / 空间
+            </Button>
           }
         />
       ) : (
@@ -77,11 +73,8 @@ export function OverviewPage(props: OverviewPageProps): JSX.Element {
         </div>
       )}
 
-      {dialog === 'init' ? (
-        <InitSpaceDialog onClose={() => setDialog(undefined)} onSubmitted={onRegistered} />
-      ) : null}
-      {dialog === 'register' ? (
-        <RegisterSpaceDialog onClose={() => setDialog(undefined)} onRegistered={onRegistered} />
+      {registerOpen ? (
+        <RegisterSpaceDialog onClose={() => setRegisterOpen(false)} onRegistered={onRegistered} />
       ) : null}
     </section>
   )
@@ -93,7 +86,7 @@ type SpaceCardProps = {
   onChanged: () => void
 }
 
-/** SpaceCard 是一张开发空间卡片：自己轮询状态与待处理 PR。 */
+/** SpaceCard 是一张仓库/开发空间卡片：轮询其工作树与分支状态。 */
 function SpaceCard(props: SpaceCardProps): JSX.Element {
   const { space, onOpen, onChanged } = props
   const call = useCall()
@@ -105,16 +98,11 @@ function SpaceCard(props: SpaceCardProps): JSX.Element {
     POLL.overview,
     'status:' + space.id,
   )
-  const prs = usePolling(
-    () => call('prs.list', { space: space.id, status: 'open' }),
-    POLL.overview,
-    'prs:' + space.id,
-  )
 
   const unregister = React.useCallback(async () => {
     const ok = await confirm({
-      title: '取消登记开发空间',
-      message: `只从服务器登记中移除，不删除磁盘上的开发空间：${space.root}`,
+      title: '取消登记',
+      message: `只从登记列表中移除，不删除磁盘上的任何目录与文件：${space.root}`,
       confirmLabel: '取消登记',
       danger: true,
     })
@@ -124,14 +112,20 @@ function SpaceCard(props: SpaceCardProps): JSX.Element {
     onChanged()
   }, [call, confirm, onChanged, space.id, space.root, toast])
 
+  const branches = status.data?.branches ?? []
+  const worktreeCount = branches.filter(item => item.checkedOut).length
   const problemCount = status.data?.problems.length ?? 0
+  const kind = status.data?.kind ?? space.kind
   const cardClass = `cc-card${problemCount > 0 ? ' cc-card--bad' : ''}`
 
   return (
     <article className={cardClass}>
       <header className="cc-card__header">
         <div className="cc-card__heading">
-          <strong className="cc-card__name">{spaceName(space.root)}</strong>
+          <span className="cc-inline">
+            <strong className="cc-card__name">{spaceName(space.root)}</strong>
+            <Badge tone={kind === 'dev-space' ? 'ok' : 'neutral'}>{spaceKindLabel(kind)}</Badge>
+          </span>
           <Mono>{space.root}</Mono>
         </div>
         <Menu items={[{ label: '取消登记', onSelect: unregister, danger: true }]} />
@@ -140,12 +134,12 @@ function SpaceCard(props: SpaceCardProps): JSX.Element {
       <button type="button" className="cc-card__body" onClick={onOpen}>
         <dl className="cc-card__stats">
           <div className="cc-card__stat">
-            <dt>活跃分支</dt>
-            <dd>{status.data ? status.data.branches.length : '—'}</dd>
+            <dt>工作树</dt>
+            <dd>{status.data ? worktreeCount : '—'}</dd>
           </div>
           <div className="cc-card__stat">
-            <dt>待处理 PR</dt>
-            <dd>{prs.data ? prs.data.items.length : '—'}</dd>
+            <dt>分支</dt>
+            <dd>{status.data ? branches.length : '—'}</dd>
           </div>
           <div className="cc-card__stat">
             <dt>异常</dt>
@@ -165,7 +159,6 @@ function SpaceCard(props: SpaceCardProps): JSX.Element {
   )
 }
 
-/** CardError 是卡片内的紧凑错误条。 */
 function CardError(props: { error: BackendError; onRetry: () => void }): JSX.Element {
   return (
     <div className="cc-card__error">

@@ -18,7 +18,7 @@ import {
   writeJsonEvidence,
 } from '../lib/runtime.mjs'
 
-const repoRoot = assertRepoRoot(repoRootFrom(import.meta.url))
+assertRepoRoot(repoRootFrom(import.meta.url))
 const REPORT_NAME = 'console-property-report.json'
 
 const requiredEnv = name => {
@@ -40,7 +40,7 @@ function leaseContext() {
 
 function parseOptions(argv) {
   let seed = 20261212
-  let steps = 30
+  let steps = 25
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === '-h' || arg === '--help') return { help: true, seed, steps }
@@ -61,7 +61,6 @@ function parseOptions(argv) {
   return { help: false, seed, steps }
 }
 
-// 确定性 PRNG（mulberry32）：同一种子在任意机器上都产出同一串随机数。
 function createRandom(seed) {
   let state = seed >>> 0
   return () => {
@@ -73,29 +72,18 @@ function createRandom(seed) {
   }
 }
 
-// 覆盖目标：状态机优先选择尚未覆盖的动作，覆盖齐了再纯随机游走。
 const COVERAGE = [
   { id: 'page.overview', page: 'overview' },
+  { id: 'dialog.open', page: 'overview' },
+  { id: 'dialog.close', page: 'overview' },
   { id: 'page.space', page: 'space' },
   { id: 'space.branches', page: 'space' },
-  { id: 'dialog.open', page: 'space' },
-  { id: 'dialog.close', page: 'space' },
-  { id: 'space.prs', page: 'space' },
-  { id: 'prs.filter', page: 'space' },
-  { id: 'prs.expand', page: 'space' },
   { id: 'space.git', page: 'space' },
   { id: 'git.branch', page: 'space' },
   { id: 'git.changes', page: 'space' },
   { id: 'git.history', page: 'space' },
   { id: 'git.commit', page: 'space' },
   { id: 'git.file', page: 'space' },
-  { id: 'space.tasks', page: 'space' },
-  { id: 'page.feedback', page: 'feedback' },
-  { id: 'feedback.filter', page: 'feedback' },
-  { id: 'feedback.kind', page: 'feedback' },
-  { id: 'feedback.dialog', page: 'feedback' },
-  { id: 'page.guides', page: 'guides' },
-  { id: 'guides.item', page: 'guides' },
   { id: 'page.connection', page: 'connection' },
   { id: 'connection.masked', page: 'connection' },
 ]
@@ -111,20 +99,14 @@ function readStateExpression(maskedKey) {
       dialog: Boolean(document.querySelector('.cc-dialog-overlay')),
       title: text('.cc-page__title'),
       hasCard: Boolean(document.querySelector('.cc-card__body')),
+      registerButton: Array.from(document.querySelectorAll('.cc-content button')).some(node => node.textContent.includes('登记仓库')),
       tabs,
       activeTab: text('.cc-tabs__tab--active'),
-      openBranchButton: Array.from(document.querySelectorAll('.cc-content button')).some(node => node.textContent.includes('开分支')),
-      prFilter: segmented('PR 状态') > 0,
-      prToggle: Boolean(document.querySelector('.cc-pr-card__toggle')),
       gitSelect: Boolean(document.querySelector('.cc-git__picker select')),
       gitMode: segmented('查看内容') > 0,
+      gitHasChangesOption: Array.from(document.querySelectorAll('.cc-segmented[aria-label="查看内容"] .cc-segmented__item')).some(node => node.textContent.includes('未提交改动')),
       gitHistoryItems: document.querySelectorAll('.cc-git-history__item').length,
       gitFiles: document.querySelectorAll('.cc-git-history__file').length,
-      feedbackSegmented: segmented('反馈状态') > 0,
-      feedbackKind: Boolean(document.querySelector('#cc-feedback-kind')),
-      feedbackActions: document.querySelectorAll('.cc-feedback .cc-form__actions button').length,
-      guideItems: document.querySelectorAll('.cc-guides__nav button').length,
-      connectionInput: Boolean(document.querySelector('#cc-connection-key')),
       maskedShown: text('.cc-panel__facts').includes(${JSON.stringify(maskedKey)}),
     };
   })()`
@@ -138,27 +120,7 @@ const ACTIONS = [
     available: () => true,
     run: async page => {
       await page.clickByText('.cc-sidebar__item', '总览')
-      await waitFor(page, `document.querySelector('.cc-page__title')?.textContent?.trim() === '开发空间'`, '总览页')
-    },
-  },
-  {
-    id: 'nav-feedback',
-    coverage: 'page.feedback',
-    page: 'feedback',
-    available: () => true,
-    run: async page => {
-      await page.clickByText('.cc-sidebar__item', '体系反馈')
-      await waitFor(page, `document.querySelector('.cc-page__title')?.textContent?.trim() === '体系反馈'`, '体系反馈页')
-    },
-  },
-  {
-    id: 'nav-guides',
-    coverage: 'page.guides',
-    page: 'guides',
-    available: () => true,
-    run: async page => {
-      await page.clickByText('.cc-sidebar__item', '指南')
-      await waitFor(page, `document.querySelector('.cc-page__title')?.textContent?.trim() === '指南'`, '指南页')
+      await waitFor(page, `document.querySelector('.cc-page__title')?.textContent?.trim() === '仓库与开发空间'`, '总览页')
     },
   },
   {
@@ -172,70 +134,19 @@ const ACTIONS = [
     },
   },
   {
-    id: 'open-space',
-    coverage: 'page.space',
-    page: 'space',
-    available: state => state.hasCard && state.tabs.length === 0,
-    run: async page => {
-      await page.clickSelector('.cc-card__body')
-      await waitFor(page, `document.querySelectorAll('.cc-tabs__tab').length >= 4`, '开发空间详情页')
-    },
-  },
-  {
-    id: 'tab-branches',
-    coverage: 'space.branches',
-    page: 'space',
-    available: state => state.tabs.length >= 4,
-    run: async page => {
-      await page.clickByText('.cc-tabs__tab', '分支')
-      await waitFor(page, `document.querySelector('.cc-tabs__tab--active')?.textContent?.includes('分支')`, '分支标签页')
-    },
-  },
-  {
-    id: 'tab-prs',
-    coverage: 'space.prs',
-    page: 'space',
-    available: state => state.tabs.length >= 4,
-    run: async page => {
-      await page.clickByText('.cc-tabs__tab', 'PR')
-      await waitFor(page, `document.querySelector('.cc-tabs__tab--active')?.textContent?.includes('PR')`, 'PR 标签页')
-    },
-  },
-  {
-    id: 'tab-git',
-    coverage: 'space.git',
-    page: 'space',
-    available: state => state.tabs.length >= 4,
-    run: async page => {
-      await page.clickByText('.cc-tabs__tab', 'Git')
-      await waitFor(page, `document.querySelector('.cc-tabs__tab--active')?.textContent?.includes('Git')`, 'Git 标签页')
-      await waitFor(page, `Boolean(document.querySelector('.cc-git-tab'))`, 'Git 视图数据')
-    },
-  },
-  {
-    id: 'tab-tasks',
-    coverage: 'space.tasks',
-    page: 'space',
-    available: state => state.tabs.length >= 4,
-    run: async page => {
-      await page.clickByText('.cc-tabs__tab', '任务')
-      await waitFor(page, `document.querySelector('.cc-tabs__tab--active')?.textContent?.includes('任务')`, '任务标签页')
-    },
-  },
-  {
     id: 'dialog-open',
     coverage: 'dialog.open',
-    page: 'space',
-    available: state => !state.dialog && state.activeTab.includes('分支') && state.openBranchButton,
+    page: 'overview',
+    available: state => !state.dialog && state.title === '仓库与开发空间' && state.registerButton,
     run: async page => {
-      await page.clickByText('.cc-content button', '开分支')
-      await waitFor(page, `Boolean(document.querySelector('.cc-dialog-overlay .cc-dialog'))`, '开分支弹窗')
+      await page.clickByText('.cc-content button', '登记仓库')
+      await waitFor(page, `Boolean(document.querySelector('.cc-dialog-overlay .cc-dialog'))`, '登记仓库弹窗')
     },
   },
   {
     id: 'dialog-close',
     coverage: 'dialog.close',
-    page: 'space',
+    page: 'overview',
     available: state => state.dialog,
     run: async page => {
       await page.evaluate(`(() => { document.querySelector('.cc-dialog-overlay')?.click(); return true; })()`)
@@ -243,27 +154,34 @@ const ACTIONS = [
     },
   },
   {
-    id: 'prs-filter-all',
-    coverage: 'prs.filter',
+    id: 'open-space',
+    coverage: 'page.space',
     page: 'space',
-    available: state => state.activeTab.includes('PR') && state.prFilter,
-    run: async page => {
-      await page.clickByText('.cc-segmented[aria-label="PR 状态"] .cc-segmented__item', '全部')
-      await waitFor(
-        page,
-        `document.querySelector('.cc-segmented[aria-label="PR 状态"] .cc-segmented__item[aria-pressed="true"]')?.textContent?.includes('全部')`,
-        'PR 筛选：全部',
-      )
+    available: state => state.hasCard && state.tabs.length === 0,
+    run: async (page, context) => {
+      await page.clickByText('.cc-card__body', context.spaceName)
+      await waitFor(page, `document.querySelectorAll('.cc-tabs__tab').length === 2`, '仓库详情页')
     },
   },
   {
-    id: 'prs-expand',
-    coverage: 'prs.expand',
+    id: 'tab-branches',
+    coverage: 'space.branches',
     page: 'space',
-    available: state => state.activeTab.includes('PR') && state.prToggle,
+    available: state => state.tabs.length === 2,
     run: async page => {
-      await page.clickSelector('.cc-pr-card__toggle')
-      await sleep(120)
+      await page.clickByText('.cc-tabs__tab', '分支与工作树')
+      await waitFor(page, `document.querySelector('.cc-tabs__tab--active')?.textContent?.includes('分支与工作树')`, '分支页签')
+    },
+  },
+  {
+    id: 'tab-git',
+    coverage: 'space.git',
+    page: 'space',
+    available: state => state.tabs.length === 2,
+    run: async page => {
+      await page.clickByText('.cc-tabs__tab', 'Git 视图')
+      await waitFor(page, `document.querySelector('.cc-tabs__tab--active')?.textContent?.includes('Git 视图')`, 'Git 页签')
+      await waitFor(page, `Boolean(document.querySelector('.cc-git-tab'))`, 'Git 视图数据')
     },
   },
   {
@@ -284,10 +202,10 @@ const ACTIONS = [
     id: 'git-changes',
     coverage: 'git.changes',
     page: 'space',
-    available: state => state.activeTab.includes('Git') && state.gitMode,
+    available: state => state.activeTab.includes('Git') && state.gitHasChangesOption,
     run: async page => {
       await page.clickByText('.cc-segmented[aria-label="查看内容"] .cc-segmented__item', '未提交改动')
-      await waitFor(page, `Boolean(document.querySelector('.cc-git-changes__title'))`, '未提交改动视图')
+      await waitFor(page, `Boolean(document.querySelector('.cc-git-changes__title, .cc-empty'))`, '未提交改动视图')
     },
   },
   {
@@ -325,74 +243,14 @@ const ACTIONS = [
     available: state => state.activeTab.includes('Git') && state.gitFiles > 0 && !state.dialog,
     run: async page => {
       await page.clickSelector('.cc-git-history__file')
-      await waitFor(page, `Boolean(document.querySelector('.cc-git-commit-detail'))`, '提交文件详情')
-    },
-  },
-  {
-    id: 'feedback-filter-all',
-    coverage: 'feedback.filter',
-    page: 'feedback',
-    available: state => state.title === '体系反馈' && state.feedbackSegmented,
-    run: async page => {
-      await page.clickByText('.cc-segmented[aria-label="反馈状态"] .cc-segmented__item', '全部')
-      await waitFor(
-        page,
-        `document.querySelector('.cc-segmented[aria-label="反馈状态"] .cc-segmented__item[aria-pressed="true"]')?.textContent?.includes('全部')`,
-        '反馈筛选：全部',
-      )
-    },
-  },
-  {
-    id: 'feedback-kind',
-    coverage: 'feedback.kind',
-    page: 'feedback',
-    available: state => state.title === '体系反馈' && state.feedbackKind,
-    run: async page => {
-      await page.setSelectValue('#cc-feedback-kind', 'bug')
-      await waitFor(page, `document.querySelector('#cc-feedback-kind')?.value === 'bug'`, '反馈类型筛选：缺陷')
-    },
-  },
-  {
-    id: 'feedback-dialog',
-    coverage: 'feedback.dialog',
-    page: 'feedback',
-    available: state => state.title === '体系反馈' && state.feedbackActions > 0 && !state.dialog,
-    run: async page => {
-      await page.evaluate(`(() => {
-        const button = document.querySelector('.cc-feedback .cc-form__actions button');
-        if (!button) return false;
-        button.click();
-        return true;
-      })()`)
-      await waitFor(page, `Boolean(document.querySelector('.cc-dialog-overlay .cc-dialog'))`, '反馈处理弹窗')
-      await page.evaluate(`(() => { document.querySelector('.cc-dialog-overlay')?.click(); return true; })()`)
-      await waitFor(page, `!document.querySelector('.cc-dialog-overlay')`, '反馈弹窗关闭')
-    },
-  },
-  {
-    id: 'guides-item',
-    coverage: 'guides.item',
-    page: 'guides',
-    available: state => state.title === '指南' && state.guideItems >= 2,
-    run: async page => {
-      await page.evaluate(`(() => {
-        const buttons = Array.from(document.querySelectorAll('.cc-guides__nav button'));
-        if (buttons.length < 2) return false;
-        buttons[1].click();
-        return true;
-      })()`)
-      await waitFor(
-        page,
-        `(document.querySelector('.cc-markdown')?.textContent ?? '').length > 100`,
-        '指南正文',
-      )
+      await waitFor(page, `Boolean(document.querySelector('.cc-git-commit-detail, .cc-git-diff, .cc-git-codeview'))`, '文件详情')
     },
   },
   {
     id: 'connection-masked',
     coverage: 'connection.masked',
     page: 'connection',
-    available: state => state.title === '连接设置' && state.connectionInput,
+    available: state => state.title === '连接设置',
     run: async (page, context) => {
       await waitFor(
         page,
@@ -412,37 +270,24 @@ async function readState(page, maskedKey) {
 }
 
 function currentPage(state) {
-  if (state.tabs.length >= 4) return 'space'
-  if (state.title === '体系反馈') return 'feedback'
-  if (state.title === '指南') return 'guides'
+  if (state.tabs.length === 2) return 'space'
   if (state.title === '连接设置') return 'connection'
   return 'overview'
 }
 
-// 未覆盖动作的前置动作：把状态机带回动作所在的页签或页面。
 const PREREQUISITES = {
   'space.branches': ['tab-branches'],
-  'space.prs': ['tab-prs'],
   'space.git': ['tab-git'],
-  'space.tasks': ['tab-tasks'],
-  'dialog.open': ['tab-branches'],
-  'dialog.close': ['tab-branches'],
-  'prs.filter': ['tab-prs'],
-  'prs.expand': ['tab-prs'],
   'git.branch': ['tab-git'],
-  'git.changes': ['tab-git'],
+  'git.changes': ['tab-git', 'git-branch'],
   'git.history': ['tab-git'],
-  'git.commit': ['tab-git'],
-  'git.file': ['tab-git'],
-  'feedback.filter': ['nav-feedback'],
-  'feedback.kind': ['nav-feedback'],
-  'feedback.dialog': ['nav-feedback'],
-  'guides.item': ['nav-guides'],
+  'git.commit': ['tab-git', 'git-history'],
+  'git.file': ['tab-git', 'git-history', 'git-commit'],
+  'dialog.open': ['nav-overview'],
   'connection.masked': ['nav-connection'],
 }
 
 function chooseAction(state, visited, random) {
-  // 弹窗打开时优先关闭，避免遮罩层把所有后续交互都变成“盲点”。
   if (state.dialog) return ACTIONS.find(action => action.id === 'dialog-close')
   const available = ACTIONS.filter(action => action.available(state))
   assert.ok(available.length > 0, '当前页面没有任何可执行动作')
@@ -450,7 +295,6 @@ function chooseAction(state, visited, random) {
   if (unvisited.length > 0) return unvisited[Math.floor(random() * unvisited.length)]
   const pending = COVERAGE.find(item => !visited.has(item.id))
   if (pending) {
-    // 当前页没有未覆盖动作：先走前置页签/页面，再确定性地导航过去，避免随机游走到不了。
     for (const id of PREREQUISITES[pending.id] || []) {
       const prerequisite = ACTIONS.find(action => action.id === id)
       if (prerequisite?.available(state)) return prerequisite
@@ -491,7 +335,7 @@ async function inspectPage(page, key) {
 async function verify() {
   const options = parseOptions(process.argv.slice(3))
   if (options.help) {
-    process.stdout.write('用法：harness.mjs verify [--seed 20261212] [--steps 30]\n')
+    process.stdout.write('用法：harness.mjs verify [--seed 20261212] [--steps 25]\n')
     return
   }
   const ctx = leaseContext()
@@ -499,7 +343,7 @@ async function verify() {
   if (!stack) throw new Error(`缺少托管状态文件：${ctx.stateFile}`)
   const { profile } = readServiceProfile(path.join(requiredEnv('EUCLI_INST_DATA_DIR'), 'server'))
   const maskedKey = `${profile.key.slice(0, 4)}${'*'.repeat(8)}`
-  const context = { maskedKey, branch: stack.branch }
+  const context = { maskedKey, branch: stack.branch, spaceName: stack.spaceName }
   const baseUrl = `http://127.0.0.1:${ctx.webPort}`
   const random = createRandom(options.seed)
   const visited = new Set()
@@ -518,7 +362,7 @@ async function verify() {
     page = await attachPageTarget({ port: browser.port })
     await page.navigate(`${baseUrl}/`, { timeoutMs: 45_000 })
     await waitFor(page, 'Boolean(document.querySelector(".cc-shell"))', '控制台外壳挂载', 45_000)
-    await waitFor(page, `Boolean(document.querySelector('.cc-card__body'))`, '总览页开发空间卡片', 45_000)
+    await waitFor(page, `Boolean(document.querySelector('.cc-card__body'))`, '总览页卡片', 45_000)
 
     for (let index = 0; index < options.steps; index += 1) {
       const current = await readState(page, maskedKey)
@@ -554,7 +398,7 @@ async function verify() {
       actions: trace,
       diagnostics: page.diagnostics.summary(),
       plaintextLeaks: 0,
-      stack: { spaceId: stack.spaceId, branch: stack.branch, prId: stack.prId },
+      stack: { spaceId: stack.spaceId, branch: stack.branch },
     }
     writeJsonEvidence(ctx.evidenceDir, REPORT_NAME, report)
     reporter.finish({ seed: options.seed, steps: options.steps })
@@ -598,6 +442,6 @@ if (mode === 'verify') {
     setExitCodeFrom(error)
   })
 } else {
-  process.stderr.write('用法：harness.mjs verify [--seed 20261212] [--steps 30]\n')
+  process.stderr.write('用法：harness.mjs verify [--seed 20261212] [--steps 25]\n')
   process.exit(2)
 }

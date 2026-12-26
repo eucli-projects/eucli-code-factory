@@ -26,9 +26,7 @@ export function bulkSummary(marker) {
     count: batch.count,
     planDigest: batch.planDigest,
     contentDigest: batch.contentDigest,
-    tasks: [...batch.tasks],
     branches: batch.branches.map(branch => branch.name).sort(),
-    feedbacks: batch.feedbacks.map(item => `${item.kind}:${item.status}:${item.title}`).sort(),
   }))
 }
 

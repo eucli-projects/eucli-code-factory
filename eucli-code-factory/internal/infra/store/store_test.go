@@ -8,140 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	branch "eucli-code-factory/internal/branch/domain"
-	port "eucli-code-factory/internal/port/domain"
 	space "eucli-code-factory/internal/space/domain"
 )
 
-func TestConfigRoundTripAndStrictness(t *testing.T) {
-	root := t.TempDir()
-	files := SpaceFiles{}
-	c, err := space.NewConfig("0123456789abcdef", "my-app", "master")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := files.SaveConfig(root, c); err != nil {
-		t.Fatal(err)
-	}
-	got, err := files.LoadConfig(root)
-	if err != nil || got != c {
-		t.Fatalf("读回的配置不一致：%+v，%v", got, err)
-	}
-	if err := files.Migrate(root); err != nil {
-		t.Fatalf("已是当前格式时迁移应什么都不做：%v", err)
-	}
-
-	path := configPath(root)
-	data, _ := os.ReadFile(path)
-	if err := os.WriteFile(path, append(data, []byte("\nport = 1\n")...), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := files.LoadConfig(root); err == nil || !strings.Contains(err.Error(), "无法识别") {
-		t.Fatalf("未知配置项应当报错，实际：%v", err)
-	}
-
-	if err := os.WriteFile(path, []byte("format = 2\nid = \"bad\"\nrepo = \"my-app\"\nmain-branch = \"main\"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	var ce *space.ConfigError
-	if _, err := files.LoadConfig(root); !errors.As(err, &ce) {
-		t.Fatalf("不合法的取值应返回 *ConfigError，实际：%v", err)
-	}
-
-	if err := os.WriteFile(path, []byte("id = \"0123456789abcdef\"\nrepo = \"my-app\"\nmain-branch = \"main\"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := files.LoadConfig(root); err == nil || !strings.Contains(err.Error(), "格式版本") {
-		t.Fatalf("未迁移的配置应拒绝读取，实际：%v", err)
-	}
-}
-
-func TestRegistryRoundTrip(t *testing.T) {
-	root := t.TempDir()
-	files := SpaceFiles{}
-	r := branch.NewRegistry()
-	if err := files.SaveRegistry(root, r); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := files.LoadRegistry(root); err != nil || len(got.Names()) != 0 {
-		t.Fatalf("空登记表读回不对：%v", err)
-	}
-	n, _ := branch.ParseName("012-sync-engine/storage")
-	if err := r.Open(n); err != nil {
-		t.Fatal(err)
-	}
-	if err := files.SaveRegistry(root, r); err != nil {
-		t.Fatal(err)
-	}
-	got, err := files.LoadRegistry(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(got.State(), r.State()) {
-		t.Fatalf("读回的登记表不一致：\n%+v\n%+v", got.State(), r.State())
-	}
-}
-
-// 0.3.0 之前的开发空间：配置带 [ports]、没有 format；登记表带槽位、自测记录与调试实例标记。
-func TestMigrateSpaceV1(t *testing.T) {
-	root := t.TempDir()
-	write := func(path, content string) {
-		t.Helper()
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write(configPath(root), "id = '0123456789abcdef'\nrepo = 'my-app'\nmain-branch = 'master'\n\n[ports]\nbase = 29000\nstep = 10\nslots = 100\n")
-	write(registryPath(root), `{
-  "ports": {"base": 29000, "step": 10, "slots": 100},
-  "branches": [
-    {"name": "012-a/x", "slot": 1, "verifies": [{"commit": "`+strings.Repeat("a", 40)+`", "result": "passed", "time": "2026-11-19T00:00:00Z"}], "debugRunning": true}
-  ]
-}`)
-	files := SpaceFiles{}
-	if err := files.Migrate(root); err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := files.LoadConfig(root)
-	if err != nil {
-		t.Fatalf("迁移后应能严格读取配置：%v", err)
-	}
-	if cfg.ID != "0123456789abcdef" || cfg.Repo != "my-app" || cfg.MainBranch != "master" {
-		t.Fatalf("迁移应保留原有配置：%+v", cfg)
-	}
-	reg, err := files.LoadRegistry(root)
-	if err != nil {
-		t.Fatalf("迁移后应能严格读取登记表：%v", err)
-	}
-	if got := reg.State().Branches; !reflect.DeepEqual(got, []string{"012-a/x"}) {
-		t.Fatalf("迁移应保留分支：%v", got)
-	}
-	raw, _ := os.ReadFile(configPath(root))
-	if !strings.Contains(string(raw), "format = 2") || strings.Contains(string(raw), "ports") {
-		t.Fatalf("迁移后的配置应写入版本号并去掉端口段：%s", raw)
-	}
-	if err := files.Migrate(root); err != nil {
-		t.Fatalf("重复迁移应什么都不做：%v", err)
-	}
-}
-
-func TestMigrateRejectsNewerFormat(t *testing.T) {
-	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Dir(configPath(root)), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(configPath(root), []byte("format = 99\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := (SpaceFiles{}).Migrate(root); err == nil || !strings.Contains(err.Error(), "请升级") {
-		t.Fatalf("更新版本写入的数据应提示升级，实际：%v", err)
-	}
-}
-
-func TestServerData(t *testing.T) {
+func TestServerDataRoundTrip(t *testing.T) {
 	d := NewServerData(filepath.Join(t.TempDir(), "server"))
 
 	if err := d.Migrate(); err != nil {
@@ -150,60 +20,129 @@ func TestServerData(t *testing.T) {
 	if _, err := d.LoadServerConfig(); !errors.Is(err, ErrNoServerConfig) {
 		t.Fatalf("未初始化时应返回 ErrNoServerConfig，实际：%v", err)
 	}
-	cfg := ServerConfig{Ports: port.Range{From: 30000, To: 30099}}
-	if err := d.SaveServerConfig(cfg); err != nil {
+	if err := d.SaveServerConfig(ServerConfig{}); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := d.LoadServerConfig(); err != nil || got != cfg {
-		t.Fatalf("服务器配置读回不一致：%+v，%v", got, err)
+	if _, err := d.LoadServerConfig(); err != nil {
+		t.Fatalf("服务器配置读取失败：%v", err)
 	}
-	if err := d.SaveServerConfig(ServerConfig{Ports: port.Range{From: 1, To: 2}}); err == nil {
-		t.Fatal("不合法的端口范围不应写入")
+	if err := d.Migrate(); err != nil {
+		t.Fatalf("已是最新版本时迁移应为无操作：%v", err)
+	}
+	if _, err := os.Stat(filepath.Join(d.Dir(), "backups")); !os.IsNotExist(err) {
+		t.Fatal("无需迁移时不应创建备份目录")
 	}
 
 	if list, err := d.LoadSpaces(); err != nil || len(list) != 0 {
-		t.Fatalf("尚无登记时应返回空列表：%v，%v", list, err)
+		t.Fatalf("尚无登记时应返回空列表：%v, %v", list, err)
 	}
-	spaces := []space.Registration{{ID: "0123456789abcdef", Root: `E:\spaces\my-app-dev-space`}}
+	spaces := []space.Registration{
+		{ID: "0123456789abcdef", Root: `E:\spaces\my-app-dev-space`},
+		{ID: "fedcba9876543210", Root: `E:\repos\plain-repo`},
+	}
 	if err := d.SaveSpaces(spaces); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := d.LoadSpaces(); err != nil || !reflect.DeepEqual(got, spaces) {
-		t.Fatalf("开发空间登记读回不一致：%+v，%v", got, err)
-	}
-
-	tb, err := d.LoadPorts()
-	if err != nil || len(tb.State()) != 0 {
-		t.Fatalf("尚无端口记录时应返回空表：%v", err)
-	}
-	if _, err := tb.Ensure(port.Owner{Space: "0123456789abcdef", Branch: "012-a/x"}, []string{"web", "api"},
-		cfg.Ports, func(int) bool { return true }); err != nil {
-		t.Fatal(err)
-	}
-	if err := d.SavePorts(tb); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := d.LoadPorts(); err != nil || !reflect.DeepEqual(got.State(), tb.State()) {
-		t.Fatalf("端口分配表读回不一致：%+v，%v", got, err)
+		t.Fatalf("开发空间登记读回不一致：%+v, %v", got, err)
 	}
 }
 
-// 0.3.0 之前的 server.toml：只有 max-builds 与已废弃的 round-delay。
-func TestMigrateServerV1(t *testing.T) {
-	d := NewServerData(t.TempDir())
-	if err := os.WriteFile(d.configPath(), []byte("max-builds = 3\nround-delay = 30\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := d.Migrate(); err != nil {
-		t.Fatal(err)
-	}
-	got, err := d.LoadServerConfig()
-	if err != nil {
-		t.Fatalf("迁移后应能严格读取：%v", err)
-	}
-	if got.Ports != port.DefaultRange() {
-		t.Fatalf("迁移应补上缺省端口范围：%+v", got)
-	}
+func TestMigrateServerV1AndV2ToV3(t *testing.T) {
+	t.Run("v1 (0.3.0 之前) 自动逐级迁移至 v3", func(t *testing.T) {
+		d := NewServerData(t.TempDir())
+		if err := os.WriteFile(d.configPath(), []byte("max-builds = 3\nround-delay = 30\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(d.spacesPath(), []byte(`[
+  {"id": "0123456789abcdef", "root": "E:\\spaces\\a-dev-space", "ports": {"base": 20000}, "prs": []}
+]`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d.Dir(), "ports.json"), []byte(`[{"port":20000}]`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d.Dir(), "feedback.json"), []byte(`{"next":1,"items":[]}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := d.Migrate(); err != nil {
+			t.Fatalf("v1 -> v3 迁移失败：%v", err)
+		}
+		if _, err := d.LoadServerConfig(); err != nil {
+			t.Fatalf("迁移后应能严格读取 server.toml：%v", err)
+		}
+		rawCfg, _ := os.ReadFile(d.configPath())
+		if !strings.Contains(string(rawCfg), "format = 3") || strings.Contains(string(rawCfg), "ports") || strings.Contains(string(rawCfg), "max-builds") {
+			t.Fatalf("迁移后 server.toml 不干净：%s", rawCfg)
+		}
+		got, err := d.LoadSpaces()
+		if err != nil {
+			t.Fatalf("迁移后应能严格读取 spaces.json：%v", err)
+		}
+		want := []space.Registration{{ID: "0123456789abcdef", Root: `E:\spaces\a-dev-space`}}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("迁移后空间列表不对：got=%+v want=%+v", got, want)
+		}
+		for _, obsolete := range []string{"ports.json", "feedback.json"} {
+			if _, err := os.Stat(filepath.Join(d.Dir(), obsolete)); !os.IsNotExist(err) {
+				t.Fatalf("迁移后废弃文件 %s 应被清理", obsolete)
+			}
+			if _, err := os.Stat(filepath.Join(d.Dir(), "backups", "v1-to-v3", obsolete)); err != nil {
+				t.Fatalf("迁移前备份应保留 %s：%v", obsolete, err)
+			}
+		}
+		// 重复迁移必须幂等。
+		if err := d.Migrate(); err != nil {
+			t.Fatalf("重复迁移失败：%v", err)
+		}
+	})
+
+	t.Run("v2 (0.5.1 现行格式含 [ports]) 自动迁移至 v3", func(t *testing.T) {
+		d := NewServerData(t.TempDir())
+		if err := os.WriteFile(d.configPath(), []byte("format = 2\n\n[ports]\nfrom = 20000\nto = 29999\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(d.spacesPath(), []byte(`[
+  {"id": "aaaaaaaaaaaaaaaa", "root": "E:\\spaces\\one-dev-space"},
+  {"id": "bbbbbbbbbbbbbbbb", "root": "E:\\repos\\two", "feedback": "legacy", "ports": []}
+]`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d.Dir(), "ports.json"), []byte(`[]`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d.Dir(), "feedback.json"), []byte(`{}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := d.Migrate(); err != nil {
+			t.Fatalf("v2 -> v3 迁移失败：%v", err)
+		}
+		if _, err := d.LoadServerConfig(); err != nil {
+			t.Fatalf("迁移后 LoadServerConfig 失败：%v", err)
+		}
+		got, err := d.LoadSpaces()
+		if err != nil {
+			t.Fatalf("迁移后 LoadSpaces 失败：%v", err)
+		}
+		if len(got) != 2 || got[0].ID != "aaaaaaaaaaaaaaaa" || got[1].ID != "bbbbbbbbbbbbbbbb" {
+			t.Fatalf("迁移后已登记仓库应完整保留：%+v", got)
+		}
+		if _, err := os.Stat(filepath.Join(d.Dir(), "backups", "v2-to-v3", "server.toml")); err != nil {
+			t.Fatalf("应生成 v2-to-v3 迁移前备份：%v", err)
+		}
+	})
+
+	t.Run("更高版本数据拒绝降级", func(t *testing.T) {
+		d := NewServerData(t.TempDir())
+		if err := os.WriteFile(d.configPath(), []byte("format = 99\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := d.Migrate(); err == nil || !strings.Contains(err.Error(), "请升级") {
+			t.Fatalf("更高版本应提示升级，实际：%v", err)
+		}
+	})
 }
 
 func TestDirs(t *testing.T) {

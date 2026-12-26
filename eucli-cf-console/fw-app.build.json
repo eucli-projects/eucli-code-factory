@@ -20,6 +20,14 @@
           "to": "eucli-code-factory-console-backend.exe"
         },
         {
+          "from": "src-tauri/binaries/eucli-cfd-x86_64-pc-windows-msvc.exe",
+          "to": "eucli-cfd.exe"
+        },
+        {
+          "from": "src-tauri/binaries/eucli-cfd-gitview-x86_64-pc-windows-msvc.exe",
+          "to": "eucli-cfd-gitview.exe"
+        },
+        {
           "from": "src-tauri/target/resources/assets",
           "to": "assets"
         }
@@ -41,6 +49,14 @@
         {
           "from": "src-tauri/binaries/eucli-code-factory-console-backend-x86_64-pc-windows-msvc.exe",
           "to": "eucli-code-factory-console-backend.exe"
+        },
+        {
+          "from": "src-tauri/binaries/eucli-cfd-x86_64-pc-windows-msvc.exe",
+          "to": "eucli-cfd.exe"
+        },
+        {
+          "from": "src-tauri/binaries/eucli-cfd-gitview-x86_64-pc-windows-msvc.exe",
+          "to": "eucli-cfd-gitview.exe"
         },
         {
           "from": "src-tauri/target/resources/assets",

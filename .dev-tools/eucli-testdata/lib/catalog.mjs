@@ -3,7 +3,7 @@
 import { UsageError, requireArgument } from './errors.mjs'
 
 export const GENERATOR = 'eucli-testdata'
-export const SCHEMA = 1
+export const SCHEMA = 2
 export const DEFAULT_SEED = 20261212
 export const DEFAULT_COUNT = 6
 export const MIN_COUNT = 1
@@ -12,14 +12,12 @@ export const MAX_COUNT = 100
 // 主题的规范顺序：无论用户以什么顺序给出，都按这个顺序生成，保证可复现。
 export const TOPIC_ORDER = [
   'gitview',
-  'adapter',
   'conflict',
   'manyfiles',
   'huge',
   'server-state',
   'dirty-worktree',
   'bulk-random',
-  'corrupt-adapter',
   'corrupt-space',
 ]
 
@@ -35,15 +33,14 @@ export const TOPICS = {
     'gitview',
     '改名、删除、二进制、大文件、跨行改动与多段提交说明的上游 Git 仓库',
   ),
-  adapter: upstream('adapter', '带契约 4 适配器（.dev-tools/adapter.toml）的上游 Git 仓库'),
   conflict: upstream('conflict', '主分支与分支改同一行、合并必然冲突的上游 Git 仓库'),
   manyfiles: upstream('manyfiles', '一次提交改动 40 个文件的上游 Git 仓库'),
   huge: upstream('huge', '1500 个文件、含一次改 1200 个文件提交的上游 Git 仓库'),
   'server-state': {
     kind: 'server',
     scenario: null,
-    requires: ['adapter'],
-    description: '用真实 eucli-cfd 与 eucli-cf 建空间、任务、多条契约 4 分支与三种状态的 PR、多条反馈',
+    requires: ['gitview'],
+    description: '用真实 eucli-cfd 与 eucli-cf 登记多分支 dev-space（零 .eucli-dev-space）与普通本地 Git 仓库',
   },
   'dirty-worktree': {
     kind: 'dirty',
@@ -55,19 +52,13 @@ export const TOPICS = {
     kind: 'bulk',
     scenario: null,
     requires: [],
-    description: '固定种子批量生成多任务、多分支、多提交、多文件与多条反馈，支持批次追加',
-  },
-  'corrupt-adapter': {
-    kind: 'fault',
-    scenario: null,
-    requires: [],
-    description: '冻结的非法适配器样本：契约版本 2 与带未知键的契约 4 TOML',
+    description: '固定种子批量生成多工作树、多提交与多文件并登记到隔离服务器，支持批次追加',
   },
   'corrupt-space': {
     kind: 'fault',
     scenario: null,
     requires: [],
-    description: '冻结的损坏空间样本：损坏的开发空间配置 TOML 与损坏的 PR 账本，并附健康对照空间',
+    description: '冻结的损坏登记样本：丢失 .git 的目录与损坏 HEAD 的仓库，并附健康对照开发空间',
   },
 }
 
@@ -78,18 +69,18 @@ export const PRESETS = {
     base: true,
   },
   showcase: {
-    description: '基底 + 高质量 Git 视图仓库 + 适配器仓库 + 完整服务端状态 + 脏改动',
-    topics: ['gitview', 'adapter', 'server-state', 'dirty-worktree'],
+    description: '基底 + 高质量 Git 视图仓库 + 双形态登记（dev-space 与普通仓库）+ 脏改动',
+    topics: ['gitview', 'server-state', 'dirty-worktree'],
     base: true,
   },
   stress: {
-    description: '基底 + 固定种子批量数据（默认 6 条；需要超大提交时叠加 huge 主题）',
+    description: '基底 + 固定种子批量多工作树数据（默认 6 条；需要超大提交时叠加 huge 主题）',
     topics: ['bulk-random'],
     base: true,
   },
   faults: {
-    description: '仅冻结故障样本（损坏适配器 + 损坏空间），不含基底',
-    topics: ['corrupt-adapter', 'corrupt-space'],
+    description: '仅冻结故障样本（损坏登记样本 + 健康对照），不含基底',
+    topics: ['corrupt-space'],
     base: false,
   },
 }
@@ -109,7 +100,7 @@ export function assertPreset(name) {
 /**
  * 把预设与主题解析成一次生成实际要执行的主题集合。
  *
- * 依赖自动补齐（server-state → adapter、dirty-worktree → server-state），
+ * 依赖自动补齐（server-state → gitview、dirty-worktree → server-state），
  * 结果按 TOPIC_ORDER 排序，保证同样输入总是同样的执行顺序。
  */
 export function resolveSelection({ preset, topics = [] } = {}) {
@@ -130,8 +121,6 @@ export function resolveSelection({ preset, topics = [] } = {}) {
     for (const dependency of TOPICS[topic].requires) queue.push(dependency)
   }
   const ordered = TOPIC_ORDER.filter(topic => resolved.has(topic))
-  // 基底是预设的属性：minimal/showcase/stress 即使没有任何主题也要基底；
-  // faults 只要没有被额外叠加正常主题，就不铺基底。
   const presetBase = presetName ? PRESETS[presetName].base : false
   const needsBase = presetBase || ordered.some(topic => TOPICS[topic].kind !== 'fault')
   return { preset: presetName, topics: ordered, needsBase }

@@ -1,4 +1,4 @@
-// Package store 读写持久化数据：开发空间配置、登记表与 PR 账本，服务器自身数据，以及数据格式迁移。
+// Package store 读写服务器持久化数据（服务器配置、已登记仓库与数据格式迁移）。
 package store
 
 import (

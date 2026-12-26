@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // verify-console-light 的托管脚本，两种模式：
-//   supervise  在租约内起隔离 eucli-cfd、铺演示数据、拉起真实控制台后台与 Vite，就绪后打印 STACK_READY；
-//   verify     用无头 Chromium/Edge 经原生 CDP 走完总览、空间四标签、反馈、指南与连接设置。
+//   supervise  在租约内起隔离 eucli-cfd、登记双形态仓库（dev-space + 普通仓库）、拉起真实控制台后台与 Vite；
+//   verify     用无头 Chromium/Edge 经原生 CDP 走完总览、分支表、只读 Git 视图与连接设置。
 //
 // 全部子进程都在 eucli-inst 的 Job Object 内，租约结束时整棵树由内核终止。
 import assert from 'node:assert/strict'
@@ -73,7 +73,6 @@ async function supervise() {
     repoRoot,
   })
 
-  // 演示空间与源仓库全部落在租约数据目录。
   const spacesParent = path.join(ctx.dataDir, 'spaces')
   fs.mkdirSync(spacesParent, { recursive: true })
   const clientConfig = path.join(ctx.tempDir, 'client.toml')
@@ -86,20 +85,19 @@ async function supervise() {
     { cwd: repoRoot, env: sanitizedEnv(), label: 'eucli-cf-testdata build', timeoutMs: 120_000 },
   )
   const fixtureInfo = JSON.parse(fixture.stdout)
-  const registration = await cli.json(['init', fixtureInfo.repo], { cwd: spacesParent })
-  // 本机全局 core.autocrlf=true 会把索引里的 LF 检出成 CRLF，而 testdata 的
-  // dirty/verify 以 autocrlf=false 比对，会误判整棵树都被修改。开发空间自己的
-  // 仓库配置关掉转换，后续开出的分支工作树就与索引保持同一套 LF。
-  await gitOutput(
-    ['-C', path.join(registration.root, path.basename(fixtureInfo.repo)), 'config', 'core.autocrlf', 'false'],
-    { cwd: repoRoot },
-  )
-  const task = await cli.json(['task', 'new', 'hello', '--space', registration.id])
-  const branch = '001-hello/feature'
-  const opened = await cli.json(['branch', 'new', branch, '--space', registration.id])
-  const worktree = opened.worktree
 
-  // 一次真实提交 + 一组已暂存/未暂存改动，让 Git 视图同时有历史与工作区内容。
+  // 1. 构造零配置 dev-space（主仓库 + 关联工作树 + 未检出本地分支）
+  const spaceDir = path.join(spacesParent, 'gitview-dev-space')
+  const mainRepo = path.join(spaceDir, 'gitview')
+  const branch = 'feat/console-demo'
+  const uncheckedBranch = 'archive/ref-only'
+  const worktree = path.join(spaceDir, 'worktrees', 'feat-console-demo')
+  fs.mkdirSync(path.join(spaceDir, 'worktrees'), { recursive: true })
+  await gitOutput(['clone', '-q', fixtureInfo.repo, mainRepo], { cwd: repoRoot })
+  await gitOutput(['-C', mainRepo, 'config', 'core.autocrlf', 'false'], { cwd: repoRoot })
+  await gitOutput(['-C', mainRepo, 'worktree', 'add', '-q', '-b', branch, worktree, 'HEAD'], { cwd: repoRoot })
+  await gitOutput(['-C', mainRepo, 'branch', uncheckedBranch, 'HEAD'], { cwd: repoRoot })
+
   fs.mkdirSync(path.join(worktree, 'notes'), { recursive: true })
   fs.writeFileSync(path.join(worktree, 'notes', 'feature.md'), '# 演示分支\n\n用于控制台验证的提交。\n', 'utf8')
   await gitOutput(['-C', worktree, 'add', '--', 'notes/feature.md'], { cwd: repoRoot })
@@ -114,25 +112,13 @@ async function supervise() {
     timeoutMs: 120_000,
   })
 
-  const prTitle = '演示 PR'
-  const pr = await cli.json([
-    'pr', 'create',
-    '--title', prTitle,
-    '--desc', '## 演示\n\n这是隔离验证用的 PR。',
-    branch,
-    '--space', registration.id,
-  ])
-  const feedbackTitle = '演示反馈'
-  const feedback = await cli.json([
-    'feedback', 'add',
-    '--kind', 'pain',
-    '--title', feedbackTitle,
-    '--detail', '控制台验证用的反馈内容。',
-    '--space', registration.id,
-    '--branch', branch,
-  ])
+  // 2. 构造普通本地 Git 仓库
+  const ordinaryDir = path.join(spacesParent, 'ordinary-repo')
+  await gitOutput(['clone', '-q', fixtureInfo.repo, ordinaryDir], { cwd: repoRoot })
 
-  // 真实控制台后台与 Vite：连接配置指向隔离 eucli-cfd。
+  const registration = await cli.json(['space', 'register', spaceDir])
+  const ordinaryReg = await cli.json(['space', 'register', ordinaryDir])
+
   const consoleData = path.join(ctx.dataDir, 'console')
   const consoleStack = await startConsoleStack({
     bins,
@@ -165,13 +151,11 @@ async function supervise() {
     spaceId: registration.id,
     spaceRoot: registration.root,
     spaceName: path.basename(registration.root),
+    ordinaryId: ordinaryReg.id,
+    ordinaryName: path.basename(ordinaryReg.root),
     branch,
+    uncheckedBranch,
     worktree,
-    taskName: task.name,
-    prId: pr.id,
-    prTitle,
-    feedbackId: feedback.id,
-    feedbackTitle,
     consoleData,
     consoleReadyUrl: consoleStack.ready.url,
   })
@@ -210,7 +194,7 @@ async function verify() {
   let finished = false
 
   try {
-    await reporter.step('1/6 无头浏览器与总览页', async () => {
+    await reporter.step('1/4 无头浏览器与总览页（双形态卡片）', async () => {
       browser = await launchHeadlessBrowser({
         userDataDir: path.join(ctx.tempDir, 'browser-profile'),
         logPath: path.join(ctx.logsDir, 'browser.log'),
@@ -221,56 +205,50 @@ async function verify() {
         timeoutMs: 45_000,
         label: '控制台外壳挂载（后台连接成功）',
       })
-      await page.waitForFunction('document.querySelector(".cc-page__title")?.textContent?.includes("开发空间")', {
+      await page.waitForFunction('document.querySelector(".cc-page__title")?.textContent?.includes("仓库与开发空间")', {
         timeoutMs: 30_000,
         label: '总览页标题',
       })
       await page.waitForFunction(
-        `document.querySelector('.cc-card__name')?.textContent === ${JSON.stringify(state.spaceName)}`,
-        { timeoutMs: 30_000, label: `总览页出现开发空间 ${state.spaceName}` },
+        `document.querySelectorAll('.cc-card').length === 2`,
+        { timeoutMs: 30_000, label: '总览页出现两张登记卡片' },
       )
       await page.waitForFunction(
-        '[...document.querySelectorAll(".cc-card__footer")].some(node => node.textContent.includes("主分支"))',
-        { timeoutMs: 30_000, label: '开发空间卡片状态就绪' },
+        '[...document.querySelectorAll(".cc-card__footer")].every(node => node.textContent.includes("主分支"))',
+        { timeoutMs: 30_000, label: '卡片状态就绪' },
       )
       const overview = await page.textContent('.cc-content')
-      assert.match(overview, /活跃分支/)
-      assert.match(overview, /待处理 PR/)
-      reporter.fact('overview', { space: state.spaceName, url: baseUrl })
+      assert.ok(overview.includes(state.spaceName), '总览应包含开发空间名')
+      assert.ok(overview.includes(state.ordinaryName), '总览应包含普通仓库名')
+      assert.match(overview, /开发空间/)
+      assert.match(overview, /Git 仓库/)
+      reporter.fact('overview', { devSpace: state.spaceName, ordinaryRepo: state.ordinaryName, url: baseUrl })
     })
 
-    await reporter.step('2/6 开发空间分支与 PR 标签页', async () => {
-      await page.clickSelector('.cc-card__body')
+    await reporter.step('2/4 空间详情与分支/工作树表', async () => {
+      await page.clickByText('.cc-card__body', state.spaceName)
       await page.waitForFunction(
-        'document.querySelector(".cc-tabs")?.textContent?.includes("分支（1）") && document.querySelector(".cc-tabs")?.textContent?.includes("PR（1）")',
-        { timeoutMs: 30_000, label: '空间状态与 PR 数量加载完成' },
+        'document.querySelectorAll(".cc-tabs__tab").length === 2',
+        { timeoutMs: 30_000, label: '空间详情仅含分支与 Git 两个页签' },
       )
       const tabs = await page.textContent('.cc-tabs')
-      assert.match(tabs, /分支（1）/)
-      assert.match(tabs, /PR（1）/)
-      assert.match(tabs, /Git/)
-      assert.match(tabs, /任务/)
+      assert.match(tabs, /分支与工作树/)
+      assert.match(tabs, /Git 视图/)
 
       await page.waitForFunction(
-        `document.querySelector('.cc-table tbody tr')?.textContent?.includes(${JSON.stringify(state.branch)})`,
-        { timeoutMs: 30_000, label: '分支表格出现演示分支' },
+        `document.querySelector('.cc-table')?.textContent?.includes(${JSON.stringify(state.branch)})`,
+        { timeoutMs: 30_000, label: '分支表出现工作树分支' },
       )
       const branches = await page.textContent('.cc-table')
-      assert.match(branches, /001-feature/)
-      assert.match(branches, /pr-001/)
-
-      await page.clickByText('.cc-tabs__tab', 'PR（')
-      await page.waitForFunction('Boolean(document.querySelector(".cc-pr-card"))', { timeoutMs: 30_000, label: 'PR 卡片' })
-      const prList = await page.textContent('.cc-pr-list')
-      assert.match(prList, /pr-001/)
-      assert.match(prList, new RegExp(state.prTitle))
-      const markdown = await page.textContent('.cc-pr-list .cc-markdown')
-      assert.match(markdown, /这是隔离验证用的 PR/)
-      reporter.fact('branchesPr', { branch: state.branch, pr: state.prId })
+      assert.ok(branches.includes(state.branch))
+      assert.ok(branches.includes(state.uncheckedBranch))
+      assert.match(branches, /已检出/)
+      assert.match(branches, /仅分支/)
+      reporter.fact('branches', { branch: state.branch, uncheckedBranch: state.uncheckedBranch })
     })
 
-    await reporter.step('3/6 Git 标签页的改动与提交历史', async () => {
-      await page.clickByText('.cc-tabs__tab', 'Git')
+    await reporter.step('3/4 只读 Git 视图（改动、提交历史与未检出分支）', async () => {
+      await page.clickByText('.cc-tabs__tab', 'Git 视图')
       await page.waitForFunction('Boolean(document.querySelector(".cc-git-tab"))', { timeoutMs: 30_000, label: 'Git 标签页' })
       await page.setSelectValue('.cc-git__picker select', state.branch)
       await page.waitForFunction(
@@ -284,7 +262,7 @@ async function verify() {
       await page.clickByText('.cc-git-history__file', 'dirty/modify-unstaged.txt')
       await page.waitForFunction(
         'Boolean(document.querySelector(".cc-git__main .cc-git-codeview, .cc-git__main .cc-git-diff"))',
-        { timeoutMs: 30_000, label: '选中文档的 diff 渲染' },
+        { timeoutMs: 30_000, label: '选中文件的 diff 渲染' },
       )
 
       await page.clickByText('.cc-segmented__item', '提交历史')
@@ -304,40 +282,17 @@ async function verify() {
         timeoutMs: 30_000,
         label: '提交详情',
       })
-      reporter.fact('git', { branch: state.branch, historySummary: '准备未提交改动用的基线文件' })
-    })
 
-    await reporter.step('4/6 任务标签页', async () => {
-      await page.clickByText('.cc-tabs__tab', '任务')
-      await page.waitForFunction(
-        `document.querySelector('.cc-table tbody tr')?.textContent?.includes(${JSON.stringify(state.taskName)})`,
-        { timeoutMs: 30_000, label: '任务表格' },
-      )
-      const tasks = await page.textContent('.cc-table')
-      assert.match(tasks, /进行中/)
-      reporter.fact('tasks', { task: state.taskName })
-    })
-
-    await reporter.step('5/6 体系反馈与指南', async () => {
-      await page.clickByText('.cc-sidebar__item', '体系反馈')
-      await page.waitForFunction('Boolean(document.querySelector(".cc-feedback"))', { timeoutMs: 30_000, label: '反馈列表' })
-      const feedback = await page.textContent('.cc-feedback-list')
-      assert.match(feedback, new RegExp(state.feedbackTitle))
-      assert.match(feedback, /卡手/)
-      assert.match(feedback, /待处理/)
-
-      await page.clickByText('.cc-sidebar__item', '指南')
-      await page.waitForFunction('document.querySelectorAll(".cc-guides__nav button").length >= 3', {
+      // 切到未检出本地分支：自动切至提交历史并显示提示。
+      await page.setSelectValue('.cc-git__picker select', state.uncheckedBranch)
+      await page.waitForFunction('Boolean(document.querySelector(".cc-git-history__list li"))', {
         timeoutMs: 30_000,
-        label: '指南目录',
+        label: '未检出分支提交历史',
       })
-      await page.waitForFunction('Boolean(document.querySelector(".cc-markdown"))', { timeoutMs: 30_000, label: '指南正文' })
-      const guide = await page.textContent('.cc-markdown')
-      assert.ok(guide.length > 100, '指南正文应有实际内容')
-      reporter.fact('feedbackGuides', { feedback: state.feedbackId, guideLength: guide.length })
+      reporter.fact('git', { branch: state.branch, uncheckedBranch: state.uncheckedBranch })
     })
 
-    await reporter.step('6/6 连接设置只显示打码 Key 与最终诊断', async () => {
+    await reporter.step('4/4 连接设置只显示打码 Key 与最终诊断', async () => {
       await page.clickByText('.cc-sidebar__item', '连接设置')
       await page.waitForFunction('document.querySelector(".cc-page__title")?.textContent === "连接设置"', {
         timeoutMs: 30_000,
@@ -352,7 +307,6 @@ async function verify() {
       assert.ok(body.includes(maskedKey), '界面应展示打码 Key')
       assert.ok(body.includes(`http://127.0.0.1:${ctx.apiPort}`), '界面应展示隔离服务器地址')
 
-      // 后台连接在验证中确实来自租约内的真实副本。
       const processes = listProcesses()
       const consoleProcess = processes.find(entry => entry.pid === state.consolePid)
       assert.ok(consoleProcess, '控制台后台进程应仍在运行')

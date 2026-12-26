@@ -1,7 +1,7 @@
 // eucli-cf 命令行与 HTTP 接口的验证助手：隔离配置、JSON 输出解析与带 Key 的请求。
 import { runProcess, sanitizedEnv } from './runtime.mjs'
 
-export const API_VERSION = '4'
+export const API_VERSION = '5'
 export const VERSION_HEADER = 'X-Eucli-Api-Version'
 
 /** 真实 CLI 的薄封装：固定 --config，输出始终从隔离配置读取。 */
@@ -53,13 +53,6 @@ export function createApi({ base, key, version = API_VERSION }) {
     }
     return { status: response.status, text, json }
   }
-}
-
-/** 把 OpenAPI 的端口数组转成 名称 → 端口。 */
-export function portMap(ports) {
-  const map = {}
-  for (const item of ports || []) map[item.name] = item.port
-  return map
 }
 
 /** 读取 git 输出；失败时带命令与 stderr。 */

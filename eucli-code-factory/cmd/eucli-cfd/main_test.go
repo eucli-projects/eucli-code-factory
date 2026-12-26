@@ -1,13 +1,15 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"eucli-code-factory/internal/api"
 	"eucli-code-factory/internal/infra/serviceprofile"
 	"eucli-code-factory/internal/infra/store"
-	port "eucli-code-factory/internal/port/domain"
 )
 
 func TestInitializeWritesProfileAndConfig(t *testing.T) {
@@ -28,12 +30,8 @@ func TestInitializeWritesProfileAndConfig(t *testing.T) {
 		t.Fatalf("画像与初始化结果不一致：%+v", profile)
 	}
 
-	cfg, err := store.NewServerData(dir).LoadServerConfig()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.Ports != port.DefaultRange() {
-		t.Fatalf("服务器配置应写入缺省端口范围：%+v", cfg)
+	if _, err := store.NewServerData(dir).LoadServerConfig(); err != nil {
+		t.Fatalf("服务器配置读取失败：%v", err)
 	}
 	if !store.NewServerData(dir).Initialized() {
 		t.Fatal("初始化后应报告已初始化")
@@ -69,8 +67,7 @@ func TestListenPort(t *testing.T) {
 	}
 }
 
-// 首次启动以程序目录为数据目录，且不需要事先 setup 就能生成一整套数据。
-func TestFirstServeInitializes(t *testing.T) {
+func TestFirstServeInitializesAndReadyLine(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "data")
 	if store.NewServerData(dir).Initialized() {
@@ -84,6 +81,23 @@ func TestFirstServeInitializes(t *testing.T) {
 		t.Fatalf("首次初始化应写出服务画像：%v", err)
 	}
 	if created.Key == "" {
-		t.Fatal("首次初始化应把 Key 交回调用方用于显示一次")
+		t.Fatal("首次初始化应把 Key 交回调用方")
+	}
+
+	var buf bytes.Buffer
+	if err := writeReadyLine(&buf, "127.0.0.1:54321"); err != nil {
+		t.Fatal(err)
+	}
+	var frame struct {
+		Type       string `json:"type"`
+		Server     string `json:"server"`
+		Listen     string `json:"listen"`
+		APIVersion string `json:"apiVersion"`
+	}
+	if err := json.Unmarshal(bytes.TrimSpace(buf.Bytes()), &frame); err != nil {
+		t.Fatalf("就绪行不是合法 JSON：%v（%s）", err, buf.String())
+	}
+	if frame.Type != "ready" || frame.Server != "http://127.0.0.1:54321" || frame.APIVersion != api.APIVersion {
+		t.Fatalf("就绪行内容不对：%+v", frame)
 	}
 }

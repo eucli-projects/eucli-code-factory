@@ -28,27 +28,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 列出已登记的开发空间 */
+        /** 列出已登记的开发空间与 Git 仓库 */
         get: operations["listSpaces"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/spaces/init": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 创建开发空间并登记 */
-        post: operations["initSpace"];
         delete?: never;
         options?: never;
         head?: never;
@@ -64,7 +47,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 登记已有的开发空间 */
+        /** 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库 */
         post: operations["registerSpace"];
         delete?: never;
         options?: never;
@@ -82,7 +65,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** 取消登记，不删除开发空间 */
+        /** 取消登记，不删除磁盘上的仓库或开发空间 */
         delete: operations["unregisterSpace"];
         options?: never;
         head?: never;
@@ -96,7 +79,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 开发空间的状态 */
+        /** 已登记开发空间或仓库的只读状态（主分支、全部工作树与本地分支） */
         get: operations["spaceStatus"];
         put?: never;
         post?: never;
@@ -115,130 +98,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 确定目录所在的开发空间与位置 */
+        /** 确定目录所在的已登记仓库/开发空间与位置 */
         post: operations["resolve"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/spaces/{id}/branches/open": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 从 main 当前提交开分支：按适配器预检，分配端口，创建工作树并改写文件 */
-        post: operations["openBranch"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/spaces/{id}/branches/retire": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 退役分支：强制删除工作树与本地分支，注销登记并释放端口 */
-        post: operations["retireBranch"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/spaces/{id}/branches/ports/refresh": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 刷新单个分支的端口：换掉被占用的、补齐缺少的、释放不再使用的，并重新改写文件 */
-        post: operations["refreshPorts"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/spaces/{id}/prs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 列出开发空间的 PR（按编号倒序） */
-        get: operations["listPRs"];
-        put?: never;
-        /** 为分支创建 PR，提交号取分支当前 HEAD（不触发合并） */
-        post: operations["createPR"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/spaces/{id}/prs/{prId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 查看单个 PR 详情（prId 支持 PR 编号如 pr-001，也支持按分支名定位） */
-        get: operations["getPR"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** 更新 PR 的标题、描述、把提交号同步为分支当前 HEAD，或变更状态（merged/closed/open） */
-        patch: operations["updatePR"];
-        trace?: never;
-    };
-    "/v1/spaces/{id}/tasks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 列出开发空间管理区中的任务目录 */
-        get: operations["listTasks"];
-        put?: never;
-        /** 在管理区 tasks 中顺延三位编号创建新任务目录 */
-        post: operations["createTask"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/spaces/{id}/tasks/archive": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 归档已完结的任务目录到管理区 archive（仍有活跃分支时拒绝） */
-        post: operations["archiveTask"];
         delete?: never;
         options?: never;
         head?: never;
@@ -252,7 +113,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 可查看的目标：主分支与已登记分支，各自的工作树与当前提交 */
+        /** 可查看的目标：主工作树、其余工作树与未检出的本地分支 */
         get: operations["gitViewTargets"];
         put?: never;
         post?: never;
@@ -368,75 +229,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/guides": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 列出服务器内嵌的面向人与 AI 的指南目录 */
-        get: operations["listGuides"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/guides/{name}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 获取指定指南的原始 Markdown 全文 */
-        get: operations["getGuide"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/feedback": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 列出对本开发体系的反馈记录 */
-        get: operations["listFeedback"];
-        put?: never;
-        /** 提交一条对本开发体系的反馈记录 */
-        post: operations["addFeedback"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/feedback/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** 更新反馈记录的处理状态与备注 */
-        patch: operations["updateFeedback"];
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -448,238 +240,74 @@ export interface components {
             /** @description 服务器版本 */
             version: string;
             apiVersion: string;
-            /** @description 服务器所用 git 的路径与版本 */
-            git: string;
         };
+        /**
+         * @description dev-space 表示 xxx-dev-space 多分支目录布局；repo 表示普通本地 Git 仓库
+         * @enum {string}
+         */
+        SpaceKind: "dev-space" | "repo";
         Registration: {
             id: string;
             root: string;
-        };
-        InitRequest: {
-            /** @description 仓库地址或本地路径 */
-            source: string;
-            /** @description 开发空间所在的目录（绝对路径） */
-            parent: string;
+            kind?: components["schemas"]["SpaceKind"];
         };
         PathRequest: {
             path: string;
-        };
-        BranchRequest: {
-            /** @description 分支名，如 012-sync-engine/storage */
-            branch: string;
         };
         Location: {
             space: components["schemas"]["Registration"];
             /** @enum {string} */
             area: "source-repo" | "branch" | "other";
-            /** @description area 为 branch 时的分支名 */
+            /** @description 所在工作树的分支名或目标名（若在工作树内） */
             branch?: string;
         };
-        PortAssignment: {
-            /** @description 适配器中的端口名 */
-            name: string;
-            port: number;
-        };
-        PortChange: {
-            name: string;
-            /** @description 原端口；新增的端口没有此字段 */
-            old?: number;
-            /** @description 新端口；释放的端口没有此字段 */
-            new?: number;
-        };
         BranchStatus: {
+            /** @description 分支名或分离头指针目标名 */
             name: string;
-            /** @description 实例身份 */
-            instance: string;
-            worktree: string;
-            /** @description 分支名下的端口，按端口名排列 */
-            ports: components["schemas"]["PortAssignment"][];
-        };
-        OpenedBranch: {
-            branch: string;
-            /** @description 实例身份 */
-            instance: string;
-            worktree: string;
-            /** @description 分支的起点提交 */
-            commit: string;
-            ports: components["schemas"]["PortAssignment"][];
-            /** @description 按适配器改写的文件（相对工作树根） */
-            files: string[];
-        };
-        RetiredBranch: {
-            branch: string;
-            releasedPorts: components["schemas"]["PortAssignment"][];
-        };
-        RefreshedPorts: {
-            branch: string;
-            /** @description 刷新后分支名下的端口 */
-            ports: components["schemas"]["PortAssignment"][];
-            /** @description 发生变化的端口 */
-            changes: components["schemas"]["PortChange"][];
-            /** @description 按适配器重新改写的文件（相对工作树根） */
-            files: string[];
+            /** @description 是否为主工作树 */
+            main: boolean;
+            /** @description 是否已检出到磁盘上的工作树 */
+            checkedOut: boolean;
+            /** @description 工作树是否处于分离头指针状态 */
+            detached?: boolean;
+            /** @description 工作树路径（checkedOut 为 true 时有值） */
+            worktree?: string;
+            /** @description 当前提交号（可读时有值） */
+            head?: string;
+            /** @description 工作树缺失或读取 HEAD 失败的原因 */
+            problem?: string;
         };
         Status: {
             id: string;
             root: string;
+            kind: components["schemas"]["SpaceKind"];
+            /** @description 主 Git 仓库工作树目录 */
+            repoRoot: string;
+            /** @description 主工作树当前分支名（分离头指针时为目标名） */
             mainBranch: string;
-            /** @description 主分支当前 HEAD 提交号 */
+            /** @description 主工作树当前 HEAD 提交号 */
             mainCommit?: string;
             branches: components["schemas"]["BranchStatus"][];
             problems: string[];
         };
-        CreatePRRequest: {
-            /** @description 分支名，如 012-sync-engine/storage */
-            branch: string;
-            /** @description 简短标题 */
-            title: string;
-            /** @description 改动说明（支持 Markdown） */
-            description: string;
-        };
-        UpdatePRRequest: {
-            /** @description 新标题 */
-            title?: string;
-            /** @description 新改动说明（支持 Markdown） */
-            description?: string;
-            /** @description 为 true 时把 commit 同步为分支当前 HEAD */
-            sync?: boolean;
-            /**
-             * @description 目标状态
-             * @enum {string}
-             */
-            status?: "open" | "merged" | "closed";
-            /** @description 合并或关闭备注 */
-            note?: string;
-        };
-        PullRequest: {
-            /** @description PR 编号，如 pr-001 */
-            id: string;
-            branch: string;
-            /** @description 创建或同步 PR 时分支的 HEAD */
-            commit: string;
-            title: string;
-            description: string;
-            /** @enum {string} */
-            status: "open" | "merged" | "closed";
-            note?: string;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: string;
-            /** Format: date-time */
-            closedAt?: string;
-            /** @description 对应分支当前是否仍在登记表中 */
-            branchExists: boolean;
-            /** @description 分支工作树路径（分支仍存在时有值） */
-            worktree?: string;
-            /** @description 分支当前 HEAD 提交号（分支仍存在时有值） */
-            currentHead?: string;
-            /** @description 分支当前 HEAD 是否与 PR 记录的 commit 一致 */
-            headMatchesPR: boolean;
-        };
-        PullRequestList: {
-            /** @description PR 列表，按编号倒序 */
-            items: components["schemas"]["PullRequest"][];
-        };
-        GuideMeta: {
-            /** @description 指南短名称，如 mindset、usage、adapter */
-            name: string;
-            /** @description 指南标题 */
-            title: string;
-            /** @description 简要说明 */
-            summary: string;
-            /** @description 建议阅读时机 */
-            when: string;
-        };
-        GuideList: {
-            guides: components["schemas"]["GuideMeta"][];
-        };
-        Guide: {
-            name: string;
-            title: string;
-            summary: string;
-            when: string;
-            /** @description 原始 Markdown 正文 */
-            content: string;
-        };
-        AddFeedbackRequest: {
-            /** @enum {string} */
-            kind: "pain" | "bug" | "idea" | "doc";
-            /** @description 简短标题 */
-            title: string;
-            /** @description 详细说明：当时想做什么、卡在哪里、希望如何改进 */
-            detail: string;
-            /** @description 提交时的工作目录，供服务器自动补充空间与分支上下文 */
-            cwd?: string;
-            /** @description 可选，显式指定开发空间 ID */
-            space?: string;
-            /** @description 可选，显式指定分支名 */
-            branch?: string;
-        };
-        UpdateFeedbackRequest: {
-            /** @enum {string} */
-            status: "open" | "resolved" | "dismissed";
-            /** @description 可选的处理备注 */
-            note?: string;
-        };
-        FeedbackEntry: {
-            id: string;
-            /** Format: date-time */
-            createdAt: string;
-            /** @enum {string} */
-            kind: "pain" | "bug" | "idea" | "doc";
-            title: string;
-            detail: string;
-            /** @enum {string} */
-            status: "open" | "resolved" | "dismissed";
-            note?: string;
-            /** Format: date-time */
-            resolvedAt?: string;
-            spaceId?: string;
-            spaceRoot?: string;
-            branch?: string;
-            serverVersion?: string;
-        };
-        FeedbackList: {
-            items: components["schemas"]["FeedbackEntry"][];
-        };
-        CreateTaskRequest: {
-            /** @description 不含编号的任务名（小写字母、数字和连字符），如 sync-engine */
-            name: string;
-        };
-        ArchiveTaskRequest: {
-            /** @description 完整任务名（含三位编号），如 001-sync-engine */
-            task: string;
-        };
-        Task: {
-            /** @description 完整任务目录名，如 001-sync-engine */
-            name: string;
-            /** @description 三位编号数值 */
-            number: number;
-            /** @enum {string} */
-            status: "active" | "archived";
-            /** @description 任务目录路径 */
-            path: string;
-            /** @description 当前尚未收尾的活跃分支名 */
-            activeBranches?: string[];
-        };
-        TaskList: {
-            tasks: components["schemas"]["Task"][];
-        };
         GitTarget: {
-            /** @description 分支名 */
+            /** @description 分支名或分离头指针目标名 */
             name: string;
-            /** @description 工作树路径 */
-            worktree: string;
-            /** @description 是否为主分支 */
+            /** @description 工作树路径（checkedOut 为 true 时有值） */
+            worktree?: string;
+            /** @description 是否为主工作树 */
             main: boolean;
+            /** @description 是否已检出到工作树 */
+            checkedOut: boolean;
+            /** @description 是否处于分离头指针状态 */
+            detached?: boolean;
             /** @description 当前提交（可查看时有值） */
             head?: string;
-            /** @description 不可查看的原因（工作树缺失、不在该分支上或读不到 HEAD） */
+            /** @description 不可查看的原因（工作树缺失或读不到 HEAD） */
             problem?: string;
         };
         GitTargetList: {
-            /** @description 主分支在前，随后是登记分支 */
+            /** @description 目标列表：主工作树在前，随后是其余工作树与未检出的本地分支 */
             targets: components["schemas"]["GitTarget"][];
         };
         GitCommit: {
@@ -797,16 +425,10 @@ export interface components {
     };
     parameters: {
         SpaceID: string;
-        /** @description 目标名：主分支名或已登记的分支名 */
+        /** @description 目标名：分支名或分离头指针目标名 */
         GitTargetParam: string;
     };
-    requestBodies: {
-        Branch: {
-            content: {
-                "application/json": components["schemas"]["BranchRequest"];
-            };
-        };
-    };
+    requestBodies: never;
     headers: never;
     pathItems: never;
 }
@@ -842,38 +464,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 已登记的开发空间 */
+            /** @description 已登记的仓库列表 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["Registration"][];
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    initSpace: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["InitRequest"];
-            };
-        };
-        responses: {
-            /** @description 已创建并登记的开发空间 */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Registration"];
                 };
             };
             default: components["responses"]["Error"];
@@ -973,261 +570,6 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
-    openBranch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SpaceID"];
-            };
-            cookie?: never;
-        };
-        requestBody: components["requestBodies"]["Branch"];
-        responses: {
-            /** @description 已开出的分支 */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OpenedBranch"];
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    retireBranch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SpaceID"];
-            };
-            cookie?: never;
-        };
-        requestBody: components["requestBodies"]["Branch"];
-        responses: {
-            /** @description 已退役的分支 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RetiredBranch"];
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    refreshPorts: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SpaceID"];
-            };
-            cookie?: never;
-        };
-        requestBody: components["requestBodies"]["Branch"];
-        responses: {
-            /** @description 刷新结果 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RefreshedPorts"];
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    listPRs: {
-        parameters: {
-            query?: {
-                /** @description open（缺省）、merged、closed 或 all */
-                status?: "open" | "merged" | "closed" | "all";
-                /** @description 可选，只看指定分支的 PR */
-                branch?: string;
-            };
-            header?: never;
-            path: {
-                id: components["parameters"]["SpaceID"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description PR 列表 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PullRequestList"];
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    createPR: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SpaceID"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreatePRRequest"];
-            };
-        };
-        responses: {
-            /** @description 已创建的 PR */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PullRequest"];
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    getPR: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SpaceID"];
-                prId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description PR 详情 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PullRequest"];
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    updatePR: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SpaceID"];
-                prId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdatePRRequest"];
-            };
-        };
-        responses: {
-            /** @description 更新后的 PR */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PullRequest"];
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    listTasks: {
-        parameters: {
-            query?: {
-                status?: "active" | "archived" | "all";
-            };
-            header?: never;
-            path: {
-                id: components["parameters"]["SpaceID"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 任务列表 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskList"];
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    createTask: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SpaceID"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateTaskRequest"];
-            };
-        };
-        responses: {
-            /** @description 新建的任务目录 */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Task"];
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    archiveTask: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SpaceID"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ArchiveTaskRequest"];
-            };
-        };
-        responses: {
-            /** @description 已归档的任务目录 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Task"];
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
     gitViewTargets: {
         parameters: {
             query?: never;
@@ -1239,7 +581,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 目标列表，主分支在前 */
+            /** @description 目标列表，主工作树在前 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1308,7 +650,7 @@ export interface operations {
     gitViewStatus: {
         parameters: {
             query: {
-                /** @description 目标名：主分支名或已登记的分支名 */
+                /** @description 目标名：分支名或分离头指针目标名 */
                 target: components["parameters"]["GitTargetParam"];
             };
             header?: never;
@@ -1395,7 +737,7 @@ export interface operations {
     gitViewChanges: {
         parameters: {
             query: {
-                /** @description 目标名：主分支名或已登记的分支名 */
+                /** @description 目标名：分支名或分离头指针目标名 */
                 target: components["parameters"]["GitTargetParam"];
                 /** @description 上次拿到的版本号；缺省为 0，表示开始关注该目标并立即返回当前版本号 */
                 since?: number;
@@ -1415,126 +757,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GitChanges"];
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    listGuides: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 指南目录 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GuideList"];
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    getGuide: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 指南全文 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Guide"];
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    listFeedback: {
-        parameters: {
-            query?: {
-                status?: "open" | "resolved" | "dismissed" | "all";
-                kind?: "pain" | "bug" | "idea" | "doc";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 反馈列表 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeedbackList"];
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    addFeedback: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AddFeedbackRequest"];
-            };
-        };
-        responses: {
-            /** @description 已创建的反馈记录 */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeedbackEntry"];
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    updateFeedback: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateFeedbackRequest"];
-            };
-        };
-        responses: {
-            /** @description 更新后的反馈记录 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeedbackEntry"];
                 };
             };
             default: components["responses"]["Error"];

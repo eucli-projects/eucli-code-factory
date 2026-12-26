@@ -52,7 +52,6 @@ type Scenario struct {
 	Files         map[string]string // 初始提交里的文件
 	BinaryFiles   []string          // 初始提交里的二进制文件路径
 	LargeFileSize int               // 大于 0 时在初始提交里放一个该字节数的文本文件
-	AdapterTOML   string            // 非空时写入 .dev-tools/adapter.toml
 	MainCommits   []Commit          // 主分支上的后续提交
 	// BranchCommits 是每条分支上依次做的提交；分支数多于它的长度时，多出的分支只做一次默认提交。
 	BranchCommits [][]Commit
@@ -180,9 +179,6 @@ func (g *git) seed(sc Scenario, opts Options) error {
 	}
 	if _, ok := files[".gitignore"]; !ok {
 		files[".gitignore"] = DefaultGitignore
-	}
-	if sc.AdapterTOML != "" {
-		files[".dev-tools/adapter.toml"] = sc.AdapterTOML
 	}
 	if sc.LargeFileSize > 0 {
 		files["docs/large.txt"] = LargeText(sc.LargeFileSize)

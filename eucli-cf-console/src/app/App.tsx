@@ -4,8 +4,6 @@ import { useBackend } from '../backend/BackendProvider.tsx'
 import type { BackendError } from '../backend/errors.ts'
 import { POLL, usePolling } from '../hooks/usePolling.ts'
 import { ConnectionPage } from '../pages/ConnectionPage.tsx'
-import { FeedbackPage } from '../pages/FeedbackPage.tsx'
-import { GuidesPage } from '../pages/GuidesPage.tsx'
 import { OverviewPage } from '../pages/OverviewPage.tsx'
 import { SpacePage } from '../pages/SpacePage.tsx'
 import type { DataDirStatus, FwLaunchInfo } from '../shell/shell.ts'
@@ -99,7 +97,7 @@ function Shell(props: { call: Call }): JSX.Element {
   const [status, setStatus] = React.useState<DataDirStatus | undefined>(undefined)
   // 连接设置保存成功后自增，让连接状态重新取一次。
   const [connectionVersion, setConnectionVersion] = React.useState(0)
-  // 开发空间详情页上报的空间名，供顶栏显示。
+  // 仓库详情页上报的名称，供顶栏显示。
   const [spaceTitle, setSpaceTitle] = React.useState<string | undefined>(undefined)
 
   const navigate = React.useCallback((next: Route) => setRoute(next), [])
@@ -170,11 +168,11 @@ function Shell(props: { call: Call }): JSX.Element {
     setConnectionVersion(current => current + 1)
   }, [])
 
-  const onOpenSpace = React.useCallback((spaceId: string, tab: SpaceTab) => {
-    navigateRef.current({ page: 'space', spaceId, tab })
+  const onOpenSpace = React.useCallback((spaceId: string, tab: SpaceTab, target?: string) => {
+    navigateRef.current({ page: 'space', spaceId, tab, target })
   }, [])
 
-  // 离开开发空间详情时清空标题。
+  // 离开仓库详情时清空标题。
   React.useEffect(() => {
     if (route.page !== 'space') setSpaceTitle(undefined)
   }, [route.page])
@@ -220,7 +218,7 @@ function Shell(props: { call: Call }): JSX.Element {
 function renderRoute(
   route: Route,
   ctx: {
-    onOpenSpace: (spaceId: string, tab: SpaceTab) => void
+    onOpenSpace: (spaceId: string, tab: SpaceTab, target?: string) => void
     navigate: (route: Route) => void
     onConnectionSaved: () => void
     status: DataDirStatus | undefined
@@ -236,15 +234,12 @@ function renderRoute(
         <SpacePage
           spaceId={route.spaceId}
           tab={route.tab}
-          onTabChange={tab => ctx.navigate({ page: 'space', spaceId: route.spaceId, tab })}
+          initialTarget={route.target}
+          onTabChange={(tab, target) => ctx.navigate({ page: 'space', spaceId: route.spaceId, tab, target })}
           onBack={() => ctx.navigate({ page: 'overview' })}
           onTitle={ctx.setSpaceTitle}
         />
       )
-    case 'feedback':
-      return <FeedbackPage />
-    case 'guides':
-      return <GuidesPage />
     case 'connection':
       return (
         <ConnectionPage
@@ -261,11 +256,7 @@ function describeLocation(route: Route, spaceTitle: string | undefined): string 
     case 'overview':
       return '总览'
     case 'space':
-      return spaceTitle ?? '开发空间'
-    case 'feedback':
-      return '体系反馈'
-    case 'guides':
-      return '指南'
+      return spaceTitle ?? '仓库详情'
     case 'connection':
       return '连接设置'
   }

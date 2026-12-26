@@ -1,2 +1,3 @@
-// Package domain 定义开发空间的业务概念与规则：ID、配置、目录路径推导与登记，不做任何 I/O。
+// Package domain 定义已登记仓库与开发空间的业务概念：标识、形态、工作树与本地分支目标排序。
+// 只做计算，不做 I/O。
 package domain

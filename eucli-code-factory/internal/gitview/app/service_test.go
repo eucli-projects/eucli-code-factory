@@ -135,9 +135,10 @@ func newEnv(t *testing.T, idle time.Duration) *env {
 	e := &env{root: root, reader: &fakeReader{status: map[string]gitview.WorktreeStatus{}}, watch: newFakeWatch(),
 		errs: make(chan error, 16)}
 	e.targets = &fakeTargets{list: []gitview.Target{
-		{Name: "main", Main: true, Worktree: repo, GitDir: gitDir, Head: headMain},
-		{Name: "001-a/x", Worktree: filepath.Join(root, "wt", "x"), GitDir: gitDir, Head: headX},
-		{Name: "001-a/gone", Worktree: filepath.Join(root, "wt", "gone"), GitDir: gitDir, Problem: "工作树不存在"},
+		{Name: "main", Main: true, CheckedOut: true, Worktree: repo, GitDir: gitDir, Head: headMain},
+		{Name: "001-a/x", CheckedOut: true, Worktree: filepath.Join(root, "wt", "x"), GitDir: gitDir, Head: headX},
+		{Name: "feat/ref-only", CheckedOut: false, GitDir: gitDir, Head: headX},
+		{Name: "001-a/gone", CheckedOut: true, Worktree: filepath.Join(root, "wt", "gone"), GitDir: gitDir, Problem: "工作树不存在"},
 	}}
 	e.svc = New(Deps{Targets: e.targets, Reader: e.reader, Watch: e.watch.watch,
 		Debounce: 10 * time.Millisecond, PollWait: 300 * time.Millisecond, Idle: idle,
@@ -166,6 +167,12 @@ func TestQueriesRouteToTheRightWorktree(t *testing.T) {
 	}
 	if _, err := e.svc.Log(ctx, spaceID, "001-a/x", 0, 0); err != nil || e.reader.logArgs[0] != headX {
 		t.Fatalf("指定目标的起点应是它的 HEAD：%v %v", e.reader.logArgs, err)
+	}
+	if _, err := e.svc.Log(ctx, spaceID, "feat/ref-only", 0, 0); err != nil || e.reader.logArgs[0] != headX {
+		t.Fatalf("未检出本地分支应可查看提交图：%v %v", e.reader.logArgs, err)
+	}
+	if _, err := e.svc.Status(ctx, spaceID, "feat/ref-only"); err == nil || !strings.Contains(err.Error(), "未检出到工作树") {
+		t.Fatalf("未检出本地分支查询未提交改动应明确提示：%v", err)
 	}
 	if _, err := e.svc.Log(ctx, spaceID, "001-a/gone", 0, 0); err == nil {
 		t.Fatal("不可查看的目标应报错")

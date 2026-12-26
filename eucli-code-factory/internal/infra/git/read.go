@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+
+	space "eucli-code-factory/internal/space/domain"
 )
 
 const (
@@ -18,8 +21,8 @@ const (
 
 // Head 直接读取并解析 dir 的 .git 文件返回当前提交的完整提交号，不启动 git 进程。
 // 支持主仓库与工作树（绝对/相对 gitdir）、符号引用链、松散引用、packed-refs 与分离头指针；
-// 遇到不支持的引用存储格式（如 reftable）或损坏结构时直接报错，不回退调用 git。
-func (c *Client) Head(ctx context.Context, dir string) (string, error) {
+// 遇到不支持的引用存储格式（如 reftable）或损坏结构时直接报错。
+func (Reader) Head(ctx context.Context, dir string) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
@@ -30,11 +33,192 @@ func (c *Client) Head(ctx context.Context, dir string) (string, error) {
 	if err := checkRefStorage(commonDir); err != nil {
 		return "", err
 	}
+	return resolveHeadAt(dir, gitDir, commonDir)
+}
+
+// WorktreeBranches 直接读取并解析仓库的 .git 与 .git/worktrees 元数据，返回全部工作树（含主检出）：
+// 路径 → 所在分支，分离头指针时分支为空。不启动 git 进程，遇到不支持或损坏的结构直接报错。
+func (Reader) WorktreeBranches(ctx context.Context, repo string) (map[string]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	_, commonDir, err := resolveGitDir(repo)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkRefStorage(commonDir); err != nil {
+		return nil, err
+	}
+	if filepath.Base(commonDir) != ".git" {
+		return nil, fmt.Errorf("%s 不是受支持的非裸仓库结构（commonDir=%s）", repo, commonDir)
+	}
+	mainRoot := filepath.Clean(filepath.Dir(commonDir))
+	mainBranch, _, err := parseHeadBranch(filepath.Join(commonDir, "HEAD"))
+	if err != nil {
+		return nil, fmt.Errorf("读取主工作树 %s 的 HEAD 失败：%w", mainRoot, err)
+	}
+	result := map[string]string{mainRoot: mainBranch}
+
+	worktreesDir := filepath.Join(commonDir, "worktrees")
+	entries, err := os.ReadDir(worktreesDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return result, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("读取 %s 失败：%w", worktreesDir, err)
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		adminDir := filepath.Join(worktreesDir, entry.Name())
+		wtRoot, err := readWorktreeRoot(adminDir)
+		if err != nil {
+			return nil, err
+		}
+		branch, _, err := parseHeadBranch(filepath.Join(adminDir, "HEAD"))
+		if err != nil {
+			return nil, fmt.Errorf("读取工作树 %s（%s）的 HEAD 失败：%w", wtRoot, adminDir, err)
+		}
+		result[wtRoot] = branch
+	}
+	return result, nil
+}
+
+// InspectWorktrees 读取仓库的主工作树与全部关联工作树快照，并返回仓库共享的 .git 目录。
+// 单个工作树缺失目录或尚无提交时记入其 Problem 字段，不阻断整体查询；结构损坏时快速失败。
+func (Reader) InspectWorktrees(ctx context.Context, repo string) ([]space.WorktreeInfo, string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, "", err
+	}
+	_, commonDir, err := resolveGitDir(repo)
+	if err != nil {
+		return nil, "", err
+	}
+	if err := checkRefStorage(commonDir); err != nil {
+		return nil, "", err
+	}
+	if filepath.Base(commonDir) != ".git" {
+		return nil, "", fmt.Errorf("%s 不是受支持的非裸仓库结构（commonDir=%s）", repo, commonDir)
+	}
+	mainRoot := filepath.Clean(filepath.Dir(commonDir))
+	mainInfo, err := inspectWorktreeEntry(mainRoot, commonDir, commonDir, true)
+	if err != nil {
+		return nil, "", err
+	}
+	out := []space.WorktreeInfo{mainInfo}
+
+	worktreesDir := filepath.Join(commonDir, "worktrees")
+	entries, err := os.ReadDir(worktreesDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return out, commonDir, nil
+	}
+	if err != nil {
+		return nil, "", fmt.Errorf("读取 %s 失败：%w", worktreesDir, err)
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		adminDir := filepath.Join(worktreesDir, entry.Name())
+		wtRoot, err := readWorktreeRoot(adminDir)
+		if err != nil {
+			return nil, "", err
+		}
+		info, err := inspectWorktreeEntry(wtRoot, adminDir, commonDir, false)
+		if err != nil {
+			return nil, "", err
+		}
+		out = append(out, info)
+	}
+	return out, commonDir, nil
+}
+
+// LocalBranches 列出仓库中全部本地分支（refs/heads/*，合并松散引用与 packed-refs）：
+// 分支名 → 完整提交号。松散引用优先于 packed-refs。
+func (Reader) LocalBranches(ctx context.Context, repo string) (map[string]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	_, commonDir, err := resolveGitDir(repo)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkRefStorage(commonDir); err != nil {
+		return nil, err
+	}
+	branches := map[string]string{}
+	if err := readPackedHeadRefs(filepath.Join(commonDir, "packed-refs"), branches); err != nil {
+		return nil, err
+	}
+	headsDir := filepath.Join(commonDir, "refs", "heads")
+	if _, err := os.Stat(headsDir); errors.Is(err, os.ErrNotExist) {
+		return branches, nil
+	}
+	err = filepath.WalkDir(headsDir, func(p string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		rel, err := filepath.Rel(headsDir, p)
+		if err != nil {
+			return err
+		}
+		branchName := filepath.ToSlash(rel)
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			return fmt.Errorf("读取分支引用 %s 失败：%w", p, err)
+		}
+		oid, err := resolveRefValue(repo, commonDir, commonDir, strings.TrimSpace(string(raw)))
+		if err != nil {
+			return fmt.Errorf("解析分支 %s 的引用失败：%w", branchName, err)
+		}
+		branches[branchName] = oid
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return branches, nil
+}
+
+func inspectWorktreeEntry(wtRoot, adminDir, commonDir string, isMain bool) (space.WorktreeInfo, error) {
+	branch, detached, err := parseHeadBranch(filepath.Join(adminDir, "HEAD"))
+	if err != nil {
+		return space.WorktreeInfo{}, fmt.Errorf("读取工作树 %s 的 HEAD 失败：%w", wtRoot, err)
+	}
+	info := space.WorktreeInfo{
+		Path:     wtRoot,
+		Main:     isMain,
+		Branch:   branch,
+		Detached: detached,
+		Exists:   isDir(wtRoot),
+	}
+	if info.Exists {
+		head, herr := resolveHeadAt(wtRoot, adminDir, commonDir)
+		if herr != nil {
+			info.Problem = herr.Error()
+		} else {
+			info.Head = head
+		}
+	}
+	return info, nil
+}
+
+func resolveHeadAt(dir, gitDir, commonDir string) (string, error) {
 	raw, err := os.ReadFile(filepath.Join(gitDir, "HEAD"))
 	if err != nil {
 		return "", fmt.Errorf("读取 %s 的 HEAD 失败：%w", dir, err)
 	}
-	val := strings.TrimSpace(string(raw))
+	return resolveRefValue(dir, gitDir, commonDir, strings.TrimSpace(string(raw)))
+}
+
+func resolveRefValue(dir, gitDir, commonDir, val string) (string, error) {
 	for depth := 0; depth < maxSymrefDepth; depth++ {
 		if val == "" {
 			return "", fmt.Errorf("%s 的 HEAD 内容为空", dir)
@@ -59,53 +243,31 @@ func (c *Client) Head(ctx context.Context, dir string) (string, error) {
 	return "", fmt.Errorf("%s 的符号引用层级超过 %d 层（可能存在循环引用）", dir, maxSymrefDepth)
 }
 
-// WorktreeBranches 直接读取并解析仓库的 .git 与 .git/worktrees 元数据，返回全部工作树（含主检出）：
-// 路径 → 所在分支，分离头指针时分支为空。不启动 git 进程，遇到不支持或损坏的结构直接报错。
-func (c *Client) WorktreeBranches(ctx context.Context, repo string) (map[string]string, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	_, commonDir, err := resolveGitDir(repo)
-	if err != nil {
-		return nil, err
-	}
-	if err := checkRefStorage(commonDir); err != nil {
-		return nil, err
-	}
-	if filepath.Base(commonDir) != ".git" {
-		return nil, fmt.Errorf("%s 不是受支持的非裸仓库结构（commonDir=%s）", repo, commonDir)
-	}
-	mainRoot := filepath.Clean(filepath.Dir(commonDir))
-	mainBranch, err := parseHeadBranch(filepath.Join(commonDir, "HEAD"))
-	if err != nil {
-		return nil, fmt.Errorf("读取主工作树 %s 的 HEAD 失败：%w", mainRoot, err)
-	}
-	result := map[string]string{mainRoot: mainBranch}
-
-	worktreesDir := filepath.Join(commonDir, "worktrees")
-	entries, err := os.ReadDir(worktreesDir)
+func readPackedHeadRefs(path string, out map[string]string) error {
+	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return result, nil
+		return nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("读取 %s 失败：%w", worktreesDir, err)
+		return fmt.Errorf("读取 %s 失败：%w", path, err)
 	}
-	for _, entry := range entries {
-		if !entry.IsDir() {
+	const prefix = "refs/heads/"
+	for _, line := range strings.Split(string(raw), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "^") {
 			continue
 		}
-		adminDir := filepath.Join(worktreesDir, entry.Name())
-		wtRoot, err := readWorktreeRoot(adminDir)
-		if err != nil {
-			return nil, err
+		oid, name, ok := strings.Cut(line, " ")
+		if !ok || !strings.HasPrefix(name, prefix) {
+			continue
 		}
-		branch, err := parseHeadBranch(filepath.Join(adminDir, "HEAD"))
-		if err != nil {
-			return nil, fmt.Errorf("读取工作树 %s（%s）的 HEAD 失败：%w", wtRoot, adminDir, err)
+		norm, valid := normalizeCommitHash(oid)
+		if !valid {
+			return fmt.Errorf("%s 中引用 %q 对应的提交号无效：%q", path, name, oid)
 		}
-		result[wtRoot] = branch
+		out[strings.TrimPrefix(name, prefix)] = norm
 	}
-	return result, nil
+	return nil
 }
 
 // resolveGitDir 解析工作目录对应的 gitDir（当前工作树元数据目录）与 commonDir（仓库共享元数据目录）。
@@ -192,29 +354,30 @@ func checkRefStorage(commonDir string) error {
 	return nil
 }
 
-// parseHeadBranch 解析 HEAD 文件内容：指向分支时返回去掉 refs/heads/ 前缀的分支名，分离头指针时返回空串。
-func parseHeadBranch(headPath string) (string, error) {
+// parseHeadBranch 解析 HEAD 文件内容：
+// 指向分支时返回去掉 refs/heads/ 前缀的分支名与 detached=false；分离头指针时返回空串与 detached=true。
+func parseHeadBranch(headPath string) (branch string, detached bool, err error) {
 	raw, err := os.ReadFile(headPath)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	val := strings.TrimSpace(string(raw))
 	if val == "" {
-		return "", fmt.Errorf("HEAD 内容为空")
+		return "", false, fmt.Errorf("HEAD 内容为空")
 	}
 	if ref, ok := cutSymref(val); ok {
 		if ref == reftableSentinel {
-			return "", fmt.Errorf("仓库使用了暂不支持的 reftable 引用存储格式")
+			return "", false, fmt.Errorf("仓库使用了暂不支持的 reftable 引用存储格式")
 		}
 		if ref == "" {
-			return "", fmt.Errorf("HEAD 中的引用名为空")
+			return "", false, fmt.Errorf("HEAD 中的引用名为空")
 		}
-		return strings.TrimPrefix(ref, "refs/heads/"), nil
+		return strings.TrimPrefix(ref, "refs/heads/"), false, nil
 	}
 	if _, ok := normalizeCommitHash(val); ok {
-		return "", nil
+		return "", true, nil
 	}
-	return "", fmt.Errorf("HEAD 内容不是有效的提交号或引用：%q", val)
+	return "", false, fmt.Errorf("HEAD 内容不是有效的提交号或引用：%q", val)
 }
 
 // readRef 读取引用值（可能是提交号或下一层符号引用）：优先查松散文件，共享引用再查 packed-refs。
@@ -322,4 +485,9 @@ func normalizeCommitHash(val string) (string, bool) {
 		}
 	}
 	return strings.ToLower(val), true
+}
+
+func isDir(path string) bool {
+	st, err := os.Stat(path)
+	return err == nil && st.IsDir()
 }

@@ -17,6 +17,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+
+	"eucli-code-factory/internal/infra/proclife"
 )
 
 // ExecutableName 是子进程程序名，与 eucli-cfd 放在同一目录。
@@ -138,7 +140,7 @@ func (c *Client) forget(id uint64) {
 // start 启动子进程与读取它输出的 goroutine。调用方持有 c.mu。
 func (c *Client) start() (*process, error) {
 	cmd := exec.Command(c.program)
-	configure(cmd)
+	proclife.Configure(cmd)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, fmt.Errorf("创建 Git 视图子进程输入管道失败：%w", err)
@@ -151,7 +153,7 @@ func (c *Client) start() (*process, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("启动 Git 视图子进程 %s 失败：%w", c.program, err)
 	}
-	release, err := bindLifetime(cmd)
+	release, err := proclife.BindLifetime(cmd)
 	if err != nil {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()

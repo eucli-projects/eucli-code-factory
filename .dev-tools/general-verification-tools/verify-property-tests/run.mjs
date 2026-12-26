@@ -13,24 +13,14 @@ const consoleDir = path.join(repoRoot, 'eucli-cf-console')
 const gitviewManifest = path.join(repoRoot, 'eucli-cfd-gitview', 'Cargo.toml')
 
 const PROPERTY_PACKAGES = [
-  './internal/adapter/domain',
-  './internal/branch/domain',
-  './internal/port/domain',
-  './internal/pr/domain',
   './internal/space/domain',
-  './internal/task/domain',
-  './internal/feedback/domain',
   './internal/gitview/domain',
   './internal/cli',
   './internal/console',
 ]
 
 const FUZZ_TARGETS = [
-  { pkg: './internal/adapter/domain', name: 'FuzzAdapterParse' },
-  { pkg: './internal/branch/domain', name: 'FuzzBranchName' },
-  { pkg: './internal/port/domain', name: 'FuzzPortEnsure' },
-  { pkg: './internal/pr/domain', name: 'FuzzPRStateTransition' },
-  { pkg: './internal/task/domain', name: 'FuzzTaskSlug' },
+  { pkg: './internal/space/domain', name: 'FuzzSpaceID' },
   { pkg: './internal/gitview/domain', name: 'FuzzGitViewCommit' },
   { pkg: './internal/cli', name: 'FuzzCLIParse' },
   { pkg: './internal/cli', name: 'FuzzMaskKey' },

@@ -86,14 +86,14 @@ export function fromManifestPath(out, relative) {
   return path.resolve(out, ...relative.split('/'))
 }
 
-/** 为方便直接挂控制台，把隔离服务器的连接信息写到数据目录里。 */
+/** 为方便直接挂控制台，把隔离服务器的连接信息写到数据目录里（外部模式）。 */
 export function writeConsoleConnection(out, profile) {
   const dir = path.join(out, 'console')
   fs.mkdirSync(dir, { recursive: true })
   const file = path.join(dir, 'connection.toml')
   fs.writeFileSync(
     file,
-    `server = ${JSON.stringify(`http://127.0.0.1:${profile.port}`)}\nkey = ${JSON.stringify(profile.key)}\n`,
+    `mode = "external"\nserver = ${JSON.stringify(`http://127.0.0.1:${profile.port}`)}\nkey = ${JSON.stringify(profile.key)}\n`,
     'utf8',
   )
   return toManifestPath(out, file)
@@ -104,13 +104,11 @@ export function summaryCounts(marker) {
   const serverState = marker.serverState
   const bulk = marker.bulkRandom
   const batches = bulk?.batches || []
+  const serverSpaces = serverState ? (serverState.repoSpaceId ? 2 : 1) : 0
   return {
     upstreams: Object.keys(marker.upstreams || {}).length + (marker.base?.upstream ? 1 : 0),
-    spaces: (serverState ? 1 : 0) + (bulk ? 1 : 0) + (marker.faults?.corruptSpace ? 1 : 0),
-    tasks: (serverState?.tasks.length || 0) + batches.reduce((sum, batch) => sum + batch.tasks.length, 0),
+    spaces: serverSpaces + (bulk ? 1 : 0) + (marker.faults?.corruptSpace ? 1 : 0),
     branches: (serverState?.branches.length || 0) + batches.reduce((sum, batch) => sum + batch.branches.length, 0),
-    pullRequests: serverState?.prs.length || 0,
-    feedback: (serverState?.feedbacks.length || 0) + batches.reduce((sum, batch) => sum + batch.feedbacks.length, 0),
     bulkBatches: batches.length,
     faultSamples: marker.faults ? Object.keys(marker.faults.sha256 || {}).length : 0,
   }

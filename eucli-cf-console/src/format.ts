@@ -1,4 +1,4 @@
-import type { FeedbackKind, FeedbackStatus, PullRequestStatus } from './api/types.ts'
+import type { SpaceKind } from './api/types.ts'
 
 function pad(value: number, width = 2): string {
   return String(value).padStart(width, '0')
@@ -25,46 +25,13 @@ export function spaceName(root: string): string {
   return parts.length > 0 ? parts[parts.length - 1] : (root ?? '')
 }
 
-const FEEDBACK_KIND_LABELS: Record<FeedbackKind, string> = {
-  pain: '卡手',
-  bug: '缺陷',
-  idea: '想法',
-  doc: '文档',
+const SPACE_KIND_LABELS: Record<SpaceKind, string> = {
+  'dev-space': '开发空间',
+  repo: 'Git 仓库',
 }
 
-export function feedbackKindLabel(kind: FeedbackKind): string {
-  return FEEDBACK_KIND_LABELS[kind] ?? String(kind)
-}
-
-const FEEDBACK_STATUS_LABELS: Record<FeedbackStatus, string> = {
-  open: '待处理',
-  resolved: '已解决',
-  dismissed: '已驳回',
-}
-
-export function feedbackStatusLabel(status: FeedbackStatus): string {
-  return FEEDBACK_STATUS_LABELS[status] ?? String(status)
-}
-
-const PR_STATUS_LABELS: Record<PullRequestStatus, string> = {
-  open: '待处理',
-  merged: '已合并',
-  closed: '已关闭',
-}
-
-/** PR 状态文案。 */
-export function prStatusLabel(status: PullRequestStatus): string {
-  return PR_STATUS_LABELS[status] ?? String(status)
-}
-
-/** PR 状态对应的徽标色调：待处理提醒、已合并成功、已关闭中性。 */
-export function prStatusTone(status: PullRequestStatus): 'warn' | 'ok' | 'neutral' {
-  switch (status) {
-    case 'open':
-      return 'warn'
-    case 'merged':
-      return 'ok'
-    default:
-      return 'neutral'
-  }
+/** 仓库形态展示文案。 */
+export function spaceKindLabel(kind: SpaceKind | undefined): string {
+  if (!kind) return '未探测'
+  return SPACE_KIND_LABELS[kind] ?? String(kind)
 }

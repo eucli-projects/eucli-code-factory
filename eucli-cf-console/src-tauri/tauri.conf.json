@@ -29,7 +29,9 @@
     "active": true,
     "targets": "all",
     "externalBin": [
-      "binaries/eucli-code-factory-console-backend"
+      "binaries/eucli-code-factory-console-backend",
+      "binaries/eucli-cfd",
+      "binaries/eucli-cfd-gitview"
     ],
     "resources": {
       "../assets/": "assets"

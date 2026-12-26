@@ -47,68 +47,24 @@ linters:
               desc: 领域层不得直接使用网络技术包（eucli-code-factory/docs/架构.md 第二节规则 5）
             - pkg: os/exec
               desc: 领域层不得直接使用进程技术包（eucli-code-factory/docs/架构.md 第二节规则 5）
-        # branch 通过自己定义的 Ports 接口使用端口能力，不得导入 port。
-        branch-no-port:
-          files:
-            - "**/internal/branch/**"
-          deny:
-            - pkg: eucli-code-factory/internal/port
-              desc: branch 不得导入 port，应通过自己定义的 Ports 接口协作（eucli-code-factory/docs/架构.md 第五节）
-        # adapter、port、gitview 互不依赖，也不依赖其他业务模块。
-        adapter-isolation:
-          files:
-            - "**/internal/adapter/**"
-          deny:
-            - pkg: eucli-code-factory/internal/port
-              desc: adapter 与 port 互相隔离（eucli-code-factory/docs/架构.md 第五节）
-            - pkg: eucli-code-factory/internal/gitview
-              desc: adapter 与 gitview 互相隔离（eucli-code-factory/docs/架构.md 第五节）
-            - pkg: eucli-code-factory/internal/space
-              desc: adapter 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
-            - pkg: eucli-code-factory/internal/branch
-              desc: adapter 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
-            - pkg: eucli-code-factory/internal/pr
-              desc: adapter 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
-            - pkg: eucli-code-factory/internal/task
-              desc: adapter 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
-            - pkg: eucli-code-factory/internal/feedback
-              desc: adapter 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
-        port-isolation:
-          files:
-            - "**/internal/port/**"
-          deny:
-            - pkg: eucli-code-factory/internal/adapter
-              desc: port 与 adapter 互相隔离（eucli-code-factory/docs/架构.md 第五节）
-            - pkg: eucli-code-factory/internal/gitview
-              desc: port 与 gitview 互相隔离（eucli-code-factory/docs/架构.md 第五节）
-            - pkg: eucli-code-factory/internal/space
-              desc: port 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
-            - pkg: eucli-code-factory/internal/branch
-              desc: port 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
-            - pkg: eucli-code-factory/internal/pr
-              desc: port 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
-            - pkg: eucli-code-factory/internal/task
-              desc: port 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
-            - pkg: eucli-code-factory/internal/feedback
-              desc: port 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
+        # gitview 与 space 互相隔离：只通过使用方定义的 Targets 接口在 cmd/eucli-cfd 组装。
         gitview-isolation:
           files:
             - "**/internal/gitview/**"
           deny:
-            - pkg: eucli-code-factory/internal/adapter
-              desc: gitview 与 adapter 互相隔离（eucli-code-factory/docs/架构.md 第五节）
-            - pkg: eucli-code-factory/internal/port
-              desc: gitview 与 port 互相隔离（eucli-code-factory/docs/架构.md 第五节）
             - pkg: eucli-code-factory/internal/space
               desc: gitview 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
-            - pkg: eucli-code-factory/internal/branch
-              desc: gitview 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
-            - pkg: eucli-code-factory/internal/pr
-              desc: gitview 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
-            - pkg: eucli-code-factory/internal/task
-              desc: gitview 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
-            - pkg: eucli-code-factory/internal/feedback
-              desc: gitview 不依赖其他业务模块（eucli-code-factory/docs/架构.md 第五节）
+        # 控制台后台不耦合服务器内部业务模块：只经独立 HTTP 接口与内置或外部 eucli-cfd 通信。
+        console-decoupled:
+          files:
+            - "**/internal/console/**"
+          deny:
+            - pkg: eucli-code-factory/internal/space
+              desc: console 必须保持与 eucli-cfd 业务模块解耦，仅经独立进程与 HTTP 协议通信
+            - pkg: eucli-code-factory/internal/gitview
+              desc: console 必须保持与 eucli-cfd 业务模块解耦，仅经独立进程与 HTTP 协议通信
+            - pkg: eucli-code-factory/internal/infra/httpapi
+              desc: console 必须保持与 eucli-cfd 服务端实现解耦，不得直接装配 HTTP 处理器
 
   exclusions:
     generated: lax

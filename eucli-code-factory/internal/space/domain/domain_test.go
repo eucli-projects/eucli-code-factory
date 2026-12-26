@@ -1,118 +1,88 @@
 package domain
 
 import (
-	"errors"
-	"path/filepath"
+	"reflect"
+	"strings"
 	"testing"
 )
 
-func TestNewIDAndParseID(t *testing.T) {
+func TestIDAndKind(t *testing.T) {
 	id := NewID([IDBytes]byte{0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef})
 	if id != "0123456789abcdef" {
 		t.Fatalf("NewID = %q", id)
 	}
-	if _, err := ParseID(id.String()); err != nil {
-		t.Fatalf("ParseID(%q) 失败：%v", id, err)
+	if got, err := ParseID(id.String()); err != nil || got != id {
+		t.Fatalf("ParseID 失败：%q, %v", got, err)
 	}
-	for _, bad := range []string{"", "0123456789ABCDEF", "0123456789abcde", "0123456789abcdefg", "zzzzzzzzzzzzzzzz"} {
+	for _, bad := range []string{"", "0123", "0123456789ABCDEF", "0123456789abcdeg", "0123456789abcdef0"} {
 		if _, err := ParseID(bad); err == nil {
-			t.Errorf("ParseID(%q) 应当失败", bad)
+			t.Fatalf("非法 ID %q 应当被拒绝", bad)
 		}
 	}
-}
-
-func TestValidateReportsEveryInvalidField(t *testing.T) {
-	c := Config{
-		ID:         "bad",
-		Repo:       "worktrees",
-		MainBranch: "  ",
-	}
-	err := c.Validate()
-	var ce *ConfigError
-	if !errors.As(err, &ce) {
-		t.Fatalf("应返回 *ConfigError，实际：%v", err)
-	}
-	got := map[string]bool{}
-	for _, f := range ce.Fields {
-		got[f.Field] = true
-	}
-	for _, want := range []string{"id", "repo", "main-branch"} {
-		if !got[want] {
-			t.Errorf("缺少配置项 %s 的错误，实际：%v", want, err)
-		}
-	}
-}
-
-func TestRepoNameRules(t *testing.T) {
-	valid := []string{"my-app", "eucli_box", "Foo.Bar", "app2", "runtime", "shared"}
-	invalid := []string{"", ".hidden", "-x", "a/b", `a\b`, "trailing.", "Worktrees", "management"}
-	for _, n := range valid {
-		if r := checkRepoName(n); r != "" {
-			t.Errorf("%q 应合法，实际：%s", n, r)
-		}
-	}
-	for _, n := range invalid {
-		if r := checkRepoName(n); r == "" {
-			t.Errorf("%q 应不合法", n)
-		}
-	}
-}
-
-func TestLayout(t *testing.T) {
-	root := filepath.Join("E:", "dev-spaces", "my-app-dev-space")
-	l := NewLayout(root, "my-app")
-
-	if got, want := l.ConfigPath(), filepath.Join(root, ".eucli-dev-space", "eucli-dev-space.toml"); got != want {
-		t.Errorf("ConfigPath = %s，应为 %s", got, want)
-	}
-	if got := l.Worktree(MainCell()); got != l.SourceRepo() {
-		t.Errorf("main 的工作树应为源码仓库，实际：%s", got)
-	}
-
-	cell, err := TaskCell("012-sync-engine", "storage")
-	if err != nil {
+	if err := KindDevSpace.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := l.Worktree(cell), filepath.Join(root, "worktrees", "012-sync-engine", "storage"); got != want {
-		t.Errorf("分支工作树 = %s，应为 %s", got, want)
+	if err := KindRepo.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if err := Kind("other").Validate(); err == nil {
+		t.Fatal("未知 Kind 应当被拒绝")
 	}
 }
 
-func TestTaskCellRejectsUnsafeSegments(t *testing.T) {
-	for _, pair := range [][2]string{{"..", "x"}, {"a", ""}, {"a/b", "c"}, {"a", `c\d`}, {"a", "c:"}} {
-		if _, err := TaskCell(pair[0], pair[1]); err == nil {
-			t.Errorf("TaskCell(%q, %q) 应当失败", pair[0], pair[1])
-		}
-	}
-}
+func TestBuildTargetsOrderingAndDetachedAndMissing(t *testing.T) {
+	shaMain := strings.Repeat("a", 40)
+	shaFeat := strings.Repeat("b", 40)
+	shaDet := strings.Repeat("c", 40)
+	shaLocal := strings.Repeat("d", 40)
 
-func TestZeroCellPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Fatal("零值 Cell 应当 panic")
-		}
-	}()
-	NewLayout("root", "my-app").Worktree(Cell{})
-}
+	worktrees := []WorktreeInfo{
+		{Path: "/ws/worktrees/feat-b", Branch: "feat/b", Head: shaFeat, Exists: true},
+		{Path: "/ws/repo", Main: true, Branch: "main", Head: shaMain, Exists: true},
+		{Path: "/ws/worktrees/det-1", Detached: true, Head: shaDet, Exists: true},
+		{Path: "/ws/worktrees/det-2", Detached: true, Head: shaDet, Exists: true},
+		{Path: "/ws/worktrees/gone", Branch: "fix/gone", Head: shaFeat, Exists: false},
+	}
+	locals := map[string]string{
+		"main":    shaMain,
+		"feat/b":  shaFeat,
+		"fix/a":   shaLocal,
+		"release": shaLocal,
+	}
 
-func TestRepoNameFromSource(t *testing.T) {
-	cases := map[string]string{
-		`E:\projects\my-app`:                     "my-app",
-		`E:\projects\my-app\`:                    "my-app",
-		"/home/u/my-app":                         "my-app",
-		"https://github.com/owner/my-app.git":    "my-app",
-		"git@github.com:owner/my-app.git":        "my-app",
-		"https://example.com/owner/Tool.Kit.git": "Tool.Kit",
+	mainBranch, mainCommit, targets, problems := BuildTargets("/ws/repo/.git", worktrees, locals)
+	if mainBranch != "main" || mainCommit != shaMain {
+		t.Fatalf("主分支不对：%q %q", mainBranch, mainCommit)
 	}
-	for src, want := range cases {
-		got, err := RepoNameFromSource(src)
-		if err != nil || got != want {
-			t.Errorf("RepoNameFromSource(%q) = %q，%v；应为 %q", src, got, err, want)
-		}
+	if len(problems) != 1 || !strings.Contains(problems[0], "gone") {
+		t.Fatalf("problems 不对：%v", problems)
 	}
-	for _, bad := range []string{"", "https://x.com/owner/worktrees.git", `E:\x\.git`} {
-		if _, err := RepoNameFromSource(bad); err == nil {
-			t.Errorf("RepoNameFromSource(%q) 应当失败", bad)
-		}
+
+	gotNames := make([]string, len(targets))
+	for i, tgt := range targets {
+		gotNames[i] = tgt.Name
+	}
+	wantNames := []string{
+		"main",
+		"detached@ccccccc",
+		"detached@ccccccc (det-2)",
+		"feat/b",
+		"fix/gone",
+		"fix/a",
+		"release",
+	}
+	if !reflect.DeepEqual(gotNames, wantNames) {
+		t.Fatalf("目标顺序不对：\ngot  = %v\nwant = %v", gotNames, wantNames)
+	}
+	if !targets[0].Main || !targets[0].CheckedOut {
+		t.Fatalf("首项必须是已检出的主工作树：%+v", targets[0])
+	}
+	// 缺失工作树不能暴露有效 Head，且应带 Problem。
+	if targets[4].Head != "" || targets[4].Problem == "" {
+		t.Fatalf("缺失工作树应清空 Head 并说明原因：%+v", targets[4])
+	}
+	// 未检出的本地分支应 CheckedOut=false、Worktree=""、保留 Head。
+	if targets[5].CheckedOut || targets[5].Worktree != "" || targets[5].Head != shaLocal {
+		t.Fatalf("未检出本地分支属性不对：%+v", targets[5])
 	}
 }

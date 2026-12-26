@@ -46,7 +46,7 @@ test('explainError 对每个错误码都有非空标题并保留原文', () => {
       const explained = explainError(new BackendError(code, message))
       if (explained.title === '') return false
       if (!explained.detail.includes(message)) return false
-      if (code === 'unreachable') return explained.detail.includes('请确认 eucli-cfd 已在 fast-window 中启动')
+      if (code === 'unreachable') return explained.detail.includes('请确认目标 eucli-cfd 服务器已启动')
       if (code === 'unauthorized') return explained.detail.includes('在连接设置中重新保存')
       return true
     }),

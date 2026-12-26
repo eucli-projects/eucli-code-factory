@@ -13,7 +13,7 @@ export function repoRootFrom(importMetaUrl) {
 
 /** 断言目录确实是本仓库根，避免在错误目录里申请租约或写证据。 */
 export function assertRepoRoot(repoRoot) {
-  const required = ['eucli-run.json', 'eucli-code-factory/go.mod', '.dev-tools/adapter.toml']
+  const required = ['eucli-run.json', 'eucli-code-factory/go.mod', 'eucli-cfd-gitview/Cargo.toml']
   const missing = required.filter(rel => !fs.existsSync(path.join(repoRoot, rel)))
   if (missing.length > 0) {
     throw new Error(`不是 eucli-code-factory 仓库根（缺少 ${missing.join('、')}）：${repoRoot}`)

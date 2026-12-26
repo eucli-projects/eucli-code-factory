@@ -1,4 +1,4 @@
 {
-  "instance": "{{instance}}",
-  "devServerPort": {{port.web}}
+  "instance": "dev-local",
+  "devServerPort": 1443
 }
