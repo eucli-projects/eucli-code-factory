@@ -9,7 +9,6 @@ import "fmt"
 var scenarios = map[string]Scenario{
 	"basic":     basicScenario(),
 	"gitview":   gitViewScenario(),
-	"adapter":   adapterScenario(),
 	"conflict":  conflictScenario(),
 	"manyfiles": manyFilesScenario(),
 	"huge":      hugeScenario(),
@@ -72,28 +71,6 @@ func gitViewScenario() Scenario {
 				},
 			},
 		},
-	}
-}
-
-// adapterScenario 带一份契约 4 的适配器：开分支时能验证端口分配与文件渲染。
-func adapterScenario() Scenario {
-	return Scenario{
-		Files: map[string]string{
-			"app/main.go":  "package main\n\nfunc main() {}\n",
-			"app.conf":     "name = miniapp\nlisten = 8080\n",
-			".env.example": "APP_ID=miniapp-{{instance}}\nBRANCH={{branch}}\nWEB_PORT={{port.web}}\n",
-		},
-		AdapterTOML: `contract = 4
-
-[[render]]
-template = ".env.example"
-target = ".env.local"
-
-[[replace]]
-file = "app.conf"
-match = 'listen = \d+'
-value = "listen = {{port.web}}"
-`,
 	}
 }
 

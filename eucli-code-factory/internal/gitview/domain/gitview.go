@@ -7,14 +7,16 @@ import (
 	"strings"
 )
 
-// Target 是可查看的一个工作树：开发空间的主分支或一个已登记分支。
+// Target 是可查看的一个目标：主工作树、关联工作树或未检出的本地分支。
 type Target struct {
-	Name     string // 分支名
-	Worktree string // 工作树路径
-	GitDir   string // 仓库共享的 .git 目录：提交、引用与各工作树的暂存区都在其中
-	Main     bool   // 是否为主分支（源码仓库）
-	Head     string // 当前提交；读取失败时为空，原因见 Problem
-	Problem  string // 工作树缺失、不在该分支上或读不到 HEAD 时的说明
+	Name       string // 分支名或分离头指针目标名
+	Worktree   string // 工作树路径；未检出时为空
+	GitDir     string // 仓库共享的 .git 目录：提交、引用与各工作树的暂存区都在其中
+	Main       bool   // 是否为主工作树
+	CheckedOut bool   // 是否已检出到工作树
+	Detached   bool   // 是否处于分离头指针状态
+	Head       string // 当前提交；读取失败时为空，原因见 Problem
+	Problem    string // 工作树缺失或读不到 HEAD 时的说明
 }
 
 // Commit 是提交图中的一个提交。
@@ -290,7 +292,7 @@ func Find(targets []Target, name string) (Target, error) {
 			return t, nil
 		}
 	}
-	return Target{}, fmt.Errorf("目标 %q 不存在：只能查看主分支与已登记的分支", name)
+	return Target{}, fmt.Errorf("目标 %q 不存在：只能查看该仓库的本地分支与工作树", name)
 }
 
 // Main 返回主分支目标。目标清单总是包含主分支。

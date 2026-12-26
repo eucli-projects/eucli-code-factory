@@ -58,13 +58,13 @@ export function explainError(error: BackendError): { title: string; detail: stri
   if (error.code === 'unreachable') {
     return {
       title: TITLES.unreachable,
-      detail: `${detail}\n请确认 eucli-cfd 已在 fast-window 中启动，并检查地址与端口。`,
+      detail: `${detail}\n请确认目标 eucli-cfd 服务器已启动并检查地址与端口，或切换回内置服务器。`,
     }
   }
   if (error.code === 'unauthorized') {
     return {
       title: TITLES.unauthorized,
-      detail: `${detail}\n请到 fast-window 中 eucli-cfd 的连接信息里复制 Key，在连接设置中重新保存。`,
+      detail: `${detail}\n请核对目标 eucli-cfd 的访问 Key，并在连接设置中重新保存。`,
     }
   }
   return { title: TITLES[error.code], detail }

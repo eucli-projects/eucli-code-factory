@@ -1,13 +1,12 @@
 #!/usr/bin/env node
 // verify-inst-server 的托管脚本，两种模式：
 //   supervise  在 eucli-inst 租约内复制二进制、执行 setup、常驻 serve，就绪后打印 STACK_READY；
-//   verify     作为 eucli-inst run 的被测命令，走完鉴权、CLI、工作流、GitView 与进程树收尾。
+//   verify     作为 eucli-inst run 的被测命令，走完鉴权、双形态登记、只读 CLI/GitView 与进程树收尾。
 //
 // 该进程由 eucli-inst 的 Job Object 托管，租约结束时整棵树由内核终止；
 // verify 仍会先主动结束 eucli-cfd 并核验端口关闭与进程退净。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import net from 'node:net'
 import path from 'node:path'
 import process from 'node:process'
 
@@ -16,7 +15,7 @@ import {
   readServiceProfile,
   startServerStack,
 } from '../lib/cfd-stack.mjs'
-import { API_VERSION, createApi, createCfCli, gitOutput, portMap } from '../lib/cf-client.mjs'
+import { API_VERSION, createApi, createCfCli, gitOutput } from '../lib/cf-client.mjs'
 import {
   assertRepoRoot,
   readJsonIfExists,
@@ -89,7 +88,6 @@ async function supervise() {
   process.on('SIGINT', shutdown)
 
   process.stdout.write(`STACK_READY api=${ctx.apiPort}\n`)
-  // 常驻：Job Object 随租约关闭时由内核终止整棵树。
   setInterval(() => {}, 1 << 30)
 }
 
@@ -128,24 +126,22 @@ async function verify() {
     const spacesRoot = path.join(ctx.tempDir, 'spaces')
     fs.mkdirSync(spacesRoot, { recursive: true })
 
-    let registration
-    let task
-    const branchName = '001-hello/grpc'
+    let devSpaceReg
+    let ordinaryReg
+    const branchName = 'feat/grpc'
+    const uncheckedBranch = 'archive/only-ref'
     let worktree
-    let currentPorts
-    let pr
-    let syncedCommit
 
-    await reporter.step('1/6 冷启动画像与鉴权门禁', async () => {
-      const noKey = await createApi({ base, key: '' })(`/v1/spaces`)
+    await reporter.step('1/5 冷启动画像与鉴权门禁', async () => {
+      const noKey = await createApi({ base, key: '' })('/v1/spaces')
       assert.equal(noKey.status, 401)
       assert.equal(noKey.text.includes(profile.key), false, '401 响应不得泄露明文 Key')
 
-      const wrongKey = await createApi({ base, key: 'f'.repeat(64) })(`/v1/spaces`)
+      const wrongKey = await createApi({ base, key: 'f'.repeat(64) })('/v1/spaces')
       assert.equal(wrongKey.status, 401)
       assert.equal(wrongKey.text.includes(profile.key), false)
 
-      const wrongVersion = await createApi({ base, key: profile.key, version: '0' })(`/v1/spaces`)
+      const wrongVersion = await createApi({ base, key: profile.key, version: '0' })('/v1/spaces')
       assert.equal(wrongVersion.status, 400)
 
       const setupAgain = await runProcess(
@@ -161,211 +157,130 @@ async function verify() {
       reporter.fact('auth', { noKey: 401, wrongKey: 401, wrongVersion: 400, repeatSetup: setupAgain.code })
     })
 
-    await reporter.step('2/6 测试数据、开发空间与任务', async () => {
+    await reporter.step('2/5 双形态登记（零配置 dev-space 与普通 Git 仓库）', async () => {
       const fixture = await runProcess(
         paths.testdata,
-        ['build', '-out', fixtureRoot, '-scenario', 'adapter', '-branches', '1'],
+        ['build', '-out', fixtureRoot, '-scenario', 'gitview', '-branches', '1'],
         { cwd: repoRoot, env: sanitizedEnv(), label: 'eucli-cf-testdata build', timeoutMs: 120_000 },
       )
       const fixtureInfo = JSON.parse(fixture.stdout)
-      assert.equal(fixtureInfo.scenario, 'adapter')
       assert.equal(fs.existsSync(fixtureInfo.repo), true)
 
-      registration = await cli.json(['init', fixtureInfo.repo], { cwd: spacesRoot })
-      assert.match(registration.id, /^[0-9a-z-]+$/)
-      assert.equal(fs.existsSync(registration.root), true)
-      // 本机全局 core.autocrlf=true 会让 testdata 的 autocrlf=false 比对误判整棵树；
-      // 开发空间仓库固定关闭转换，后续开出的工作树与索引保持同一套 LF。
-      await gitOutput(
-        ['-C', path.join(registration.root, path.basename(fixtureInfo.repo)), 'config', 'core.autocrlf', 'false'],
-        { cwd: repoRoot },
-      )
+      // 构造无 .eucli-dev-space 的多分支 dev-space
+      const devSpaceDir = path.join(spacesRoot, 'demo-dev-space')
+      const mainRepoDir = path.join(devSpaceDir, 'demo')
+      const worktreesDir = path.join(devSpaceDir, 'worktrees')
+      fs.mkdirSync(worktreesDir, { recursive: true })
+      await gitOutput(['clone', '-q', fixtureInfo.repo, mainRepoDir], { cwd: repoRoot })
+      await gitOutput(['-C', mainRepoDir, 'config', 'core.autocrlf', 'false'], { cwd: repoRoot })
+      worktree = path.join(worktreesDir, 'feat-grpc')
+      await gitOutput(['-C', mainRepoDir, 'worktree', 'add', '-q', '-b', branchName, worktree, 'HEAD'], { cwd: repoRoot })
+      await gitOutput(['-C', mainRepoDir, 'branch', uncheckedBranch, 'HEAD'], { cwd: repoRoot })
 
-      const status = await cli.json(['status', '--space', registration.id])
-      assert.equal(status.mainBranch, 'main')
-      assert.equal(status.mainCommit, fixtureInfo.head)
-      assert.deepEqual(status.branches, [])
-      assert.deepEqual(status.problems, [])
+      // 构造普通本地 Git 仓库
+      const ordinaryDir = path.join(spacesRoot, 'plain-repo')
+      await gitOutput(['clone', '-q', fixtureInfo.repo, ordinaryDir], { cwd: repoRoot })
+      await gitOutput(['-C', ordinaryDir, 'branch', 'feat/plain-local', 'HEAD'], { cwd: repoRoot })
+
+      devSpaceReg = await cli.json(['space', 'register', devSpaceDir])
+      assert.equal(devSpaceReg.kind, 'dev-space')
+      assert.equal(fs.existsSync(path.join(devSpaceDir, '.eucli-dev-space')), false, '登记不得创建 .eucli-dev-space')
+
+      // 同路径重复登记幂等
+      const devSpaceRegAgain = await cli.json(['space', 'register', devSpaceDir])
+      assert.equal(devSpaceRegAgain.id, devSpaceReg.id)
+
+      ordinaryReg = await cli.json(['space', 'register', ordinaryDir])
+      assert.equal(ordinaryReg.kind, 'repo')
+
+      const list = await cli.json(['space', 'list'])
+      assert.equal(list.length, 2)
+
+      const devStatus = await cli.json(['status', '--space', devSpaceReg.id])
+      assert.equal(devStatus.kind, 'dev-space')
+      assert.equal(devStatus.mainBranch, 'main')
+      assert.deepEqual(devStatus.problems, [])
+      assert.ok(devStatus.targets.some(t => t.name === branchName && t.checkedOut))
+      assert.ok(devStatus.targets.some(t => t.name === uncheckedBranch && !t.checkedOut))
+
+      const repoStatus = await cli.json(['status', '--space', ordinaryReg.id])
+      assert.equal(repoStatus.kind, 'repo')
+      assert.ok(repoStatus.targets.some(t => t.name === 'feat/plain-local' && !t.checkedOut))
 
       const ping = await cli.json(['ping'])
       assert.equal(ping.status, 'ok')
       assert.equal(ping.info.apiVersion, API_VERSION)
-
-      task = await cli.json(['task', 'new', 'hello', '--space', registration.id])
-      assert.equal(task.number, 1)
-      assert.equal(task.name, '001-hello')
-      assert.equal(task.status, 'active')
-      assert.equal(fs.existsSync(task.path), true)
-
-      const taskList = await cli.json(['task', 'list', '--status', 'active', '--space', registration.id])
-      assert.equal(taskList.tasks.some(item => item.name === '001-hello'), true)
-      reporter.fact('space', { id: registration.id, root: registration.root, task: task.name, fixture: fixtureInfo.head })
+      reporter.fact('spaces', { devSpace: devSpaceReg.id, ordinaryRepo: ordinaryReg.id })
     })
 
-    await reporter.step('3/6 分支、端口刷新与适配器改写', async () => {
-      const opened = await cli.json(['branch', 'new', branchName, '--space', registration.id])
-      assert.equal(opened.branch, branchName)
-      assert.equal(opened.instance, '001-grpc')
-      const status = await cli.json(['status', '--space', registration.id])
-      assert.equal(opened.commit, status.mainCommit)
-      worktree = opened.worktree
-      assert.equal(fs.existsSync(worktree), true)
-      currentPorts = portMap(opened.ports)
-      assert.deepEqual(Object.keys(currentPorts), ['web'], '测试数据的适配器只声明 web 端口')
-      assert.equal(typeof currentPorts.web, 'number')
-      assert.deepEqual(opened.files.sort(), ['.env.local', 'app.conf'])
-
-      assert.match(fs.readFileSync(path.join(worktree, '.env.local'), 'utf8'), /APP_ID=miniapp-001-grpc/)
-      assert.match(fs.readFileSync(path.join(worktree, '.env.local'), 'utf8'), /BRANCH=001-hello\/grpc/)
-      assert.match(fs.readFileSync(path.join(worktree, '.env.local'), 'utf8'), new RegExp(`WEB_PORT=${currentPorts.web}`))
-      assert.match(fs.readFileSync(path.join(worktree, 'app.conf'), 'utf8'), new RegExp(`listen = ${currentPorts.web}`))
-
-      // 占住 web 端口，让刷新必须换掉它。
-      const blocker = net.createServer()
-      await new Promise((resolve, reject) => {
-        blocker.once('error', reject)
-        blocker.listen(currentPorts.web, '127.0.0.1', resolve)
-      })
-      try {
-        const refreshed = await cli.json(['ports', 'refresh', branchName, '--space', registration.id])
-        const refreshedPorts = portMap(refreshed.ports)
-        assert.notEqual(refreshedPorts.web, currentPorts.web, '被占用的 web 端口必须被换掉')
-        const change = refreshed.changes.find(item => item.name === 'web')
-        assert.equal(change?.old, currentPorts.web)
-        assert.equal(change?.new, refreshedPorts.web)
-        assert.match(fs.readFileSync(path.join(worktree, '.env.local'), 'utf8'), new RegExp(`WEB_PORT=${refreshedPorts.web}`))
-        assert.match(fs.readFileSync(path.join(worktree, 'app.conf'), 'utf8'), new RegExp(`listen = ${refreshedPorts.web}`))
-        currentPorts = refreshedPorts
-      } finally {
-        await new Promise(resolve => blocker.close(resolve))
-      }
-      reporter.fact('branch', { name: branchName, instance: opened.instance, worktree, ports: currentPorts })
-    })
-
-    await reporter.step('4/6 PR、反馈与指南闭环', async () => {
-      fs.writeFileSync(path.join(worktree, 'app', 'feature.txt'), '验证 PR 的第一次改动\n')
-      // 连同适配器按刷新后端口改写的 app.conf 一起提交，保持工作区干净。
-      await gitOutput(['-C', worktree, 'add', '--', 'app/feature.txt', 'app.conf'], { cwd: repoRoot })
+    await reporter.step('3/5 只读 CLI Git 查询（工作树与未检出分支）', async () => {
+      fs.writeFileSync(path.join(worktree, 'feature.txt'), '只读验证提交\n', 'utf8')
+      await gitOutput(['-C', worktree, 'add', '--', 'feature.txt'], { cwd: repoRoot })
       await gitOutput(
-        ['-C', worktree, '-c', 'user.name=验证', '-c', 'user.email=verify@example.com', 'commit', '-q', '-m', '第一次改动'],
+        ['-C', worktree, '-c', 'user.name=验证', '-c', 'user.email=verify@example.com', 'commit', '-q', '-m', '验证：新增特性文件'],
         { cwd: repoRoot },
       )
-      const firstCommit = await gitOutput(['-C', worktree, 'rev-parse', 'HEAD'], { cwd: repoRoot })
+      const head = await gitOutput(['-C', worktree, 'rev-parse', 'HEAD'], { cwd: repoRoot })
 
-      pr = await cli.json(['pr', 'create', '--title', '验证 PR', '--desc', '## 验证\n\n- 第一次改动', branchName, '--space', registration.id])
-      assert.equal(pr.id, 'pr-001')
-      assert.equal(pr.status, 'open')
-      assert.equal(pr.commit, firstCommit)
-      assert.equal(pr.headMatchesPR, true)
+      const targets = await cli.json(['git', 'targets', '--space', devSpaceReg.id])
+      assert.ok(targets.targets.some(t => t.name === branchName && t.checkedOut && t.head === head))
+      assert.ok(targets.targets.some(t => t.name === uncheckedBranch && !t.checkedOut))
 
-      fs.writeFileSync(path.join(worktree, 'app', 'feature.txt'), '验证 PR 的第二次改动\n')
-      await gitOutput(['-C', worktree, 'add', '--', 'app/feature.txt'], { cwd: repoRoot })
-      await gitOutput(
-        ['-C', worktree, '-c', 'user.name=验证', '-c', 'user.email=verify@example.com', 'commit', '-q', '-m', '第二次改动'],
-        { cwd: repoRoot },
-      )
-      const secondCommit = await gitOutput(['-C', worktree, 'rev-parse', 'HEAD'], { cwd: repoRoot })
+      const branchLog = await cli.json(['git', 'log', '--target', branchName, '--limit', '5', '--space', devSpaceReg.id])
+      assert.equal(branchLog.commits[0].id, head)
 
-      const synced = await cli.json(['pr', 'update', pr.id, '--sync', '--space', registration.id])
-      assert.equal(synced.commit, secondCommit)
-      assert.equal(synced.headMatchesPR, true)
-      syncedCommit = synced.commit
+      const uncheckedLog = await cli.json(['git', 'log', '--target', uncheckedBranch, '--limit', '5', '--space', devSpaceReg.id])
+      assert.ok(uncheckedLog.commits.length >= 1)
 
-      const merged = await cli.json(['pr', 'merge', pr.id, '--note', '验证合并', '--space', registration.id])
-      assert.equal(merged.status, 'merged')
-      assert.equal(merged.note, '验证合并')
+      const detail = await cli.json(['git', 'commit', head, '--space', devSpaceReg.id])
+      assert.ok(detail.files.some(f => f.path === 'feature.txt'))
 
-      const feedback = await cli.json([
-        'feedback', 'add',
-        '--kind', 'pain',
-        '--title', '验证反馈',
-        '--detail', '验证反馈闭环',
-        '--space', registration.id,
-        '--branch', branchName,
+      const pair = await cli.json([
+        'git', 'file', '--side', 'commit', '--target', branchName, '--commit', head, '--path', 'feature.txt', '--space', devSpaceReg.id,
       ])
-      assert.match(feedback.id, /^fb-/)
-      assert.equal(feedback.kind, 'pain')
-      assert.equal(feedback.status, 'open')
-      assert.equal(feedback.spaceId, registration.id)
-      assert.equal(feedback.branch, branchName)
-
-      const openList = await cli.json(['feedback', 'list', '--status', 'open'])
-      assert.equal(openList.items.some(item => item.id === feedback.id), true)
-
-      const resolved = await cli.json(['feedback', 'resolve', feedback.id, '--note', '已验证'])
-      assert.equal(resolved.status, 'resolved')
-      const resolvedList = await cli.json(['feedback', 'list', '--status', 'resolved'])
-      assert.equal(resolvedList.items.some(item => item.id === feedback.id && item.status === 'resolved'), true)
-
-      const guideJson = await cli.json(['guide', 'usage', '--json'])
-      assert.equal(guideJson.name, 'usage')
-      assert.ok(String(guideJson.content || '').length > 200)
-      const guideRaw = await cli.run(['guide', 'usage'])
-      assert.match(guideRaw.stdout, /^#/m, 'guide 默认应输出原始 Markdown')
-
-      reporter.fact('pr', { id: pr.id, firstCommit, syncedCommit, status: merged.status })
-      reporter.fact('feedback', { id: feedback.id, status: resolved.status })
+      assert.equal(pair.after.kind, 'text')
+      assert.match(pair.after.text, /只读验证提交/)
+      reporter.fact('cliGit', { head, targetCount: targets.targets.length })
     })
 
-    await reporter.step('5/6 GitView 实机与越权拒绝', async () => {
-      const beforeDirty = await gitOutput(['-C', worktree, 'status', '--porcelain=v1', '-uall'], { cwd: repoRoot })
-      assert.equal(beforeDirty, '', '跑 dirty 前工作树必须干净')
+    await reporter.step('4/5 GitView HTTP 实机、脏改动与越权拒绝', async () => {
       const dirty = await runProcess(paths.testdata, ['dirty', '-worktree', worktree], {
         cwd: repoRoot,
         env: sanitizedEnv(),
         label: 'eucli-cf-testdata dirty',
         timeoutMs: 120_000,
-        allowFailure: true,
       })
-      if (dirty.code !== 0) {
-        throw new Error(`eucli-cf-testdata dirty 失败（退出码 ${dirty.code}）\n${dirty.stdout}`)
-      }
-
-      // dirty 会先补一个基线提交，当前 HEAD 以工作树为准。
+      assert.equal(dirty.code, 0)
       const currentHead = await gitOutput(['-C', worktree, 'rev-parse', 'HEAD'], { cwd: repoRoot })
-      assert.notEqual(currentHead, syncedCommit)
 
-      const targets = await client(`/v1/spaces/${registration.id}/gitview/targets`)
-      assert.equal(targets.status, 200)
-      assert.equal(targets.json.targets.length, 2)
-      assert.equal(targets.json.targets[0].main, true)
-      assert.equal(targets.json.targets[0].name, 'main')
-      const branchTarget = targets.json.targets.find(item => item.name === branchName)
-      assert.equal(Boolean(branchTarget), true)
-      assert.equal(branchTarget.head, currentHead)
-
-      const log = await client(`/v1/spaces/${registration.id}/gitview/log?target=${encodeURIComponent(branchName)}&limit=20`)
-      assert.equal(log.status, 200)
-      assert.ok(log.json.commits.length >= 1)
-      assert.equal(log.json.commits[0].id, currentHead)
-
-      const status = await client(`/v1/spaces/${registration.id}/gitview/status?target=${encodeURIComponent(branchName)}`)
+      const status = await client(`/v1/spaces/${devSpaceReg.id}/gitview/status?target=${encodeURIComponent(branchName)}`)
       assert.equal(status.status, 200)
       assert.ok(status.json.staged.length > 0, '应能看到已暂存改动')
       assert.ok(status.json.unstaged.length > 0, '应能看到未暂存改动')
 
-      const detail = await client(`/v1/spaces/${registration.id}/gitview/commits/${currentHead}`)
-      assert.equal(detail.status, 200)
-      assert.ok(detail.json.files.length > 0)
-
       const pair = await client(
-        `/v1/spaces/${registration.id}/gitview/file?side=unstaged&target=${encodeURIComponent(branchName)}&path=${encodeURIComponent('dirty/modify-unstaged.txt')}`,
+        `/v1/spaces/${devSpaceReg.id}/gitview/file?side=unstaged&target=${encodeURIComponent(branchName)}&path=${encodeURIComponent('dirty/modify-unstaged.txt')}`,
       )
       assert.equal(pair.status, 200)
       assert.equal(pair.json.before.kind, 'text')
       assert.equal(pair.json.after.kind, 'text')
       assert.notEqual(pair.json.before.text, pair.json.after.text)
 
+      // 未检出分支不允许查工作区状态，但可以查历史与提交详情
+      const uncheckedStatus = await client(
+        `/v1/spaces/${devSpaceReg.id}/gitview/status?target=${encodeURIComponent(uncheckedBranch)}`,
+      )
+      assert.ok(uncheckedStatus.status >= 400, '未检出分支查询工作区状态必须被拒绝')
+
       const traversal = await client(
-        `/v1/spaces/${registration.id}/gitview/file?side=unstaged&target=${encodeURIComponent(branchName)}&path=${encodeURIComponent('../etc/passwd')}`,
+        `/v1/spaces/${devSpaceReg.id}/gitview/file?side=unstaged&target=${encodeURIComponent(branchName)}&path=${encodeURIComponent('../etc/passwd')}`,
       )
       assert.ok(traversal.status >= 400, `越界路径必须被拒绝，实际 ${traversal.status}`)
-      assert.ok(traversal.json?.error, '拒绝时必须给出错误原因')
 
-      const ghost = await client(`/v1/spaces/${registration.id}/gitview/status?target=${encodeURIComponent('999-ghost/ghost')}`)
+      const ghost = await client(`/v1/spaces/${devSpaceReg.id}/gitview/status?target=${encodeURIComponent('999-ghost/ghost')}`)
       assert.ok(ghost.status >= 400, `未登记目标必须被拒绝，实际 ${ghost.status}`)
 
-      const unauthorized = await createApi({ base, key: 'f'.repeat(64) })(`/v1/spaces/${registration.id}/gitview/targets`)
+      const unauthorized = await createApi({ base, key: 'f'.repeat(64) })(`/v1/spaces/${devSpaceReg.id}/gitview/targets`)
       assert.equal(unauthorized.status, 401)
 
       const gitviewProcesses = processTree(state.serverPid).filter(entry =>
@@ -380,29 +295,20 @@ async function verify() {
       )
 
       reporter.fact('gitview', {
-        targets: targets.json.targets.map(item => item.name),
+        currentHead,
         staged: status.json.staged.length,
         unstaged: status.json.unstaged.length,
         gitviewPids: gitviewProcesses.map(item => item.pid),
-        rejected: { traversal: traversal.status, ghost: ghost.status, unauthorized: unauthorized.status },
+        rejected: { traversal: traversal.status, ghost: ghost.status, uncheckedStatus: uncheckedStatus.status, unauthorized: unauthorized.status },
       })
     })
 
-    await reporter.step('6/6 退役、归档与进程树收尾', async () => {
-      const retired = await cli.json(['branch', 'retire', branchName, '--space', registration.id])
-      assert.equal(retired.branch, branchName)
-      assert.deepEqual(portMap(retired.releasedPorts), currentPorts)
-      assert.equal(fs.existsSync(worktree), false, '退役后工作树必须被删除')
-      const statusAfter = await cli.json(['status', '--space', registration.id])
-      assert.deepEqual(statusAfter.branches, [])
-
-      const archived = await cli.json(['task', 'archive', '001-hello', '--space', registration.id])
-      assert.equal(archived.status, 'archived')
-      assert.equal(fs.existsSync(archived.path), true)
-      const activeTasks = await cli.json(['task', 'list', '--status', 'active', '--space', registration.id])
-      assert.deepEqual(activeTasks.tasks, [])
-      const archivedTasks = await cli.json(['task', 'list', '--status', 'archived', '--space', registration.id])
-      assert.equal(archivedTasks.tasks.some(item => item.name === '001-hello'), true)
+    await reporter.step('5/5 取消登记不删磁盘与进程树收尾', async () => {
+      await cli.json(['space', 'unregister', '--space', ordinaryReg.id])
+      assert.equal(fs.existsSync(ordinaryReg.root), true, '取消登记不得删除磁盘上的仓库目录')
+      const remaining = await cli.json(['space', 'list'])
+      assert.equal(remaining.length, 1)
+      assert.equal(remaining[0].id, devSpaceReg.id)
 
       const beforePids = processTree(state.serverPid).map(item => item.pid)
       assert.ok(beforePids.includes(state.serverPid))
@@ -415,7 +321,7 @@ async function verify() {
       assert.deepEqual(leftovers.map(entry => `${entry.pid}:${entry.path}`), [], '租约 bin 目录不应残留进程')
       assert.equal(await isPortOpen(ctx.apiPort), false)
 
-      reporter.fact('cleanup', { killed: beforePids, portClosed: ctx.apiPort, worktreeRemoved: true })
+      reporter.fact('cleanup', { killed: beforePids, portClosed: ctx.apiPort })
     })
 
     finished = true

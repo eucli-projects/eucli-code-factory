@@ -1,18 +1,37 @@
 package domain
 
 import (
+	"fmt"
 	"path/filepath"
 	"runtime"
 	"strings"
 )
 
-// LockFile 是服务器接管开发空间时持有的锁文件，位于 .eucli-dev-space/。
-const LockFile = "lock"
+// Kind 描述已登记目录的形态：多分支开发空间或普通本地 Git 仓库。
+type Kind string
 
-// Registration 是服务器中的一条开发空间登记。
+const (
+	// KindDevSpace 表示 xxx-dev-space 多分支并行开发目录布局。
+	KindDevSpace Kind = "dev-space"
+	// KindRepo 表示直接登记的普通本地 Git 仓库。
+	KindRepo Kind = "repo"
+)
+
+// Validate 校验 Kind 是否为已知形态。
+func (k Kind) Validate() error {
+	switch k {
+	case KindDevSpace, KindRepo:
+		return nil
+	default:
+		return fmt.Errorf("仓库形态 %q 不合法：应为 %s 或 %s", k, KindDevSpace, KindRepo)
+	}
+}
+
+// Registration 是服务器中的一条仓库/开发空间登记。
 type Registration struct {
 	ID   ID
 	Root string
+	Kind Kind // 探测到的形态；目录暂不可读时为空
 }
 
 // PathKey 返回用于比较的路径形式：Windows 上不区分大小写。
@@ -22,17 +41,4 @@ func PathKey(p string) string {
 		p = strings.ToLower(p)
 	}
 	return p
-}
-
-// RepoNameFromSource 从仓库地址或本地路径得到仓库名。
-func RepoNameFromSource(source string) (string, error) {
-	s := strings.TrimRight(strings.TrimSpace(source), `/\`)
-	s = strings.TrimSuffix(s, ".git")
-	if i := strings.LastIndexAny(s, `/\:`); i >= 0 {
-		s = s[i+1:]
-	}
-	if reason := checkRepoName(s); reason != "" {
-		return "", &FieldError{Field: "仓库名", Reason: "无法从 " + source + " 得到合法的仓库名 " + s + "：" + reason}
-	}
-	return s, nil
 }

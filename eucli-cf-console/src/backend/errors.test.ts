@@ -40,13 +40,13 @@ test('explainError 给 unreachable 与 unauthorized 追加说明', () => {
   const unreachable = explainError(new BackendError('unreachable', '连不上'))
   assert.equal(
     unreachable.detail,
-    '连不上\n请确认 eucli-cfd 已在 fast-window 中启动，并检查地址与端口。',
+    '连不上\n请确认目标 eucli-cfd 服务器已启动并检查地址与端口，或切换回内置服务器。',
   )
 
   const unauthorized = explainError(new BackendError('unauthorized', 'Key 不正确'))
   assert.equal(
     unauthorized.detail,
-    'Key 不正确\n请到 fast-window 中 eucli-cfd 的连接信息里复制 Key，在连接设置中重新保存。',
+    'Key 不正确\n请核对目标 eucli-cfd 的访问 Key，并在连接设置中重新保存。',
   )
 })
 

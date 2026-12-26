@@ -15,6 +15,7 @@ import {
   normalizeCount,
   normalizeSeed,
   resolveSelection,
+  SCHEMA,
 } from '../lib/catalog.mjs'
 import { UsageError } from '../lib/errors.mjs'
 import { findRepoRoot, isWithin, resolveSafeOutput } from '../lib/paths.mjs'
@@ -28,15 +29,17 @@ test('list --json 输出稳定清单', () => {
   assert.equal(result.status, 0, result.stderr)
   const doc = JSON.parse(result.stdout)
   assert.equal(doc.generator, 'eucli-testdata')
-  assert.equal(doc.schema, 1)
+  assert.equal(doc.schema, SCHEMA)
   assert.equal(doc.defaultSeed, DEFAULT_SEED)
   assert.equal(doc.defaultCount, DEFAULT_COUNT)
   assert.deepEqual(Object.keys(doc.presets).sort(), ['faults', 'minimal', 'showcase', 'stress'])
   assert.equal(doc.presets.minimal.base, true)
   assert.equal(doc.presets.faults.base, false)
-  for (const topic of ['gitview', 'adapter', 'server-state', 'dirty-worktree', 'bulk-random', 'corrupt-adapter', 'corrupt-space']) {
+  for (const topic of ['gitview', 'server-state', 'dirty-worktree', 'bulk-random', 'corrupt-space']) {
     assert.ok(doc.topics[topic], `清单缺少 ${topic}`)
   }
+  assert.equal(doc.topics.adapter, undefined)
+  assert.equal(doc.topics['corrupt-adapter'], undefined)
   const plain = spawnSync(process.execPath, [cli, 'list'], { encoding: 'utf8' })
   assert.equal(plain.status, 0, plain.stderr)
   for (const topic of Object.keys(doc.topics)) {
@@ -52,26 +55,25 @@ test('预设解析与依赖补齐', () => {
   })
   assert.deepEqual(resolveSelection({ preset: 'showcase' }).topics, [
     'gitview',
-    'adapter',
     'server-state',
     'dirty-worktree',
   ])
   assert.deepEqual(resolveSelection({ preset: 'stress' }).topics, ['bulk-random'])
   assert.deepEqual(resolveSelection({ preset: 'faults' }), {
     preset: 'faults',
-    topics: ['corrupt-adapter', 'corrupt-space'],
+    topics: ['corrupt-space'],
     needsBase: false,
   })
-  // 单点直调 dirty-worktree 时自动补齐 server-state 与 adapter。
+  // 单点直调 dirty-worktree 时自动补齐 server-state 与 gitview。
   assert.deepEqual(resolveSelection({ topics: ['dirty-worktree'] }).topics, [
-    'adapter',
+    'gitview',
     'server-state',
     'dirty-worktree',
   ])
   // 主题顺序与用户输入顺序无关。
   assert.deepEqual(
-    resolveSelection({ topics: ['bulk-random', 'gitview', 'adapter'] }).topics,
-    ['gitview', 'adapter', 'bulk-random'],
+    resolveSelection({ topics: ['bulk-random', 'gitview', 'conflict'] }).topics,
+    ['gitview', 'conflict', 'bulk-random'],
   )
   // 叠加正常主题后，faults 也要铺基底。
   assert.equal(resolveSelection({ preset: 'faults', topics: ['gitview'] }).needsBase, true)

@@ -1,11 +1,9 @@
-// Package app 实现开发空间的用例：创建、登记、取消登记、打开与定位。
+// Package app 实现已登记仓库与开发空间的用例：登记、取消登记、列出、打开、状态查询、目标发现与目录定位。
 package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -13,214 +11,95 @@ import (
 	space "eucli-code-factory/internal/space/domain"
 )
 
-// Git 是开发空间用例所需的 git 能力。
-type Git interface {
-	Clone(ctx context.Context, source, dest string) error
-	InitRepo(ctx context.Context, dir, branch string) error
-	CurrentBranch(ctx context.Context, dir string) (string, error)
-	SetConfig(ctx context.Context, repo, key, value string) error
+// LayoutInspector 纯粹从磁盘目录与 .git 元数据识别仓库形态与主 Git 仓库目录。
+type LayoutInspector interface {
+	InspectLayout(root string) (space.Kind, string, error)
 }
 
-// Files 读写开发空间配置。Migrate 把开发空间内的持久化数据迁移到当前格式，已是当前格式时不做任何事。
-type Files interface {
-	Migrate(root string) error
-	LoadConfig(root string) (space.Config, error)
-	SaveConfig(root string, c space.Config) error
+// GitReader 只读读取主仓库的工作树与本地分支元数据。
+type GitReader interface {
+	InspectWorktrees(ctx context.Context, repo string) ([]space.WorktreeInfo, string, error)
+	LocalBranches(ctx context.Context, repo string) (map[string]string, error)
 }
 
-// Dirs 操作目录。
-type Dirs interface {
-	Ensure(paths ...string) error
-	Remove(path string) error
-	Exists(path string) (bool, error)
-}
-
-// Directory 持久化服务器中已登记的开发空间。
+// Directory 持久化服务器中已登记的仓库与开发空间。
 type Directory interface {
 	LoadSpaces() ([]space.Registration, error)
 	SaveSpaces([]space.Registration) error
 }
 
-// Initializer 在创建开发空间时初始化其他模块负责的部分，例如登记表。
-// 调用时源码仓库已克隆、配置已写入。
-type Initializer interface {
-	InitSpace(ctx context.Context, sp Space) error
-}
-
-// Deps 汇集开发空间用例依赖的外部能力。
+// Deps 汇集空间用例依赖的外部能力。
 type Deps struct {
-	Git          Git
-	Files        Files
-	Dirs         Dirs
-	Directory    Directory
-	Lock         func(path string) (io.Closer, error) // 获取操作系统文件锁
-	NewID        func() (space.ID, error)
-	Canonical    func(path string) (string, error) // 把路径规范为绝对、真实的形式
-	Initializers []Initializer
+	Inspector LayoutInspector
+	Git       GitReader
+	Directory Directory
+	NewID     func() (space.ID, error)
+	Canonical func(path string) (string, error)
 }
 
-// Space 是一个已登记并通过检查的开发空间。
-type Space struct {
-	Config space.Config
-	Layout space.Layout
+// Opened 表示一个已登记并通过结构探测的仓库或开发空间。
+type Opened struct {
+	Registration space.Registration
+	Kind         space.Kind
+	RepoRoot     string
 }
 
-// Service 实现开发空间用例。
+// Service 实现仓库/开发空间登记与只读查询用例。
 type Service struct {
-	d Deps
-
-	mu     sync.Mutex
-	held   map[space.ID]heldLock
-	serial map[space.ID]*sync.Mutex
+	d  Deps
+	mu sync.Mutex
 }
 
-type heldLock struct {
-	root   string
-	closer io.Closer
-}
+// New 创建仓库登记服务。
+func New(d Deps) *Service { return &Service{d: d} }
 
-// New 创建开发空间服务。
-func New(d Deps) *Service {
-	return &Service{d: d, held: map[space.ID]heldLock{}, serial: map[space.ID]*sync.Mutex{}}
-}
-
-// Init 从仓库地址或本地路径创建开发空间，放在 parent 目录下，并登记到服务器。
-// 创建失败时，清理本次创建的开发空间文件夹。
-func (s *Service) Init(ctx context.Context, source, parent string) (space.Registration, error) {
-	repo, err := space.RepoNameFromSource(source)
-	if err != nil {
-		return space.Registration{}, err
-	}
-	if !filepath.IsAbs(parent) {
-		return space.Registration{}, fmt.Errorf("目标目录 %s 不是绝对路径", parent)
-	}
-	parent, err = s.d.Canonical(parent)
-	if err != nil {
-		return space.Registration{}, err
-	}
-	root := filepath.Join(parent, space.DirName(repo))
-	if exists, err := s.d.Dirs.Exists(root); err != nil {
-		return space.Registration{}, err
-	} else if exists {
-		return space.Registration{}, fmt.Errorf("%s 已存在，不覆盖", root)
-	}
-	if err := s.d.Dirs.Ensure(root); err != nil {
-		return space.Registration{}, err
-	}
-	reg, err := s.create(ctx, source, root, repo)
-	if err != nil {
-		if rmErr := s.d.Dirs.Remove(root); rmErr != nil {
-			return space.Registration{}, errors.Join(err, fmt.Errorf("清理未完成的开发空间失败：%w", rmErr))
-		}
-		return space.Registration{}, err
-	}
-	return reg, nil
-}
-
-func (s *Service) create(ctx context.Context, source, root, repo string) (space.Registration, error) {
-	layout := space.NewLayout(root, repo)
-	repoDir := layout.SourceRepo()
-	if err := s.d.Git.Clone(ctx, source, repoDir); err != nil {
-		return space.Registration{}, err
-	}
-	mainBranch, err := s.d.Git.CurrentBranch(ctx, repoDir)
-	if err != nil {
-		return space.Registration{}, fmt.Errorf("无法确定源码仓库的默认分支：%w", err)
-	}
-	id, err := s.d.NewID()
-	if err != nil {
-		return space.Registration{}, fmt.Errorf("生成开发空间 ID 失败：%w", err)
-	}
-	cfg, err := space.NewConfig(id, repo, mainBranch)
-	if err != nil {
-		return space.Registration{}, err
-	}
-
-	dirs := []string{layout.RegistryDir(), filepath.Join(root, space.WorktreesDir),
-		layout.Management(), layout.ManagementTasks(), layout.ManagementArchive()}
-	if err := s.d.Dirs.Ensure(dirs...); err != nil {
-		return space.Registration{}, err
-	}
-	if err := s.d.Git.InitRepo(ctx, layout.Management(), "main"); err != nil {
-		return space.Registration{}, fmt.Errorf("初始化管理区独立 Git 仓库失败：%w", err)
-	}
-	if err := s.d.Files.SaveConfig(root, cfg); err != nil {
-		return space.Registration{}, err
-	}
-	sp := Space{Config: cfg, Layout: layout}
-	for _, in := range s.d.Initializers {
-		if err := in.InitSpace(ctx, sp); err != nil {
-			return space.Registration{}, err
-		}
-	}
-
-	if err := s.d.Git.SetConfig(ctx, repoDir, "worktree.useRelativePaths", "true"); err != nil {
-		return space.Registration{}, err
-	}
-
-	reg := space.Registration{ID: id, Root: root}
-	if err := s.register(reg); err != nil {
-		return space.Registration{}, err
-	}
-	return reg, nil
-}
-
-// Register 登记已有的开发空间。ID 已登记时视为同一开发空间，只更新路径。
+// Register 登记已有的 xxx-dev-space 目录或普通本地 Git 仓库。
+// 若该规范路径已登记，则幂等返回既有登记记录（不产生重复 ID）。
 func (s *Service) Register(root string) (space.Registration, error) {
 	if !filepath.IsAbs(root) {
 		return space.Registration{}, fmt.Errorf("%s 不是绝对路径", root)
 	}
-	root, err := s.d.Canonical(root)
+	canonical, err := s.d.Canonical(root)
 	if err != nil {
 		return space.Registration{}, err
 	}
-	cfg, err := s.loadConfig(root)
+	kind, _, err := s.d.Inspector.InspectLayout(canonical)
 	if err != nil {
-		return space.Registration{}, fmt.Errorf("%s 不是有效的开发空间：%w", root, err)
+		return space.Registration{}, fmt.Errorf("%s 不是有效的开发空间或 Git 仓库：%w", canonical, err)
 	}
-	reg := space.Registration{ID: cfg.ID, Root: root}
-	return reg, s.register(reg)
-}
 
-// loadConfig 先把开发空间数据迁移到当前格式，再读取配置。
-func (s *Service) loadConfig(root string) (space.Config, error) {
-	if err := s.d.Files.Migrate(root); err != nil {
-		return space.Config{}, err
-	}
-	return s.d.Files.LoadConfig(root)
-}
-
-func (s *Service) register(reg space.Registration) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	list, err := s.d.Directory.LoadSpaces()
 	if err != nil {
-		return err
+		return space.Registration{}, err
 	}
-	updated := false
-	for i, r := range list {
-		if r.ID != reg.ID && space.PathKey(r.Root) == space.PathKey(reg.Root) {
-			return fmt.Errorf("%s 已登记为另一个开发空间 %s", reg.Root, r.ID)
+	wantKey := space.PathKey(canonical)
+	for i, existing := range list {
+		if space.PathKey(existing.Root) == wantKey {
+			if existing.Root != canonical {
+				list[i].Root = canonical
+				if err := s.d.Directory.SaveSpaces(list); err != nil {
+					return space.Registration{}, err
+				}
+			}
+			return space.Registration{ID: existing.ID, Root: canonical, Kind: kind}, nil
 		}
-		if r.ID == reg.ID {
-			list[i].Root = reg.Root
-			updated = true
-		}
 	}
-	if !updated {
-		list = append(list, reg)
+
+	id, err := s.d.NewID()
+	if err != nil {
+		return space.Registration{}, fmt.Errorf("生成登记 ID 失败：%w", err)
 	}
-	if err := s.acquireLocked(reg); err != nil {
-		return err
-	}
+	reg := space.Registration{ID: id, Root: canonical, Kind: kind}
+	list = append(list, space.Registration{ID: id, Root: canonical})
 	if err := s.d.Directory.SaveSpaces(list); err != nil {
-		s.releaseLocked(reg.ID)
-		return err
+		return space.Registration{}, err
 	}
-	return nil
+	return reg, nil
 }
 
-// Unregister 取消登记，不删除开发空间。
+// Unregister 取消登记，不删除磁盘上的任何目录。
 func (s *Service) Unregister(id space.ID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -228,7 +107,7 @@ func (s *Service) Unregister(id space.ID) error {
 	if err != nil {
 		return err
 	}
-	kept := list[:0]
+	kept := make([]space.Registration, 0, len(list))
 	found := false
 	for _, r := range list {
 		if r.ID == id {
@@ -238,156 +117,212 @@ func (s *Service) Unregister(id space.ID) error {
 		kept = append(kept, r)
 	}
 	if !found {
-		return fmt.Errorf("开发空间 %s 未登记", id)
+		return fmt.Errorf("仓库或开发空间 %s 未登记", id)
 	}
-	if err := s.d.Directory.SaveSpaces(kept); err != nil {
-		return err
-	}
-	s.releaseLocked(id)
-	return nil
+	return s.d.Directory.SaveSpaces(kept)
 }
 
-// List 返回已登记的开发空间。
+// List 返回已登记的仓库与开发空间列表，按磁盘结构附带形态；单个目录缺失时不阻断列表。
 func (s *Service) List() ([]space.Registration, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.d.Directory.LoadSpaces()
+	list, err := s.d.Directory.LoadSpaces()
+	s.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]space.Registration, len(list))
+	for i, r := range list {
+		out[i] = r
+		if kind, _, inspectErr := s.d.Inspector.InspectLayout(r.Root); inspectErr == nil {
+			out[i].Kind = kind
+		}
+	}
+	return out, nil
 }
 
-// Open 打开已登记的开发空间：检查配置，并确保本服务器持有它的锁。
-func (s *Service) Open(id space.ID) (Space, error) {
+// Open 按 ID 查找已登记条目并实时探测其目录结构。
+func (s *Service) Open(id space.ID) (Opened, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	list, err := s.d.Directory.LoadSpaces()
+	s.mu.Unlock()
 	if err != nil {
-		return Space{}, err
+		return Opened{}, err
 	}
 	for _, reg := range list {
-		if reg.ID == id {
-			return s.openLocked(reg)
+		if reg.ID != id {
+			continue
 		}
-	}
-	return Space{}, fmt.Errorf("开发空间 %s 未登记", id)
-}
-
-func (s *Service) openLocked(reg space.Registration) (Space, error) {
-	marker := filepath.Join(reg.Root, space.MarkerDir)
-	if exists, err := s.d.Dirs.Exists(marker); err != nil {
-		return Space{}, err
-	} else if !exists {
-		return Space{}, fmt.Errorf("登记的路径 %s 下找不到开发空间 %s；开发空间搬移后，请用 eucli-cf space register <新路径> 重新登记",
-			reg.Root, reg.ID)
-	}
-	cfg, err := s.loadConfig(reg.Root)
-	if err != nil {
-		return Space{}, err
-	}
-	if cfg.ID != reg.ID {
-		return Space{}, fmt.Errorf("%s 下的开发空间 ID 是 %s，与登记的 %s 不符", reg.Root, cfg.ID, reg.ID)
-	}
-	if err := s.acquireLocked(reg); err != nil {
-		return Space{}, err
-	}
-	return Space{Config: cfg, Layout: space.NewLayout(reg.Root, cfg.Repo)}, nil
-}
-
-// acquireLocked 确保本服务器持有开发空间的锁；路径变化时改为持有新路径上的锁。
-func (s *Service) acquireLocked(reg space.Registration) error {
-	if h, ok := s.held[reg.ID]; ok {
-		if space.PathKey(h.root) == space.PathKey(reg.Root) {
-			return nil
+		kind, repoRoot, err := s.d.Inspector.InspectLayout(reg.Root)
+		if err != nil {
+			return Opened{}, fmt.Errorf("登记的路径 %s 当前不可用：%w；如目录已搬移，请取消旧登记后重新登记新路径", reg.Root, err)
 		}
-		s.releaseLocked(reg.ID)
+		reg.Kind = kind
+		return Opened{Registration: reg, Kind: kind, RepoRoot: repoRoot}, nil
 	}
-	closer, err := s.d.Lock(filepath.Join(reg.Root, space.MarkerDir, space.LockFile))
+	return Opened{}, fmt.Errorf("仓库或开发空间 %s 未登记", id)
+}
+
+// Status 返回已登记开发空间或普通 Git 仓库的只读状态（主分支、全部工作树与本地分支）。
+func (s *Service) Status(ctx context.Context, id space.ID) (space.Status, error) {
+	opened, mainBranch, mainCommit, targets, problems, err := s.inspect(ctx, id)
 	if err != nil {
-		return fmt.Errorf("无法接管开发空间 %s（可能已被另一个服务器接管）：%w", reg.ID, err)
+		return space.Status{}, err
 	}
-	s.held[reg.ID] = heldLock{root: reg.Root, closer: closer}
-	return nil
+	return space.Status{
+		ID:         opened.Registration.ID.String(),
+		Root:       opened.Registration.Root,
+		Kind:       opened.Kind,
+		RepoRoot:   opened.RepoRoot,
+		MainBranch: mainBranch,
+		MainCommit: mainCommit,
+		Branches:   targets,
+		Problems:   problems,
+	}, nil
 }
 
-func (s *Service) releaseLocked(id space.ID) {
-	if h, ok := s.held[id]; ok {
-		_ = h.closer.Close()
-		delete(s.held, id)
+// Targets 返回已登记开发空间或仓库中可查看的全部目标（主工作树、其余工作树与未检出本地分支）。
+func (s *Service) Targets(ctx context.Context, id space.ID) ([]space.BranchTarget, error) {
+	_, _, _, targets, _, err := s.inspect(ctx, id)
+	if err != nil {
+		return nil, err
 	}
+	return targets, nil
 }
 
-// Area 是目录在开发空间中的位置。
+func (s *Service) inspect(ctx context.Context, id space.ID) (
+	Opened, string, string, []space.BranchTarget, []string, error,
+) {
+	opened, err := s.Open(id)
+	if err != nil {
+		return Opened{}, "", "", nil, nil, err
+	}
+	worktrees, gitDir, err := s.d.Git.InspectWorktrees(ctx, opened.RepoRoot)
+	if err != nil {
+		return Opened{}, "", "", nil, nil, err
+	}
+	locals, err := s.d.Git.LocalBranches(ctx, opened.RepoRoot)
+	if err != nil {
+		return Opened{}, "", "", nil, nil, err
+	}
+	mainBranch, mainCommit, targets, problems := space.BuildTargets(gitDir, worktrees, locals)
+	return opened, mainBranch, mainCommit, targets, problems, nil
+}
+
+// Area 是目录在已登记仓库或开发空间中的位置。
 type Area string
 
 const (
-	AreaSourceRepo Area = "source-repo" // 源码仓库，即 main
-	AreaBranch     Area = "branch"      // 分支工作树
+	AreaSourceRepo Area = "source-repo" // 主仓库工作树
+	AreaBranch     Area = "branch"      // 关联工作树
 	AreaOther      Area = "other"       // 开发空间内的其他位置
 )
 
-// Location 是一个目录所在的开发空间与位置。
+// Location 是一个目录所在的已登记仓库/开发空间与位置。
 type Location struct {
 	Registration space.Registration
-	Space        Space
 	Area         Area
-	Task, Topic  string // Area 为 AreaBranch 时有效
+	Branch       string // 所在工作树对应的目标名（若有）
 }
 
-// Resolve 确定目录所在的开发空间与位置。
-func (s *Service) Resolve(dir string) (Location, error) {
+// Resolve 确定目录所在的已登记仓库/开发空间与位置（支持主工作树、开发空间内及普通仓库外部的关联工作树）。
+func (s *Service) Resolve(ctx context.Context, dir string) (Location, error) {
 	if !filepath.IsAbs(dir) {
 		return Location{}, fmt.Errorf("%s 不是绝对路径", dir)
 	}
-	dir, err := s.d.Canonical(dir)
+	canonicalDir, err := s.d.Canonical(dir)
 	if err != nil {
 		return Location{}, err
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	list, err := s.d.Directory.LoadSpaces()
+	s.mu.Unlock()
 	if err != nil {
 		return Location{}, err
 	}
-	for _, reg := range list {
-		rel, ok := within(reg.Root, dir)
-		if !ok {
-			continue
+
+	var best *Location
+	bestScore := -1
+	consider := func(loc Location, matchedRoot string) {
+		score := len(space.PathKey(matchedRoot))
+		if best == nil || score > bestScore {
+			copyLoc := loc
+			best = &copyLoc
+			bestScore = score
 		}
-		sp, err := s.openLocked(reg)
-		if err != nil {
-			return Location{}, err
-		}
-		loc := Location{Registration: reg, Space: sp, Area: AreaOther}
-		segs := strings.Split(rel, string(filepath.Separator))
-		switch {
-		case rel != "." && strings.EqualFold(segs[0], sp.Config.Repo):
-			loc.Area = AreaSourceRepo
-		case len(segs) >= 3 && strings.EqualFold(segs[0], space.WorktreesDir):
-			loc.Area, loc.Task, loc.Topic = AreaBranch, segs[1], segs[2]
-		}
-		return loc, nil
 	}
-	return Location{}, fmt.Errorf("%s 不在任何已登记的开发空间内", dir)
+
+	for _, reg := range list {
+		if loc, matchedRoot, ok := s.resolveInSpace(ctx, reg, canonicalDir); ok {
+			consider(loc, matchedRoot)
+		}
+	}
+
+	if best != nil {
+		return *best, nil
+	}
+	return Location{}, fmt.Errorf("%s 不在任何已登记的开发空间或 Git 仓库内", canonicalDir)
 }
 
-// within 判断 dir 是否位于 root 之内，并返回相对路径。
-// filepath.Rel 在 Windows 上不区分大小写，返回的相对路径保留 dir 的原样。
+func (s *Service) resolveInSpace(ctx context.Context, reg space.Registration, canonicalDir string) (Location, string, bool) {
+	kind, repoRoot, inspectErr := s.d.Inspector.InspectLayout(reg.Root)
+	if inspectErr != nil {
+		return Location{}, "", false
+	}
+	reg.Kind = kind
+
+	if loc, matched, ok := s.resolveByWorktrees(ctx, reg, repoRoot, canonicalDir); ok {
+		return loc, matched, true
+	}
+
+	rootPath := s.canonicalOrClean(reg.Root)
+	if _, ok := within(rootPath, canonicalDir); !ok {
+		return Location{}, "", false
+	}
+	area := AreaOther
+	if kind == space.KindRepo {
+		area = AreaSourceRepo
+	}
+	return Location{Registration: reg, Area: area}, rootPath, true
+}
+
+func (s *Service) resolveByWorktrees(ctx context.Context, reg space.Registration, repoRoot, canonicalDir string) (Location, string, bool) {
+	worktrees, gitDir, wtErr := s.d.Git.InspectWorktrees(ctx, repoRoot)
+	if wtErr != nil {
+		return Location{}, "", false
+	}
+	mainBranch, _, targets, _ := space.BuildTargets(gitDir, worktrees, nil)
+	for _, t := range targets {
+		if !t.CheckedOut || t.Worktree == "" {
+			continue
+		}
+		wtPath := s.canonicalOrClean(t.Worktree)
+		if _, ok := within(wtPath, canonicalDir); !ok {
+			continue
+		}
+		area := AreaBranch
+		if t.Main {
+			area = AreaSourceRepo
+		}
+		return Location{Registration: reg, Area: area, Branch: t.Name}, wtPath, true
+	}
+	normRepo := s.canonicalOrClean(repoRoot)
+	if _, ok := within(normRepo, canonicalDir); ok {
+		return Location{Registration: reg, Area: AreaSourceRepo, Branch: mainBranch}, normRepo, true
+	}
+	return Location{}, "", false
+}
+
+func (s *Service) canonicalOrClean(p string) string {
+	if c, err := s.d.Canonical(p); err == nil {
+		return c
+	}
+	return filepath.Clean(p)
+}
+
 func within(root, dir string) (string, bool) {
 	rel, err := filepath.Rel(root, dir)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "", false
 	}
 	return rel, true
-}
-
-// Serialize 依次执行同一开发空间上修改登记表的操作。
-func (s *Service) Serialize(id space.ID, fn func() error) error {
-	s.mu.Lock()
-	m, ok := s.serial[id]
-	if !ok {
-		m = &sync.Mutex{}
-		s.serial[id] = m
-	}
-	s.mu.Unlock()
-	m.Lock()
-	defer m.Unlock()
-	return fn()
 }

@@ -15,79 +15,9 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/oapi-codegen/runtime"
 )
-
-// Defines values for AddFeedbackRequestKind.
-const (
-	AddFeedbackRequestKindBug  AddFeedbackRequestKind = "bug"
-	AddFeedbackRequestKindDoc  AddFeedbackRequestKind = "doc"
-	AddFeedbackRequestKindIdea AddFeedbackRequestKind = "idea"
-	AddFeedbackRequestKindPain AddFeedbackRequestKind = "pain"
-)
-
-// Valid indicates whether the value is a known member of the AddFeedbackRequestKind enum.
-func (e AddFeedbackRequestKind) Valid() bool {
-	switch e {
-	case AddFeedbackRequestKindBug:
-		return true
-	case AddFeedbackRequestKindDoc:
-		return true
-	case AddFeedbackRequestKindIdea:
-		return true
-	case AddFeedbackRequestKindPain:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for FeedbackEntryKind.
-const (
-	FeedbackEntryKindBug  FeedbackEntryKind = "bug"
-	FeedbackEntryKindDoc  FeedbackEntryKind = "doc"
-	FeedbackEntryKindIdea FeedbackEntryKind = "idea"
-	FeedbackEntryKindPain FeedbackEntryKind = "pain"
-)
-
-// Valid indicates whether the value is a known member of the FeedbackEntryKind enum.
-func (e FeedbackEntryKind) Valid() bool {
-	switch e {
-	case FeedbackEntryKindBug:
-		return true
-	case FeedbackEntryKindDoc:
-		return true
-	case FeedbackEntryKindIdea:
-		return true
-	case FeedbackEntryKindPain:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for FeedbackEntryStatus.
-const (
-	FeedbackEntryStatusDismissed FeedbackEntryStatus = "dismissed"
-	FeedbackEntryStatusOpen      FeedbackEntryStatus = "open"
-	FeedbackEntryStatusResolved  FeedbackEntryStatus = "resolved"
-)
-
-// Valid indicates whether the value is a known member of the FeedbackEntryStatus enum.
-func (e FeedbackEntryStatus) Valid() bool {
-	switch e {
-	case FeedbackEntryStatusDismissed:
-		return true
-	case FeedbackEntryStatusOpen:
-		return true
-	case FeedbackEntryStatusResolved:
-		return true
-	default:
-		return false
-	}
-}
 
 // Defines values for GitContentKind.
 const (
@@ -169,148 +99,37 @@ func (e GitFilesRequestSide) Valid() bool {
 
 // Defines values for LocationArea.
 const (
-	LocationAreaBranch     LocationArea = "branch"
-	LocationAreaOther      LocationArea = "other"
-	LocationAreaSourceRepo LocationArea = "source-repo"
+	Branch     LocationArea = "branch"
+	Other      LocationArea = "other"
+	SourceRepo LocationArea = "source-repo"
 )
 
 // Valid indicates whether the value is a known member of the LocationArea enum.
 func (e LocationArea) Valid() bool {
 	switch e {
-	case LocationAreaBranch:
+	case Branch:
 		return true
-	case LocationAreaOther:
+	case Other:
 		return true
-	case LocationAreaSourceRepo:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for PullRequestStatus.
-const (
-	PullRequestStatusClosed PullRequestStatus = "closed"
-	PullRequestStatusMerged PullRequestStatus = "merged"
-	PullRequestStatusOpen   PullRequestStatus = "open"
-)
-
-// Valid indicates whether the value is a known member of the PullRequestStatus enum.
-func (e PullRequestStatus) Valid() bool {
-	switch e {
-	case PullRequestStatusClosed:
-		return true
-	case PullRequestStatusMerged:
-		return true
-	case PullRequestStatusOpen:
+	case SourceRepo:
 		return true
 	default:
 		return false
 	}
 }
 
-// Defines values for TaskStatus.
+// Defines values for SpaceKind.
 const (
-	TaskStatusActive   TaskStatus = "active"
-	TaskStatusArchived TaskStatus = "archived"
+	DevSpace SpaceKind = "dev-space"
+	Repo     SpaceKind = "repo"
 )
 
-// Valid indicates whether the value is a known member of the TaskStatus enum.
-func (e TaskStatus) Valid() bool {
+// Valid indicates whether the value is a known member of the SpaceKind enum.
+func (e SpaceKind) Valid() bool {
 	switch e {
-	case TaskStatusActive:
+	case DevSpace:
 		return true
-	case TaskStatusArchived:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for UpdateFeedbackRequestStatus.
-const (
-	UpdateFeedbackRequestStatusDismissed UpdateFeedbackRequestStatus = "dismissed"
-	UpdateFeedbackRequestStatusOpen      UpdateFeedbackRequestStatus = "open"
-	UpdateFeedbackRequestStatusResolved  UpdateFeedbackRequestStatus = "resolved"
-)
-
-// Valid indicates whether the value is a known member of the UpdateFeedbackRequestStatus enum.
-func (e UpdateFeedbackRequestStatus) Valid() bool {
-	switch e {
-	case UpdateFeedbackRequestStatusDismissed:
-		return true
-	case UpdateFeedbackRequestStatusOpen:
-		return true
-	case UpdateFeedbackRequestStatusResolved:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for UpdatePRRequestStatus.
-const (
-	UpdatePRRequestStatusClosed UpdatePRRequestStatus = "closed"
-	UpdatePRRequestStatusMerged UpdatePRRequestStatus = "merged"
-	UpdatePRRequestStatusOpen   UpdatePRRequestStatus = "open"
-)
-
-// Valid indicates whether the value is a known member of the UpdatePRRequestStatus enum.
-func (e UpdatePRRequestStatus) Valid() bool {
-	switch e {
-	case UpdatePRRequestStatusClosed:
-		return true
-	case UpdatePRRequestStatusMerged:
-		return true
-	case UpdatePRRequestStatusOpen:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListFeedbackParamsStatus.
-const (
-	ListFeedbackParamsStatusAll       ListFeedbackParamsStatus = "all"
-	ListFeedbackParamsStatusDismissed ListFeedbackParamsStatus = "dismissed"
-	ListFeedbackParamsStatusOpen      ListFeedbackParamsStatus = "open"
-	ListFeedbackParamsStatusResolved  ListFeedbackParamsStatus = "resolved"
-)
-
-// Valid indicates whether the value is a known member of the ListFeedbackParamsStatus enum.
-func (e ListFeedbackParamsStatus) Valid() bool {
-	switch e {
-	case ListFeedbackParamsStatusAll:
-		return true
-	case ListFeedbackParamsStatusDismissed:
-		return true
-	case ListFeedbackParamsStatusOpen:
-		return true
-	case ListFeedbackParamsStatusResolved:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListFeedbackParamsKind.
-const (
-	ListFeedbackParamsKindBug  ListFeedbackParamsKind = "bug"
-	ListFeedbackParamsKindDoc  ListFeedbackParamsKind = "doc"
-	ListFeedbackParamsKindIdea ListFeedbackParamsKind = "idea"
-	ListFeedbackParamsKindPain ListFeedbackParamsKind = "pain"
-)
-
-// Valid indicates whether the value is a known member of the ListFeedbackParamsKind enum.
-func (e ListFeedbackParamsKind) Valid() bool {
-	switch e {
-	case ListFeedbackParamsKindBug:
-		return true
-	case ListFeedbackParamsKindDoc:
-		return true
-	case ListFeedbackParamsKindIdea:
-		return true
-	case ListFeedbackParamsKindPain:
+	case Repo:
 		return true
 	default:
 		return false
@@ -338,144 +157,33 @@ func (e GitViewFileParamsSide) Valid() bool {
 	}
 }
 
-// Defines values for ListPRsParamsStatus.
-const (
-	ListPRsParamsStatusAll    ListPRsParamsStatus = "all"
-	ListPRsParamsStatusClosed ListPRsParamsStatus = "closed"
-	ListPRsParamsStatusMerged ListPRsParamsStatus = "merged"
-	ListPRsParamsStatusOpen   ListPRsParamsStatus = "open"
-)
-
-// Valid indicates whether the value is a known member of the ListPRsParamsStatus enum.
-func (e ListPRsParamsStatus) Valid() bool {
-	switch e {
-	case ListPRsParamsStatusAll:
-		return true
-	case ListPRsParamsStatusClosed:
-		return true
-	case ListPRsParamsStatusMerged:
-		return true
-	case ListPRsParamsStatusOpen:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListTasksParamsStatus.
-const (
-	ListTasksParamsStatusActive   ListTasksParamsStatus = "active"
-	ListTasksParamsStatusAll      ListTasksParamsStatus = "all"
-	ListTasksParamsStatusArchived ListTasksParamsStatus = "archived"
-)
-
-// Valid indicates whether the value is a known member of the ListTasksParamsStatus enum.
-func (e ListTasksParamsStatus) Valid() bool {
-	switch e {
-	case ListTasksParamsStatusActive:
-		return true
-	case ListTasksParamsStatusAll:
-		return true
-	case ListTasksParamsStatusArchived:
-		return true
-	default:
-		return false
-	}
-}
-
-// AddFeedbackRequest defines model for AddFeedbackRequest.
-type AddFeedbackRequest struct {
-	// Branch 可选，显式指定分支名
-	Branch *string `json:"branch,omitempty"`
-
-	// Cwd 提交时的工作目录，供服务器自动补充空间与分支上下文
-	Cwd *string `json:"cwd,omitempty"`
-
-	// Detail 详细说明：当时想做什么、卡在哪里、希望如何改进
-	Detail string                 `json:"detail"`
-	Kind   AddFeedbackRequestKind `json:"kind"`
-
-	// Space 可选，显式指定开发空间 ID
-	Space *string `json:"space,omitempty"`
-
-	// Title 简短标题
-	Title string `json:"title"`
-}
-
-// AddFeedbackRequestKind defines model for AddFeedbackRequest.Kind.
-type AddFeedbackRequestKind string
-
-// ArchiveTaskRequest defines model for ArchiveTaskRequest.
-type ArchiveTaskRequest struct {
-	// Task 完整任务名（含三位编号），如 001-sync-engine
-	Task string `json:"task"`
-}
-
-// BranchRequest defines model for BranchRequest.
-type BranchRequest struct {
-	// Branch 分支名，如 012-sync-engine/storage
-	Branch string `json:"branch"`
-}
-
 // BranchStatus defines model for BranchStatus.
 type BranchStatus struct {
-	// Instance 实例身份
-	Instance string `json:"instance"`
-	Name     string `json:"name"`
+	// CheckedOut 是否已检出到磁盘上的工作树
+	CheckedOut bool `json:"checkedOut"`
 
-	// Ports 分支名下的端口，按端口名排列
-	Ports    []PortAssignment `json:"ports"`
-	Worktree string           `json:"worktree"`
-}
+	// Detached 工作树是否处于分离头指针状态
+	Detached *bool `json:"detached,omitempty"`
 
-// CreatePRRequest defines model for CreatePRRequest.
-type CreatePRRequest struct {
-	// Branch 分支名，如 012-sync-engine/storage
-	Branch string `json:"branch"`
+	// Head 当前提交号（可读时有值）
+	Head *string `json:"head,omitempty"`
 
-	// Description 改动说明（支持 Markdown）
-	Description string `json:"description"`
+	// Main 是否为主工作树
+	Main bool `json:"main"`
 
-	// Title 简短标题
-	Title string `json:"title"`
-}
-
-// CreateTaskRequest defines model for CreateTaskRequest.
-type CreateTaskRequest struct {
-	// Name 不含编号的任务名（小写字母、数字和连字符），如 sync-engine
+	// Name 分支名或分离头指针目标名
 	Name string `json:"name"`
+
+	// Problem 工作树缺失或读取 HEAD 失败的原因
+	Problem *string `json:"problem,omitempty"`
+
+	// Worktree 工作树路径（checkedOut 为 true 时有值）
+	Worktree *string `json:"worktree,omitempty"`
 }
 
 // Error defines model for Error.
 type Error struct {
 	Error string `json:"error"`
-}
-
-// FeedbackEntry defines model for FeedbackEntry.
-type FeedbackEntry struct {
-	Branch        *string             `json:"branch,omitempty"`
-	CreatedAt     time.Time           `json:"createdAt"`
-	Detail        string              `json:"detail"`
-	Id            string              `json:"id"`
-	Kind          FeedbackEntryKind   `json:"kind"`
-	Note          *string             `json:"note,omitempty"`
-	ResolvedAt    *time.Time          `json:"resolvedAt,omitempty"`
-	ServerVersion *string             `json:"serverVersion,omitempty"`
-	SpaceId       *string             `json:"spaceId,omitempty"`
-	SpaceRoot     *string             `json:"spaceRoot,omitempty"`
-	Status        FeedbackEntryStatus `json:"status"`
-	Title         string              `json:"title"`
-}
-
-// FeedbackEntryKind defines model for FeedbackEntry.Kind.
-type FeedbackEntryKind string
-
-// FeedbackEntryStatus defines model for FeedbackEntry.Status.
-type FeedbackEntryStatus string
-
-// FeedbackList defines model for FeedbackList.
-type FeedbackList struct {
-	Items []FeedbackEntry `json:"items"`
 }
 
 // GitChanges defines model for GitChanges.
@@ -604,25 +312,31 @@ type GitLogPage struct {
 
 // GitTarget defines model for GitTarget.
 type GitTarget struct {
+	// CheckedOut 是否已检出到工作树
+	CheckedOut bool `json:"checkedOut"`
+
+	// Detached 是否处于分离头指针状态
+	Detached *bool `json:"detached,omitempty"`
+
 	// Head 当前提交（可查看时有值）
 	Head *string `json:"head,omitempty"`
 
-	// Main 是否为主分支
+	// Main 是否为主工作树
 	Main bool `json:"main"`
 
-	// Name 分支名
+	// Name 分支名或分离头指针目标名
 	Name string `json:"name"`
 
-	// Problem 不可查看的原因（工作树缺失、不在该分支上或读不到 HEAD）
+	// Problem 不可查看的原因（工作树缺失或读不到 HEAD）
 	Problem *string `json:"problem,omitempty"`
 
-	// Worktree 工作树路径
-	Worktree string `json:"worktree"`
+	// Worktree 工作树路径（checkedOut 为 true 时有值）
+	Worktree *string `json:"worktree,omitempty"`
 }
 
 // GitTargetList defines model for GitTargetList.
 type GitTargetList struct {
-	// Targets 主分支在前，随后是登记分支
+	// Targets 目标列表：主工作树在前，随后是其余工作树与未检出的本地分支
 	Targets []GitTarget `json:"targets"`
 }
 
@@ -636,72 +350,17 @@ type GitWorktreeStatus struct {
 	Unstaged []GitFileChange `json:"unstaged"`
 }
 
-// Guide defines model for Guide.
-type Guide struct {
-	// Content 原始 Markdown 正文
-	Content string `json:"content"`
-	Name    string `json:"name"`
-	Summary string `json:"summary"`
-	Title   string `json:"title"`
-	When    string `json:"when"`
-}
-
-// GuideList defines model for GuideList.
-type GuideList struct {
-	Guides []GuideMeta `json:"guides"`
-}
-
-// GuideMeta defines model for GuideMeta.
-type GuideMeta struct {
-	// Name 指南短名称，如 mindset、usage、adapter
-	Name string `json:"name"`
-
-	// Summary 简要说明
-	Summary string `json:"summary"`
-
-	// Title 指南标题
-	Title string `json:"title"`
-
-	// When 建议阅读时机
-	When string `json:"when"`
-}
-
-// InitRequest defines model for InitRequest.
-type InitRequest struct {
-	// Parent 开发空间所在的目录（绝对路径）
-	Parent string `json:"parent"`
-
-	// Source 仓库地址或本地路径
-	Source string `json:"source"`
-}
-
 // Location defines model for Location.
 type Location struct {
 	Area LocationArea `json:"area"`
 
-	// Branch area 为 branch 时的分支名
+	// Branch 所在工作树的分支名或目标名（若在工作树内）
 	Branch *string      `json:"branch,omitempty"`
 	Space  Registration `json:"space"`
 }
 
 // LocationArea defines model for Location.Area.
 type LocationArea string
-
-// OpenedBranch defines model for OpenedBranch.
-type OpenedBranch struct {
-	Branch string `json:"branch"`
-
-	// Commit 分支的起点提交
-	Commit string `json:"commit"`
-
-	// Files 按适配器改写的文件（相对工作树根）
-	Files []string `json:"files"`
-
-	// Instance 实例身份
-	Instance string           `json:"instance"`
-	Ports    []PortAssignment `json:"ports"`
-	Worktree string           `json:"worktree"`
-}
 
 // PathRequest defines model for PathRequest.
 type PathRequest struct {
@@ -712,162 +371,41 @@ type PathRequest struct {
 type Ping struct {
 	ApiVersion string `json:"apiVersion"`
 
-	// Git 服务器所用 git 的路径与版本
-	Git string `json:"git"`
-
 	// Version 服务器版本
 	Version string `json:"version"`
 }
 
-// PortAssignment defines model for PortAssignment.
-type PortAssignment struct {
-	// Name 适配器中的端口名
-	Name string `json:"name"`
-	Port int    `json:"port"`
-}
-
-// PortChange defines model for PortChange.
-type PortChange struct {
-	Name string `json:"name"`
-
-	// New 新端口；释放的端口没有此字段
-	New *int `json:"new,omitempty"`
-
-	// Old 原端口；新增的端口没有此字段
-	Old *int `json:"old,omitempty"`
-}
-
-// PullRequest defines model for PullRequest.
-type PullRequest struct {
-	Branch string `json:"branch"`
-
-	// BranchExists 对应分支当前是否仍在登记表中
-	BranchExists bool       `json:"branchExists"`
-	ClosedAt     *time.Time `json:"closedAt,omitempty"`
-
-	// Commit 创建或同步 PR 时分支的 HEAD
-	Commit    string    `json:"commit"`
-	CreatedAt time.Time `json:"createdAt"`
-
-	// CurrentHead 分支当前 HEAD 提交号（分支仍存在时有值）
-	CurrentHead *string `json:"currentHead,omitempty"`
-	Description string  `json:"description"`
-
-	// HeadMatchesPR 分支当前 HEAD 是否与 PR 记录的 commit 一致
-	HeadMatchesPR bool `json:"headMatchesPR"`
-
-	// Id PR 编号，如 pr-001
-	Id        string            `json:"id"`
-	Note      *string           `json:"note,omitempty"`
-	Status    PullRequestStatus `json:"status"`
-	Title     string            `json:"title"`
-	UpdatedAt time.Time         `json:"updatedAt"`
-
-	// Worktree 分支工作树路径（分支仍存在时有值）
-	Worktree *string `json:"worktree,omitempty"`
-}
-
-// PullRequestStatus defines model for PullRequest.Status.
-type PullRequestStatus string
-
-// PullRequestList defines model for PullRequestList.
-type PullRequestList struct {
-	// Items PR 列表，按编号倒序
-	Items []PullRequest `json:"items"`
-}
-
-// RefreshedPorts defines model for RefreshedPorts.
-type RefreshedPorts struct {
-	Branch string `json:"branch"`
-
-	// Changes 发生变化的端口
-	Changes []PortChange `json:"changes"`
-
-	// Files 按适配器重新改写的文件（相对工作树根）
-	Files []string `json:"files"`
-
-	// Ports 刷新后分支名下的端口
-	Ports []PortAssignment `json:"ports"`
-}
-
 // Registration defines model for Registration.
 type Registration struct {
-	Id   string `json:"id"`
-	Root string `json:"root"`
+	Id string `json:"id"`
+
+	// Kind dev-space 表示 xxx-dev-space 多分支目录布局；repo 表示普通本地 Git 仓库
+	Kind *SpaceKind `json:"kind,omitempty"`
+	Root string     `json:"root"`
 }
 
-// RetiredBranch defines model for RetiredBranch.
-type RetiredBranch struct {
-	Branch        string           `json:"branch"`
-	ReleasedPorts []PortAssignment `json:"releasedPorts"`
-}
+// SpaceKind dev-space 表示 xxx-dev-space 多分支目录布局；repo 表示普通本地 Git 仓库
+type SpaceKind string
 
 // Status defines model for Status.
 type Status struct {
-	Branches   []BranchStatus `json:"branches"`
-	Id         string         `json:"id"`
-	MainBranch string         `json:"mainBranch"`
+	Branches []BranchStatus `json:"branches"`
+	Id       string         `json:"id"`
 
-	// MainCommit 主分支当前 HEAD 提交号
+	// Kind dev-space 表示 xxx-dev-space 多分支目录布局；repo 表示普通本地 Git 仓库
+	Kind SpaceKind `json:"kind"`
+
+	// MainBranch 主工作树当前分支名（分离头指针时为目标名）
+	MainBranch string `json:"mainBranch"`
+
+	// MainCommit 主工作树当前 HEAD 提交号
 	MainCommit *string  `json:"mainCommit,omitempty"`
 	Problems   []string `json:"problems"`
-	Root       string   `json:"root"`
+
+	// RepoRoot 主 Git 仓库工作树目录
+	RepoRoot string `json:"repoRoot"`
+	Root     string `json:"root"`
 }
-
-// Task defines model for Task.
-type Task struct {
-	// ActiveBranches 当前尚未收尾的活跃分支名
-	ActiveBranches *[]string `json:"activeBranches,omitempty"`
-
-	// Name 完整任务目录名，如 001-sync-engine
-	Name string `json:"name"`
-
-	// Number 三位编号数值
-	Number int `json:"number"`
-
-	// Path 任务目录路径
-	Path   string     `json:"path"`
-	Status TaskStatus `json:"status"`
-}
-
-// TaskStatus defines model for Task.Status.
-type TaskStatus string
-
-// TaskList defines model for TaskList.
-type TaskList struct {
-	Tasks []Task `json:"tasks"`
-}
-
-// UpdateFeedbackRequest defines model for UpdateFeedbackRequest.
-type UpdateFeedbackRequest struct {
-	// Note 可选的处理备注
-	Note   *string                     `json:"note,omitempty"`
-	Status UpdateFeedbackRequestStatus `json:"status"`
-}
-
-// UpdateFeedbackRequestStatus defines model for UpdateFeedbackRequest.Status.
-type UpdateFeedbackRequestStatus string
-
-// UpdatePRRequest defines model for UpdatePRRequest.
-type UpdatePRRequest struct {
-	// Description 新改动说明（支持 Markdown）
-	Description *string `json:"description,omitempty"`
-
-	// Note 合并或关闭备注
-	Note *string `json:"note,omitempty"`
-
-	// Status 目标状态
-	Status *UpdatePRRequestStatus `json:"status,omitempty"`
-
-	// Sync 为 true 时把 commit 同步为分支当前 HEAD
-	Sync *bool `json:"sync,omitempty"`
-
-	// Title 新标题
-	Title *string `json:"title,omitempty"`
-}
-
-// UpdatePRRequestStatus 目标状态
-type UpdatePRRequestStatus string
 
 // GitTargetParam defines model for GitTargetParam.
 type GitTargetParam = string
@@ -875,24 +413,9 @@ type GitTargetParam = string
 // SpaceID defines model for SpaceID.
 type SpaceID = string
 
-// Branch defines model for Branch.
-type Branch = BranchRequest
-
-// ListFeedbackParams defines parameters for ListFeedback.
-type ListFeedbackParams struct {
-	Status *ListFeedbackParamsStatus `form:"status,omitempty" json:"status,omitempty"`
-	Kind   *ListFeedbackParamsKind   `form:"kind,omitempty" json:"kind,omitempty"`
-}
-
-// ListFeedbackParamsStatus defines parameters for ListFeedback.
-type ListFeedbackParamsStatus string
-
-// ListFeedbackParamsKind defines parameters for ListFeedback.
-type ListFeedbackParamsKind string
-
 // GitViewChangesParams defines parameters for GitViewChanges.
 type GitViewChangesParams struct {
-	// Target 目标名：主分支名或已登记的分支名
+	// Target 目标名：分支名或分离头指针目标名
 	Target GitTargetParam `form:"target" json:"target"`
 
 	// Since 上次拿到的版本号；缺省为 0，表示开始关注该目标并立即返回当前版本号
@@ -932,68 +455,18 @@ type GitViewLogParams struct {
 
 // GitViewStatusParams defines parameters for GitViewStatus.
 type GitViewStatusParams struct {
-	// Target 目标名：主分支名或已登记的分支名
+	// Target 目标名：分支名或分离头指针目标名
 	Target GitTargetParam `form:"target" json:"target"`
 }
-
-// ListPRsParams defines parameters for ListPRs.
-type ListPRsParams struct {
-	// Status open（缺省）、merged、closed 或 all
-	Status *ListPRsParamsStatus `form:"status,omitempty" json:"status,omitempty"`
-
-	// Branch 可选，只看指定分支的 PR
-	Branch *string `form:"branch,omitempty" json:"branch,omitempty"`
-}
-
-// ListPRsParamsStatus defines parameters for ListPRs.
-type ListPRsParamsStatus string
-
-// ListTasksParams defines parameters for ListTasks.
-type ListTasksParams struct {
-	Status *ListTasksParamsStatus `form:"status,omitempty" json:"status,omitempty"`
-}
-
-// ListTasksParamsStatus defines parameters for ListTasks.
-type ListTasksParamsStatus string
-
-// AddFeedbackJSONRequestBody defines body for AddFeedback for application/json ContentType.
-type AddFeedbackJSONRequestBody = AddFeedbackRequest
-
-// UpdateFeedbackJSONRequestBody defines body for UpdateFeedback for application/json ContentType.
-type UpdateFeedbackJSONRequestBody = UpdateFeedbackRequest
 
 // ResolveJSONRequestBody defines body for Resolve for application/json ContentType.
 type ResolveJSONRequestBody = PathRequest
 
-// InitSpaceJSONRequestBody defines body for InitSpace for application/json ContentType.
-type InitSpaceJSONRequestBody = InitRequest
-
 // RegisterSpaceJSONRequestBody defines body for RegisterSpace for application/json ContentType.
 type RegisterSpaceJSONRequestBody = PathRequest
 
-// OpenBranchJSONRequestBody defines body for OpenBranch for application/json ContentType.
-type OpenBranchJSONRequestBody = BranchRequest
-
-// RefreshPortsJSONRequestBody defines body for RefreshPorts for application/json ContentType.
-type RefreshPortsJSONRequestBody = BranchRequest
-
-// RetireBranchJSONRequestBody defines body for RetireBranch for application/json ContentType.
-type RetireBranchJSONRequestBody = BranchRequest
-
 // GitViewFilesJSONRequestBody defines body for GitViewFiles for application/json ContentType.
 type GitViewFilesJSONRequestBody = GitFilesRequest
-
-// CreatePRJSONRequestBody defines body for CreatePR for application/json ContentType.
-type CreatePRJSONRequestBody = CreatePRRequest
-
-// UpdatePRJSONRequestBody defines body for UpdatePR for application/json ContentType.
-type UpdatePRJSONRequestBody = UpdatePRRequest
-
-// CreateTaskJSONRequestBody defines body for CreateTask for application/json ContentType.
-type CreateTaskJSONRequestBody = CreateTaskRequest
-
-// ArchiveTaskJSONRequestBody defines body for ArchiveTask for application/json ContentType.
-type ArchiveTaskJSONRequestBody = ArchiveTaskRequest
 
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -1069,147 +542,48 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 // The interface specification for the client above.
 type ClientInterface interface {
 
-	// ListFeedback 列出对本开发体系的反馈记录
-	//
-	// Corresponds with GET /v1/feedback (the `ListFeedback` operationId).
-	ListFeedback(ctx context.Context, params *ListFeedbackParams, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// AddFeedbackWithBody 提交一条对本开发体系的反馈记录
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with POST /v1/feedback (the `AddFeedback` operationId).
-	AddFeedbackWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// AddFeedback 提交一条对本开发体系的反馈记录
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with POST /v1/feedback (the `AddFeedback` operationId).
-	AddFeedback(ctx context.Context, body AddFeedbackJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// UpdateFeedbackWithBody 更新反馈记录的处理状态与备注
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with PATCH /v1/feedback/{id} (the `UpdateFeedback` operationId).
-	UpdateFeedbackWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// UpdateFeedback 更新反馈记录的处理状态与备注
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with PATCH /v1/feedback/{id} (the `UpdateFeedback` operationId).
-	UpdateFeedback(ctx context.Context, id string, body UpdateFeedbackJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// ListGuides 列出服务器内嵌的面向人与 AI 的指南目录
-	//
-	// Corresponds with GET /v1/guides (the `ListGuides` operationId).
-	ListGuides(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// GetGuide 获取指定指南的原始 Markdown 全文
-	//
-	// Corresponds with GET /v1/guides/{name} (the `GetGuide` operationId).
-	GetGuide(ctx context.Context, name string, reqEditors ...RequestEditorFn) (*http.Response, error)
-
 	// Ping 检查连接、Key 与接口版本
 	//
 	// Corresponds with GET /v1/ping (the `Ping` operationId).
 	Ping(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ResolveWithBody 确定目录所在的开发空间与位置
+	// ResolveWithBody 确定目录所在的已登记仓库/开发空间与位置
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /v1/resolve (the `Resolve` operationId).
 	ResolveWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// Resolve 确定目录所在的开发空间与位置
+	// Resolve 确定目录所在的已登记仓库/开发空间与位置
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /v1/resolve (the `Resolve` operationId).
 	Resolve(ctx context.Context, body ResolveJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListSpaces 列出已登记的开发空间
+	// ListSpaces 列出已登记的开发空间与 Git 仓库
 	//
 	// Corresponds with GET /v1/spaces (the `ListSpaces` operationId).
 	ListSpaces(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// InitSpaceWithBody 创建开发空间并登记
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with POST /v1/spaces/init (the `InitSpace` operationId).
-	InitSpaceWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// InitSpace 创建开发空间并登记
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with POST /v1/spaces/init (the `InitSpace` operationId).
-	InitSpace(ctx context.Context, body InitSpaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// RegisterSpaceWithBody 登记已有的开发空间
+	// RegisterSpaceWithBody 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /v1/spaces/register (the `RegisterSpace` operationId).
 	RegisterSpaceWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// RegisterSpace 登记已有的开发空间
+	// RegisterSpace 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /v1/spaces/register (the `RegisterSpace` operationId).
 	RegisterSpace(ctx context.Context, body RegisterSpaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UnregisterSpace 取消登记，不删除开发空间
+	// UnregisterSpace 取消登记，不删除磁盘上的仓库或开发空间
 	//
 	// Corresponds with DELETE /v1/spaces/{id} (the `UnregisterSpace` operationId).
 	UnregisterSpace(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// OpenBranchWithBody 从 main 当前提交开分支：按适配器预检，分配端口，创建工作树并改写文件
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with POST /v1/spaces/{id}/branches/open (the `OpenBranch` operationId).
-	OpenBranchWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// OpenBranch 从 main 当前提交开分支：按适配器预检，分配端口，创建工作树并改写文件
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with POST /v1/spaces/{id}/branches/open (the `OpenBranch` operationId).
-	OpenBranch(ctx context.Context, id SpaceID, body OpenBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// RefreshPortsWithBody 刷新单个分支的端口：换掉被占用的、补齐缺少的、释放不再使用的，并重新改写文件
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with POST /v1/spaces/{id}/branches/ports/refresh (the `RefreshPorts` operationId).
-	RefreshPortsWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// RefreshPorts 刷新单个分支的端口：换掉被占用的、补齐缺少的、释放不再使用的，并重新改写文件
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with POST /v1/spaces/{id}/branches/ports/refresh (the `RefreshPorts` operationId).
-	RefreshPorts(ctx context.Context, id SpaceID, body RefreshPortsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// RetireBranchWithBody 退役分支：强制删除工作树与本地分支，注销登记并释放端口
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with POST /v1/spaces/{id}/branches/retire (the `RetireBranch` operationId).
-	RetireBranchWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// RetireBranch 退役分支：强制删除工作树与本地分支，注销登记并释放端口
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with POST /v1/spaces/{id}/branches/retire (the `RetireBranch` operationId).
-	RetireBranch(ctx context.Context, id SpaceID, body RetireBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GitViewChanges 长轮询：目标的未提交改动或当前提交有变化时返回新版本号，否则最多等待 25 秒后返回原版本号
 	//
@@ -1256,199 +630,15 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/spaces/{id}/gitview/status (the `GitViewStatus` operationId).
 	GitViewStatus(ctx context.Context, id SpaceID, params *GitViewStatusParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GitViewTargets 可查看的目标：主分支与已登记分支，各自的工作树与当前提交
+	// GitViewTargets 可查看的目标：主工作树、其余工作树与未检出的本地分支
 	//
 	// Corresponds with GET /v1/spaces/{id}/gitview/targets (the `GitViewTargets` operationId).
 	GitViewTargets(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListPRs 列出开发空间的 PR（按编号倒序）
-	//
-	// Corresponds with GET /v1/spaces/{id}/prs (the `ListPRs` operationId).
-	ListPRs(ctx context.Context, id SpaceID, params *ListPRsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// CreatePRWithBody 为分支创建 PR，提交号取分支当前 HEAD（不触发合并）
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with POST /v1/spaces/{id}/prs (the `CreatePR` operationId).
-	CreatePRWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// CreatePR 为分支创建 PR，提交号取分支当前 HEAD（不触发合并）
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with POST /v1/spaces/{id}/prs (the `CreatePR` operationId).
-	CreatePR(ctx context.Context, id SpaceID, body CreatePRJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// GetPR 查看单个 PR 详情（prId 支持 PR 编号如 pr-001，也支持按分支名定位）
-	//
-	// Corresponds with GET /v1/spaces/{id}/prs/{prId} (the `GetPR` operationId).
-	GetPR(ctx context.Context, id SpaceID, prId string, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// UpdatePRWithBody 更新 PR 的标题、描述、把提交号同步为分支当前 HEAD，或变更状态（merged/closed/open）
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with PATCH /v1/spaces/{id}/prs/{prId} (the `UpdatePR` operationId).
-	UpdatePRWithBody(ctx context.Context, id SpaceID, prId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// UpdatePR 更新 PR 的标题、描述、把提交号同步为分支当前 HEAD，或变更状态（merged/closed/open）
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with PATCH /v1/spaces/{id}/prs/{prId} (the `UpdatePR` operationId).
-	UpdatePR(ctx context.Context, id SpaceID, prId string, body UpdatePRJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// SpaceStatus 开发空间的状态
+	// SpaceStatus 已登记开发空间或仓库的只读状态（主分支、全部工作树与本地分支）
 	//
 	// Corresponds with GET /v1/spaces/{id}/status (the `SpaceStatus` operationId).
 	SpaceStatus(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// ListTasks 列出开发空间管理区中的任务目录
-	//
-	// Corresponds with GET /v1/spaces/{id}/tasks (the `ListTasks` operationId).
-	ListTasks(ctx context.Context, id SpaceID, params *ListTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// CreateTaskWithBody 在管理区 tasks 中顺延三位编号创建新任务目录
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with POST /v1/spaces/{id}/tasks (the `CreateTask` operationId).
-	CreateTaskWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// CreateTask 在管理区 tasks 中顺延三位编号创建新任务目录
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with POST /v1/spaces/{id}/tasks (the `CreateTask` operationId).
-	CreateTask(ctx context.Context, id SpaceID, body CreateTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// ArchiveTaskWithBody 归档已完结的任务目录到管理区 archive（仍有活跃分支时拒绝）
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with POST /v1/spaces/{id}/tasks/archive (the `ArchiveTask` operationId).
-	ArchiveTaskWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// ArchiveTask 归档已完结的任务目录到管理区 archive（仍有活跃分支时拒绝）
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with POST /v1/spaces/{id}/tasks/archive (the `ArchiveTask` operationId).
-	ArchiveTask(ctx context.Context, id SpaceID, body ArchiveTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-}
-
-// ListFeedback 列出对本开发体系的反馈记录
-//
-// Corresponds with GET /v1/feedback (the `ListFeedback` operationId).
-func (c *Client) ListFeedback(ctx context.Context, params *ListFeedbackParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListFeedbackRequest(c.Server, params)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// AddFeedbackWithBody 提交一条对本开发体系的反馈记录
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /v1/feedback (the `AddFeedback` operationId).
-func (c *Client) AddFeedbackWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAddFeedbackRequestWithBody(c.Server, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// AddFeedback 提交一条对本开发体系的反馈记录
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with POST /v1/feedback (the `AddFeedback` operationId).
-func (c *Client) AddFeedback(ctx context.Context, body AddFeedbackJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAddFeedbackRequest(c.Server, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// UpdateFeedbackWithBody 更新反馈记录的处理状态与备注
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with PATCH /v1/feedback/{id} (the `UpdateFeedback` operationId).
-func (c *Client) UpdateFeedbackWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewUpdateFeedbackRequestWithBody(c.Server, id, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// UpdateFeedback 更新反馈记录的处理状态与备注
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with PATCH /v1/feedback/{id} (the `UpdateFeedback` operationId).
-func (c *Client) UpdateFeedback(ctx context.Context, id string, body UpdateFeedbackJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewUpdateFeedbackRequest(c.Server, id, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// ListGuides 列出服务器内嵌的面向人与 AI 的指南目录
-//
-// Corresponds with GET /v1/guides (the `ListGuides` operationId).
-func (c *Client) ListGuides(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListGuidesRequest(c.Server)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// GetGuide 获取指定指南的原始 Markdown 全文
-//
-// Corresponds with GET /v1/guides/{name} (the `GetGuide` operationId).
-func (c *Client) GetGuide(ctx context.Context, name string, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetGuideRequest(c.Server, name)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
 }
 
 // Ping 检查连接、Key 与接口版本
@@ -1466,7 +656,7 @@ func (c *Client) Ping(ctx context.Context, reqEditors ...RequestEditorFn) (*http
 	return c.Client.Do(req)
 }
 
-// ResolveWithBody 确定目录所在的开发空间与位置
+// ResolveWithBody 确定目录所在的已登记仓库/开发空间与位置
 //
 // Takes any type of body and a specified content type.
 //
@@ -1483,7 +673,7 @@ func (c *Client) ResolveWithBody(ctx context.Context, contentType string, body i
 	return c.Client.Do(req)
 }
 
-// Resolve 确定目录所在的开发空间与位置
+// Resolve 确定目录所在的已登记仓库/开发空间与位置
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1500,7 +690,7 @@ func (c *Client) Resolve(ctx context.Context, body ResolveJSONRequestBody, reqEd
 	return c.Client.Do(req)
 }
 
-// ListSpaces 列出已登记的开发空间
+// ListSpaces 列出已登记的开发空间与 Git 仓库
 //
 // Corresponds with GET /v1/spaces (the `ListSpaces` operationId).
 func (c *Client) ListSpaces(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1515,41 +705,7 @@ func (c *Client) ListSpaces(ctx context.Context, reqEditors ...RequestEditorFn) 
 	return c.Client.Do(req)
 }
 
-// InitSpaceWithBody 创建开发空间并登记
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /v1/spaces/init (the `InitSpace` operationId).
-func (c *Client) InitSpaceWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewInitSpaceRequestWithBody(c.Server, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// InitSpace 创建开发空间并登记
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with POST /v1/spaces/init (the `InitSpace` operationId).
-func (c *Client) InitSpace(ctx context.Context, body InitSpaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewInitSpaceRequest(c.Server, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// RegisterSpaceWithBody 登记已有的开发空间
+// RegisterSpaceWithBody 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库
 //
 // Takes any type of body and a specified content type.
 //
@@ -1566,7 +722,7 @@ func (c *Client) RegisterSpaceWithBody(ctx context.Context, contentType string, 
 	return c.Client.Do(req)
 }
 
-// RegisterSpace 登记已有的开发空间
+// RegisterSpace 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1583,113 +739,11 @@ func (c *Client) RegisterSpace(ctx context.Context, body RegisterSpaceJSONReques
 	return c.Client.Do(req)
 }
 
-// UnregisterSpace 取消登记，不删除开发空间
+// UnregisterSpace 取消登记，不删除磁盘上的仓库或开发空间
 //
 // Corresponds with DELETE /v1/spaces/{id} (the `UnregisterSpace` operationId).
 func (c *Client) UnregisterSpace(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUnregisterSpaceRequest(c.Server, id)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// OpenBranchWithBody 从 main 当前提交开分支：按适配器预检，分配端口，创建工作树并改写文件
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /v1/spaces/{id}/branches/open (the `OpenBranch` operationId).
-func (c *Client) OpenBranchWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewOpenBranchRequestWithBody(c.Server, id, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// OpenBranch 从 main 当前提交开分支：按适配器预检，分配端口，创建工作树并改写文件
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with POST /v1/spaces/{id}/branches/open (the `OpenBranch` operationId).
-func (c *Client) OpenBranch(ctx context.Context, id SpaceID, body OpenBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewOpenBranchRequest(c.Server, id, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// RefreshPortsWithBody 刷新单个分支的端口：换掉被占用的、补齐缺少的、释放不再使用的，并重新改写文件
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /v1/spaces/{id}/branches/ports/refresh (the `RefreshPorts` operationId).
-func (c *Client) RefreshPortsWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewRefreshPortsRequestWithBody(c.Server, id, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// RefreshPorts 刷新单个分支的端口：换掉被占用的、补齐缺少的、释放不再使用的，并重新改写文件
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with POST /v1/spaces/{id}/branches/ports/refresh (the `RefreshPorts` operationId).
-func (c *Client) RefreshPorts(ctx context.Context, id SpaceID, body RefreshPortsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewRefreshPortsRequest(c.Server, id, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// RetireBranchWithBody 退役分支：强制删除工作树与本地分支，注销登记并释放端口
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /v1/spaces/{id}/branches/retire (the `RetireBranch` operationId).
-func (c *Client) RetireBranchWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewRetireBranchRequestWithBody(c.Server, id, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// RetireBranch 退役分支：强制删除工作树与本地分支，注销登记并释放端口
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with POST /v1/spaces/{id}/branches/retire (the `RetireBranch` operationId).
-func (c *Client) RetireBranch(ctx context.Context, id SpaceID, body RetireBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewRetireBranchRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1815,7 +869,7 @@ func (c *Client) GitViewStatus(ctx context.Context, id SpaceID, params *GitViewS
 	return c.Client.Do(req)
 }
 
-// GitViewTargets 可查看的目标：主分支与已登记分支，各自的工作树与当前提交
+// GitViewTargets 可查看的目标：主工作树、其余工作树与未检出的本地分支
 //
 // Corresponds with GET /v1/spaces/{id}/gitview/targets (the `GitViewTargets` operationId).
 func (c *Client) GitViewTargets(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1830,105 +884,7 @@ func (c *Client) GitViewTargets(ctx context.Context, id SpaceID, reqEditors ...R
 	return c.Client.Do(req)
 }
 
-// ListPRs 列出开发空间的 PR（按编号倒序）
-//
-// Corresponds with GET /v1/spaces/{id}/prs (the `ListPRs` operationId).
-func (c *Client) ListPRs(ctx context.Context, id SpaceID, params *ListPRsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListPRsRequest(c.Server, id, params)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// CreatePRWithBody 为分支创建 PR，提交号取分支当前 HEAD（不触发合并）
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /v1/spaces/{id}/prs (the `CreatePR` operationId).
-func (c *Client) CreatePRWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreatePRRequestWithBody(c.Server, id, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// CreatePR 为分支创建 PR，提交号取分支当前 HEAD（不触发合并）
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with POST /v1/spaces/{id}/prs (the `CreatePR` operationId).
-func (c *Client) CreatePR(ctx context.Context, id SpaceID, body CreatePRJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreatePRRequest(c.Server, id, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// GetPR 查看单个 PR 详情（prId 支持 PR 编号如 pr-001，也支持按分支名定位）
-//
-// Corresponds with GET /v1/spaces/{id}/prs/{prId} (the `GetPR` operationId).
-func (c *Client) GetPR(ctx context.Context, id SpaceID, prId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetPRRequest(c.Server, id, prId)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// UpdatePRWithBody 更新 PR 的标题、描述、把提交号同步为分支当前 HEAD，或变更状态（merged/closed/open）
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with PATCH /v1/spaces/{id}/prs/{prId} (the `UpdatePR` operationId).
-func (c *Client) UpdatePRWithBody(ctx context.Context, id SpaceID, prId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewUpdatePRRequestWithBody(c.Server, id, prId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// UpdatePR 更新 PR 的标题、描述、把提交号同步为分支当前 HEAD，或变更状态（merged/closed/open）
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with PATCH /v1/spaces/{id}/prs/{prId} (the `UpdatePR` operationId).
-func (c *Client) UpdatePR(ctx context.Context, id SpaceID, prId string, body UpdatePRJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewUpdatePRRequest(c.Server, id, prId, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// SpaceStatus 开发空间的状态
+// SpaceStatus 已登记开发空间或仓库的只读状态（主分支、全部工作树与本地分支）
 //
 // Corresponds with GET /v1/spaces/{id}/status (the `SpaceStatus` operationId).
 func (c *Client) SpaceStatus(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1941,303 +897,6 @@ func (c *Client) SpaceStatus(ctx context.Context, id SpaceID, reqEditors ...Requ
 		return nil, err
 	}
 	return c.Client.Do(req)
-}
-
-// ListTasks 列出开发空间管理区中的任务目录
-//
-// Corresponds with GET /v1/spaces/{id}/tasks (the `ListTasks` operationId).
-func (c *Client) ListTasks(ctx context.Context, id SpaceID, params *ListTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListTasksRequest(c.Server, id, params)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// CreateTaskWithBody 在管理区 tasks 中顺延三位编号创建新任务目录
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /v1/spaces/{id}/tasks (the `CreateTask` operationId).
-func (c *Client) CreateTaskWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateTaskRequestWithBody(c.Server, id, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// CreateTask 在管理区 tasks 中顺延三位编号创建新任务目录
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with POST /v1/spaces/{id}/tasks (the `CreateTask` operationId).
-func (c *Client) CreateTask(ctx context.Context, id SpaceID, body CreateTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCreateTaskRequest(c.Server, id, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// ArchiveTaskWithBody 归档已完结的任务目录到管理区 archive（仍有活跃分支时拒绝）
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /v1/spaces/{id}/tasks/archive (the `ArchiveTask` operationId).
-func (c *Client) ArchiveTaskWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewArchiveTaskRequestWithBody(c.Server, id, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// ArchiveTask 归档已完结的任务目录到管理区 archive（仍有活跃分支时拒绝）
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with POST /v1/spaces/{id}/tasks/archive (the `ArchiveTask` operationId).
-func (c *Client) ArchiveTask(ctx context.Context, id SpaceID, body ArchiveTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewArchiveTaskRequest(c.Server, id, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// NewListFeedbackRequest constructs an http.Request for the ListFeedback method
-func NewListFeedbackRequest(server string, params *ListFeedbackParams) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/v1/feedback")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	if params != nil {
-		// queryValues collects non-styled parameters (passthrough, JSON)
-		// that are safe to round-trip through url.Values.Encode().
-		queryValues := queryURL.Query()
-		// rawQueryFragments collects pre-encoded query fragments from
-		// styled parameters, preserving literal commas as delimiters
-		// per the OpenAPI spec (e.g. "color=blue,black,brown").
-		var rawQueryFragments []string
-
-		if params.Status != nil {
-
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "status", *params.Status, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
-				return nil, err
-			} else {
-				for _, qp := range strings.Split(queryFrag, "&") {
-					rawQueryFragments = append(rawQueryFragments, qp)
-				}
-			}
-
-		}
-
-		if params.Kind != nil {
-
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "kind", *params.Kind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
-				return nil, err
-			} else {
-				for _, qp := range strings.Split(queryFrag, "&") {
-					rawQueryFragments = append(rawQueryFragments, qp)
-				}
-			}
-
-		}
-
-		if encoded := queryValues.Encode(); encoded != "" {
-			rawQueryFragments = append(rawQueryFragments, encoded)
-		}
-		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewAddFeedbackRequest calls the generic AddFeedback builder with application/json body
-func NewAddFeedbackRequest(server string, body AddFeedbackJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewAddFeedbackRequestWithBody(server, "application/json", bodyReader)
-}
-
-// NewAddFeedbackRequestWithBody constructs an http.Request for the AddFeedback method, with any body, and a specified content type
-func NewAddFeedbackRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/v1/feedback")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
-// NewUpdateFeedbackRequest calls the generic UpdateFeedback builder with application/json body
-func NewUpdateFeedbackRequest(server string, id string, body UpdateFeedbackJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewUpdateFeedbackRequestWithBody(server, id, "application/json", bodyReader)
-}
-
-// NewUpdateFeedbackRequestWithBody constructs an http.Request for the UpdateFeedback method, with any body, and a specified content type
-func NewUpdateFeedbackRequestWithBody(server string, id string, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/v1/feedback/%s", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
-// NewListGuidesRequest constructs an http.Request for the ListGuides method
-func NewListGuidesRequest(server string) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/v1/guides")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewGetGuideRequest constructs an http.Request for the GetGuide method
-func NewGetGuideRequest(server string, name string) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/v1/guides/%s", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
 }
 
 // NewPingRequest constructs an http.Request for the Ping method
@@ -2334,46 +993,6 @@ func NewListSpacesRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
-// NewInitSpaceRequest calls the generic InitSpace builder with application/json body
-func NewInitSpaceRequest(server string, body InitSpaceJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewInitSpaceRequestWithBody(server, "application/json", bodyReader)
-}
-
-// NewInitSpaceRequestWithBody constructs an http.Request for the InitSpace method, with any body, and a specified content type
-func NewInitSpaceRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/v1/spaces/init")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
 // NewRegisterSpaceRequest calls the generic RegisterSpace builder with application/json body
 func NewRegisterSpaceRequest(server string, body RegisterSpaceJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -2444,147 +1063,6 @@ func NewUnregisterSpaceRequest(server string, id SpaceID) (*http.Request, error)
 	if err != nil {
 		return nil, err
 	}
-
-	return req, nil
-}
-
-// NewOpenBranchRequest calls the generic OpenBranch builder with application/json body
-func NewOpenBranchRequest(server string, id SpaceID, body OpenBranchJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewOpenBranchRequestWithBody(server, id, "application/json", bodyReader)
-}
-
-// NewOpenBranchRequestWithBody constructs an http.Request for the OpenBranch method, with any body, and a specified content type
-func NewOpenBranchRequestWithBody(server string, id SpaceID, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/v1/spaces/%s/branches/open", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
-// NewRefreshPortsRequest calls the generic RefreshPorts builder with application/json body
-func NewRefreshPortsRequest(server string, id SpaceID, body RefreshPortsJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewRefreshPortsRequestWithBody(server, id, "application/json", bodyReader)
-}
-
-// NewRefreshPortsRequestWithBody constructs an http.Request for the RefreshPorts method, with any body, and a specified content type
-func NewRefreshPortsRequestWithBody(server string, id SpaceID, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/v1/spaces/%s/branches/ports/refresh", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
-// NewRetireBranchRequest calls the generic RetireBranch builder with application/json body
-func NewRetireBranchRequest(server string, id SpaceID, body RetireBranchJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewRetireBranchRequestWithBody(server, id, "application/json", bodyReader)
-}
-
-// NewRetireBranchRequestWithBody constructs an http.Request for the RetireBranch method, with any body, and a specified content type
-func NewRetireBranchRequestWithBody(server string, id SpaceID, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/v1/spaces/%s/branches/retire", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -3023,221 +1501,6 @@ func NewGitViewTargetsRequest(server string, id SpaceID) (*http.Request, error) 
 	return req, nil
 }
 
-// NewListPRsRequest constructs an http.Request for the ListPRs method
-func NewListPRsRequest(server string, id SpaceID, params *ListPRsParams) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/v1/spaces/%s/prs", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	if params != nil {
-		// queryValues collects non-styled parameters (passthrough, JSON)
-		// that are safe to round-trip through url.Values.Encode().
-		queryValues := queryURL.Query()
-		// rawQueryFragments collects pre-encoded query fragments from
-		// styled parameters, preserving literal commas as delimiters
-		// per the OpenAPI spec (e.g. "color=blue,black,brown").
-		var rawQueryFragments []string
-
-		if params.Status != nil {
-
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "status", *params.Status, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
-				return nil, err
-			} else {
-				for _, qp := range strings.Split(queryFrag, "&") {
-					rawQueryFragments = append(rawQueryFragments, qp)
-				}
-			}
-
-		}
-
-		if params.Branch != nil {
-
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "branch", *params.Branch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
-				return nil, err
-			} else {
-				for _, qp := range strings.Split(queryFrag, "&") {
-					rawQueryFragments = append(rawQueryFragments, qp)
-				}
-			}
-
-		}
-
-		if encoded := queryValues.Encode(); encoded != "" {
-			rawQueryFragments = append(rawQueryFragments, encoded)
-		}
-		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewCreatePRRequest calls the generic CreatePR builder with application/json body
-func NewCreatePRRequest(server string, id SpaceID, body CreatePRJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewCreatePRRequestWithBody(server, id, "application/json", bodyReader)
-}
-
-// NewCreatePRRequestWithBody constructs an http.Request for the CreatePR method, with any body, and a specified content type
-func NewCreatePRRequestWithBody(server string, id SpaceID, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/v1/spaces/%s/prs", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
-// NewGetPRRequest constructs an http.Request for the GetPR method
-func NewGetPRRequest(server string, id SpaceID, prId string) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	var pathParam1 string
-
-	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "prId", prId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/v1/spaces/%s/prs/%s", pathParam0, pathParam1)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewUpdatePRRequest calls the generic UpdatePR builder with application/json body
-func NewUpdatePRRequest(server string, id SpaceID, prId string, body UpdatePRJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewUpdatePRRequestWithBody(server, id, prId, "application/json", bodyReader)
-}
-
-// NewUpdatePRRequestWithBody constructs an http.Request for the UpdatePR method, with any body, and a specified content type
-func NewUpdatePRRequestWithBody(server string, id SpaceID, prId string, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	var pathParam1 string
-
-	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "prId", prId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/v1/spaces/%s/prs/%s", pathParam0, pathParam1)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
 // NewSpaceStatusRequest constructs an http.Request for the SpaceStatus method
 func NewSpaceStatusRequest(server string, id SpaceID) (*http.Request, error) {
 	var err error
@@ -3268,161 +1531,6 @@ func NewSpaceStatusRequest(server string, id SpaceID) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
-
-	return req, nil
-}
-
-// NewListTasksRequest constructs an http.Request for the ListTasks method
-func NewListTasksRequest(server string, id SpaceID, params *ListTasksParams) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/v1/spaces/%s/tasks", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	if params != nil {
-		// queryValues collects non-styled parameters (passthrough, JSON)
-		// that are safe to round-trip through url.Values.Encode().
-		queryValues := queryURL.Query()
-		// rawQueryFragments collects pre-encoded query fragments from
-		// styled parameters, preserving literal commas as delimiters
-		// per the OpenAPI spec (e.g. "color=blue,black,brown").
-		var rawQueryFragments []string
-
-		if params.Status != nil {
-
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "status", *params.Status, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
-				return nil, err
-			} else {
-				for _, qp := range strings.Split(queryFrag, "&") {
-					rawQueryFragments = append(rawQueryFragments, qp)
-				}
-			}
-
-		}
-
-		if encoded := queryValues.Encode(); encoded != "" {
-			rawQueryFragments = append(rawQueryFragments, encoded)
-		}
-		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewCreateTaskRequest calls the generic CreateTask builder with application/json body
-func NewCreateTaskRequest(server string, id SpaceID, body CreateTaskJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewCreateTaskRequestWithBody(server, id, "application/json", bodyReader)
-}
-
-// NewCreateTaskRequestWithBody constructs an http.Request for the CreateTask method, with any body, and a specified content type
-func NewCreateTaskRequestWithBody(server string, id SpaceID, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/v1/spaces/%s/tasks", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
-// NewArchiveTaskRequest calls the generic ArchiveTask builder with application/json body
-func NewArchiveTaskRequest(server string, id SpaceID, body ArchiveTaskJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewArchiveTaskRequestWithBody(server, id, "application/json", bodyReader)
-}
-
-// NewArchiveTaskRequestWithBody constructs an http.Request for the ArchiveTask method, with any body, and a specified content type
-func NewArchiveTaskRequestWithBody(server string, id SpaceID, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/v1/spaces/%s/tasks/archive", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -3471,55 +1579,6 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
-	// ListFeedbackWithResponse 列出对本开发体系的反馈记录
-	//
-	// Returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with GET /v1/feedback (the `ListFeedback` operationId).
-	ListFeedbackWithResponse(ctx context.Context, params *ListFeedbackParams, reqEditors ...RequestEditorFn) (*ListFeedbackResponse, error)
-
-	// AddFeedbackWithBodyWithResponse 提交一条对本开发体系的反馈记录
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/feedback (the `AddFeedback` operationId).
-	AddFeedbackWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddFeedbackResponse, error)
-
-	// AddFeedbackWithResponse 提交一条对本开发体系的反馈记录
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/feedback (the `AddFeedback` operationId).
-	AddFeedbackWithResponse(ctx context.Context, body AddFeedbackJSONRequestBody, reqEditors ...RequestEditorFn) (*AddFeedbackResponse, error)
-
-	// UpdateFeedbackWithBodyWithResponse 更新反馈记录的处理状态与备注
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with PATCH /v1/feedback/{id} (the `UpdateFeedback` operationId).
-	UpdateFeedbackWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateFeedbackResponse, error)
-
-	// UpdateFeedbackWithResponse 更新反馈记录的处理状态与备注
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with PATCH /v1/feedback/{id} (the `UpdateFeedback` operationId).
-	UpdateFeedbackWithResponse(ctx context.Context, id string, body UpdateFeedbackJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateFeedbackResponse, error)
-
-	// ListGuidesWithResponse 列出服务器内嵌的面向人与 AI 的指南目录
-	//
-	// Returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with GET /v1/guides (the `ListGuides` operationId).
-	ListGuidesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListGuidesResponse, error)
-
-	// GetGuideWithResponse 获取指定指南的原始 Markdown 全文
-	//
-	// Returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with GET /v1/guides/{name} (the `GetGuide` operationId).
-	GetGuideWithResponse(ctx context.Context, name string, reqEditors ...RequestEditorFn) (*GetGuideResponse, error)
-
 	// PingWithResponse 检查连接、Key 与接口版本
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -3527,103 +1586,47 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/ping (the `Ping` operationId).
 	PingWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*PingResponse, error)
 
-	// ResolveWithBodyWithResponse 确定目录所在的开发空间与位置
+	// ResolveWithBodyWithResponse 确定目录所在的已登记仓库/开发空间与位置
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /v1/resolve (the `Resolve` operationId).
 	ResolveWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ResolveResponse, error)
 
-	// ResolveWithResponse 确定目录所在的开发空间与位置
+	// ResolveWithResponse 确定目录所在的已登记仓库/开发空间与位置
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /v1/resolve (the `Resolve` operationId).
 	ResolveWithResponse(ctx context.Context, body ResolveJSONRequestBody, reqEditors ...RequestEditorFn) (*ResolveResponse, error)
 
-	// ListSpacesWithResponse 列出已登记的开发空间
+	// ListSpacesWithResponse 列出已登记的开发空间与 Git 仓库
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/spaces (the `ListSpaces` operationId).
 	ListSpacesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListSpacesResponse, error)
 
-	// InitSpaceWithBodyWithResponse 创建开发空间并登记
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/spaces/init (the `InitSpace` operationId).
-	InitSpaceWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*InitSpaceResponse, error)
-
-	// InitSpaceWithResponse 创建开发空间并登记
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/spaces/init (the `InitSpace` operationId).
-	InitSpaceWithResponse(ctx context.Context, body InitSpaceJSONRequestBody, reqEditors ...RequestEditorFn) (*InitSpaceResponse, error)
-
-	// RegisterSpaceWithBodyWithResponse 登记已有的开发空间
+	// RegisterSpaceWithBodyWithResponse 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /v1/spaces/register (the `RegisterSpace` operationId).
 	RegisterSpaceWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RegisterSpaceResponse, error)
 
-	// RegisterSpaceWithResponse 登记已有的开发空间
+	// RegisterSpaceWithResponse 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /v1/spaces/register (the `RegisterSpace` operationId).
 	RegisterSpaceWithResponse(ctx context.Context, body RegisterSpaceJSONRequestBody, reqEditors ...RequestEditorFn) (*RegisterSpaceResponse, error)
 
-	// UnregisterSpaceWithResponse 取消登记，不删除开发空间
+	// UnregisterSpaceWithResponse 取消登记，不删除磁盘上的仓库或开发空间
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with DELETE /v1/spaces/{id} (the `UnregisterSpace` operationId).
 	UnregisterSpaceWithResponse(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*UnregisterSpaceResponse, error)
-
-	// OpenBranchWithBodyWithResponse 从 main 当前提交开分支：按适配器预检，分配端口，创建工作树并改写文件
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/spaces/{id}/branches/open (the `OpenBranch` operationId).
-	OpenBranchWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OpenBranchResponse, error)
-
-	// OpenBranchWithResponse 从 main 当前提交开分支：按适配器预检，分配端口，创建工作树并改写文件
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/spaces/{id}/branches/open (the `OpenBranch` operationId).
-	OpenBranchWithResponse(ctx context.Context, id SpaceID, body OpenBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*OpenBranchResponse, error)
-
-	// RefreshPortsWithBodyWithResponse 刷新单个分支的端口：换掉被占用的、补齐缺少的、释放不再使用的，并重新改写文件
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/spaces/{id}/branches/ports/refresh (the `RefreshPorts` operationId).
-	RefreshPortsWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RefreshPortsResponse, error)
-
-	// RefreshPortsWithResponse 刷新单个分支的端口：换掉被占用的、补齐缺少的、释放不再使用的，并重新改写文件
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/spaces/{id}/branches/ports/refresh (the `RefreshPorts` operationId).
-	RefreshPortsWithResponse(ctx context.Context, id SpaceID, body RefreshPortsJSONRequestBody, reqEditors ...RequestEditorFn) (*RefreshPortsResponse, error)
-
-	// RetireBranchWithBodyWithResponse 退役分支：强制删除工作树与本地分支，注销登记并释放端口
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/spaces/{id}/branches/retire (the `RetireBranch` operationId).
-	RetireBranchWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RetireBranchResponse, error)
-
-	// RetireBranchWithResponse 退役分支：强制删除工作树与本地分支，注销登记并释放端口
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/spaces/{id}/branches/retire (the `RetireBranch` operationId).
-	RetireBranchWithResponse(ctx context.Context, id SpaceID, body RetireBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*RetireBranchResponse, error)
 
 	// GitViewChangesWithResponse 长轮询：目标的未提交改动或当前提交有变化时返回新版本号，否则最多等待 25 秒后返回原版本号
 	//
@@ -3680,336 +1683,19 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/spaces/{id}/gitview/status (the `GitViewStatus` operationId).
 	GitViewStatusWithResponse(ctx context.Context, id SpaceID, params *GitViewStatusParams, reqEditors ...RequestEditorFn) (*GitViewStatusResponse, error)
 
-	// GitViewTargetsWithResponse 可查看的目标：主分支与已登记分支，各自的工作树与当前提交
+	// GitViewTargetsWithResponse 可查看的目标：主工作树、其余工作树与未检出的本地分支
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/spaces/{id}/gitview/targets (the `GitViewTargets` operationId).
 	GitViewTargetsWithResponse(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*GitViewTargetsResponse, error)
 
-	// ListPRsWithResponse 列出开发空间的 PR（按编号倒序）
-	//
-	// Returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with GET /v1/spaces/{id}/prs (the `ListPRs` operationId).
-	ListPRsWithResponse(ctx context.Context, id SpaceID, params *ListPRsParams, reqEditors ...RequestEditorFn) (*ListPRsResponse, error)
-
-	// CreatePRWithBodyWithResponse 为分支创建 PR，提交号取分支当前 HEAD（不触发合并）
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/spaces/{id}/prs (the `CreatePR` operationId).
-	CreatePRWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePRResponse, error)
-
-	// CreatePRWithResponse 为分支创建 PR，提交号取分支当前 HEAD（不触发合并）
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/spaces/{id}/prs (the `CreatePR` operationId).
-	CreatePRWithResponse(ctx context.Context, id SpaceID, body CreatePRJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePRResponse, error)
-
-	// GetPRWithResponse 查看单个 PR 详情（prId 支持 PR 编号如 pr-001，也支持按分支名定位）
-	//
-	// Returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with GET /v1/spaces/{id}/prs/{prId} (the `GetPR` operationId).
-	GetPRWithResponse(ctx context.Context, id SpaceID, prId string, reqEditors ...RequestEditorFn) (*GetPRResponse, error)
-
-	// UpdatePRWithBodyWithResponse 更新 PR 的标题、描述、把提交号同步为分支当前 HEAD，或变更状态（merged/closed/open）
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with PATCH /v1/spaces/{id}/prs/{prId} (the `UpdatePR` operationId).
-	UpdatePRWithBodyWithResponse(ctx context.Context, id SpaceID, prId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePRResponse, error)
-
-	// UpdatePRWithResponse 更新 PR 的标题、描述、把提交号同步为分支当前 HEAD，或变更状态（merged/closed/open）
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with PATCH /v1/spaces/{id}/prs/{prId} (the `UpdatePR` operationId).
-	UpdatePRWithResponse(ctx context.Context, id SpaceID, prId string, body UpdatePRJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePRResponse, error)
-
-	// SpaceStatusWithResponse 开发空间的状态
+	// SpaceStatusWithResponse 已登记开发空间或仓库的只读状态（主分支、全部工作树与本地分支）
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/spaces/{id}/status (the `SpaceStatus` operationId).
 	SpaceStatusWithResponse(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*SpaceStatusResponse, error)
-
-	// ListTasksWithResponse 列出开发空间管理区中的任务目录
-	//
-	// Returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with GET /v1/spaces/{id}/tasks (the `ListTasks` operationId).
-	ListTasksWithResponse(ctx context.Context, id SpaceID, params *ListTasksParams, reqEditors ...RequestEditorFn) (*ListTasksResponse, error)
-
-	// CreateTaskWithBodyWithResponse 在管理区 tasks 中顺延三位编号创建新任务目录
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/spaces/{id}/tasks (the `CreateTask` operationId).
-	CreateTaskWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error)
-
-	// CreateTaskWithResponse 在管理区 tasks 中顺延三位编号创建新任务目录
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/spaces/{id}/tasks (the `CreateTask` operationId).
-	CreateTaskWithResponse(ctx context.Context, id SpaceID, body CreateTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error)
-
-	// ArchiveTaskWithBodyWithResponse 归档已完结的任务目录到管理区 archive（仍有活跃分支时拒绝）
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/spaces/{id}/tasks/archive (the `ArchiveTask` operationId).
-	ArchiveTaskWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ArchiveTaskResponse, error)
-
-	// ArchiveTaskWithResponse 归档已完结的任务目录到管理区 archive（仍有活跃分支时拒绝）
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/spaces/{id}/tasks/archive (the `ArchiveTask` operationId).
-	ArchiveTaskWithResponse(ctx context.Context, id SpaceID, body ArchiveTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*ArchiveTaskResponse, error)
-}
-
-type ListFeedbackResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *FeedbackList
-	// JSONDefault the response for an HTTP default `application/json` response
-	JSONDefault *Error
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r ListFeedbackResponse) GetJSON200() *FeedbackList {
-	return r.JSON200
-}
-
-// GetJSONDefault returns the response for an HTTP default `application/json` response
-func (r ListFeedbackResponse) GetJSONDefault() *Error {
-	return r.JSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r ListFeedbackResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r ListFeedbackResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r ListFeedbackResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r ListFeedbackResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type AddFeedbackResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON201 the response for an HTTP 201 `application/json` response
-	JSON201 *FeedbackEntry
-	// JSONDefault the response for an HTTP default `application/json` response
-	JSONDefault *Error
-}
-
-// GetJSON201 returns the response for an HTTP 201 `application/json` response
-func (r AddFeedbackResponse) GetJSON201() *FeedbackEntry {
-	return r.JSON201
-}
-
-// GetJSONDefault returns the response for an HTTP default `application/json` response
-func (r AddFeedbackResponse) GetJSONDefault() *Error {
-	return r.JSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r AddFeedbackResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r AddFeedbackResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r AddFeedbackResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r AddFeedbackResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type UpdateFeedbackResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *FeedbackEntry
-	// JSONDefault the response for an HTTP default `application/json` response
-	JSONDefault *Error
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r UpdateFeedbackResponse) GetJSON200() *FeedbackEntry {
-	return r.JSON200
-}
-
-// GetJSONDefault returns the response for an HTTP default `application/json` response
-func (r UpdateFeedbackResponse) GetJSONDefault() *Error {
-	return r.JSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r UpdateFeedbackResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r UpdateFeedbackResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r UpdateFeedbackResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r UpdateFeedbackResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type ListGuidesResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *GuideList
-	// JSONDefault the response for an HTTP default `application/json` response
-	JSONDefault *Error
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r ListGuidesResponse) GetJSON200() *GuideList {
-	return r.JSON200
-}
-
-// GetJSONDefault returns the response for an HTTP default `application/json` response
-func (r ListGuidesResponse) GetJSONDefault() *Error {
-	return r.JSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r ListGuidesResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r ListGuidesResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r ListGuidesResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r ListGuidesResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type GetGuideResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *Guide
-	// JSONDefault the response for an HTTP default `application/json` response
-	JSONDefault *Error
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r GetGuideResponse) GetJSON200() *Guide {
-	return r.JSON200
-}
-
-// GetJSONDefault returns the response for an HTTP default `application/json` response
-func (r GetGuideResponse) GetJSONDefault() *Error {
-	return r.JSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r GetGuideResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r GetGuideResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r GetGuideResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r GetGuideResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
 }
 
 type PingResponse struct {
@@ -4156,54 +1842,6 @@ func (r ListSpacesResponse) ContentType() string {
 	return ""
 }
 
-type InitSpaceResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON201 the response for an HTTP 201 `application/json` response
-	JSON201 *Registration
-	// JSONDefault the response for an HTTP default `application/json` response
-	JSONDefault *Error
-}
-
-// GetJSON201 returns the response for an HTTP 201 `application/json` response
-func (r InitSpaceResponse) GetJSON201() *Registration {
-	return r.JSON201
-}
-
-// GetJSONDefault returns the response for an HTTP default `application/json` response
-func (r InitSpaceResponse) GetJSONDefault() *Error {
-	return r.JSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r InitSpaceResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r InitSpaceResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r InitSpaceResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r InitSpaceResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
 type RegisterSpaceResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -4287,150 +1925,6 @@ func (r UnregisterSpaceResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UnregisterSpaceResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type OpenBranchResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON201 the response for an HTTP 201 `application/json` response
-	JSON201 *OpenedBranch
-	// JSONDefault the response for an HTTP default `application/json` response
-	JSONDefault *Error
-}
-
-// GetJSON201 returns the response for an HTTP 201 `application/json` response
-func (r OpenBranchResponse) GetJSON201() *OpenedBranch {
-	return r.JSON201
-}
-
-// GetJSONDefault returns the response for an HTTP default `application/json` response
-func (r OpenBranchResponse) GetJSONDefault() *Error {
-	return r.JSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r OpenBranchResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r OpenBranchResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r OpenBranchResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r OpenBranchResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type RefreshPortsResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *RefreshedPorts
-	// JSONDefault the response for an HTTP default `application/json` response
-	JSONDefault *Error
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r RefreshPortsResponse) GetJSON200() *RefreshedPorts {
-	return r.JSON200
-}
-
-// GetJSONDefault returns the response for an HTTP default `application/json` response
-func (r RefreshPortsResponse) GetJSONDefault() *Error {
-	return r.JSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r RefreshPortsResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r RefreshPortsResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r RefreshPortsResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r RefreshPortsResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type RetireBranchResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *RetiredBranch
-	// JSONDefault the response for an HTTP default `application/json` response
-	JSONDefault *Error
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r RetireBranchResponse) GetJSON200() *RetiredBranch {
-	return r.JSON200
-}
-
-// GetJSONDefault returns the response for an HTTP default `application/json` response
-func (r RetireBranchResponse) GetJSONDefault() *Error {
-	return r.JSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r RetireBranchResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r RetireBranchResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r RetireBranchResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r RetireBranchResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -4773,198 +2267,6 @@ func (r GitViewTargetsResponse) ContentType() string {
 	return ""
 }
 
-type ListPRsResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *PullRequestList
-	// JSONDefault the response for an HTTP default `application/json` response
-	JSONDefault *Error
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r ListPRsResponse) GetJSON200() *PullRequestList {
-	return r.JSON200
-}
-
-// GetJSONDefault returns the response for an HTTP default `application/json` response
-func (r ListPRsResponse) GetJSONDefault() *Error {
-	return r.JSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r ListPRsResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r ListPRsResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r ListPRsResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r ListPRsResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type CreatePRResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON201 the response for an HTTP 201 `application/json` response
-	JSON201 *PullRequest
-	// JSONDefault the response for an HTTP default `application/json` response
-	JSONDefault *Error
-}
-
-// GetJSON201 returns the response for an HTTP 201 `application/json` response
-func (r CreatePRResponse) GetJSON201() *PullRequest {
-	return r.JSON201
-}
-
-// GetJSONDefault returns the response for an HTTP default `application/json` response
-func (r CreatePRResponse) GetJSONDefault() *Error {
-	return r.JSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r CreatePRResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r CreatePRResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r CreatePRResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r CreatePRResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type GetPRResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *PullRequest
-	// JSONDefault the response for an HTTP default `application/json` response
-	JSONDefault *Error
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r GetPRResponse) GetJSON200() *PullRequest {
-	return r.JSON200
-}
-
-// GetJSONDefault returns the response for an HTTP default `application/json` response
-func (r GetPRResponse) GetJSONDefault() *Error {
-	return r.JSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r GetPRResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r GetPRResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r GetPRResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r GetPRResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type UpdatePRResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *PullRequest
-	// JSONDefault the response for an HTTP default `application/json` response
-	JSONDefault *Error
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r UpdatePRResponse) GetJSON200() *PullRequest {
-	return r.JSON200
-}
-
-// GetJSONDefault returns the response for an HTTP default `application/json` response
-func (r UpdatePRResponse) GetJSONDefault() *Error {
-	return r.JSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r UpdatePRResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r UpdatePRResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r UpdatePRResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r UpdatePRResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
 type SpaceStatusResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -5013,241 +2315,6 @@ func (r SpaceStatusResponse) ContentType() string {
 	return ""
 }
 
-type ListTasksResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *TaskList
-	// JSONDefault the response for an HTTP default `application/json` response
-	JSONDefault *Error
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r ListTasksResponse) GetJSON200() *TaskList {
-	return r.JSON200
-}
-
-// GetJSONDefault returns the response for an HTTP default `application/json` response
-func (r ListTasksResponse) GetJSONDefault() *Error {
-	return r.JSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r ListTasksResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r ListTasksResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r ListTasksResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r ListTasksResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type CreateTaskResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON201 the response for an HTTP 201 `application/json` response
-	JSON201 *Task
-	// JSONDefault the response for an HTTP default `application/json` response
-	JSONDefault *Error
-}
-
-// GetJSON201 returns the response for an HTTP 201 `application/json` response
-func (r CreateTaskResponse) GetJSON201() *Task {
-	return r.JSON201
-}
-
-// GetJSONDefault returns the response for an HTTP default `application/json` response
-func (r CreateTaskResponse) GetJSONDefault() *Error {
-	return r.JSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r CreateTaskResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r CreateTaskResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r CreateTaskResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r CreateTaskResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type ArchiveTaskResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *Task
-	// JSONDefault the response for an HTTP default `application/json` response
-	JSONDefault *Error
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r ArchiveTaskResponse) GetJSON200() *Task {
-	return r.JSON200
-}
-
-// GetJSONDefault returns the response for an HTTP default `application/json` response
-func (r ArchiveTaskResponse) GetJSONDefault() *Error {
-	return r.JSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r ArchiveTaskResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r ArchiveTaskResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r ArchiveTaskResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r ArchiveTaskResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-// ListFeedbackWithResponse 列出对本开发体系的反馈记录
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /v1/feedback (the `ListFeedback` operationId).
-func (c *ClientWithResponses) ListFeedbackWithResponse(ctx context.Context, params *ListFeedbackParams, reqEditors ...RequestEditorFn) (*ListFeedbackResponse, error) {
-	rsp, err := c.ListFeedback(ctx, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseListFeedbackResponse(rsp)
-}
-
-// AddFeedbackWithBodyWithResponse 提交一条对本开发体系的反馈记录
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/feedback (the `AddFeedback` operationId).
-func (c *ClientWithResponses) AddFeedbackWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddFeedbackResponse, error) {
-	rsp, err := c.AddFeedbackWithBody(ctx, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAddFeedbackResponse(rsp)
-}
-
-// AddFeedbackWithResponse 提交一条对本开发体系的反馈记录
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/feedback (the `AddFeedback` operationId).
-func (c *ClientWithResponses) AddFeedbackWithResponse(ctx context.Context, body AddFeedbackJSONRequestBody, reqEditors ...RequestEditorFn) (*AddFeedbackResponse, error) {
-	rsp, err := c.AddFeedback(ctx, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAddFeedbackResponse(rsp)
-}
-
-// UpdateFeedbackWithBodyWithResponse 更新反馈记录的处理状态与备注
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PATCH /v1/feedback/{id} (the `UpdateFeedback` operationId).
-func (c *ClientWithResponses) UpdateFeedbackWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateFeedbackResponse, error) {
-	rsp, err := c.UpdateFeedbackWithBody(ctx, id, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseUpdateFeedbackResponse(rsp)
-}
-
-// UpdateFeedbackWithResponse 更新反馈记录的处理状态与备注
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PATCH /v1/feedback/{id} (the `UpdateFeedback` operationId).
-func (c *ClientWithResponses) UpdateFeedbackWithResponse(ctx context.Context, id string, body UpdateFeedbackJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateFeedbackResponse, error) {
-	rsp, err := c.UpdateFeedback(ctx, id, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseUpdateFeedbackResponse(rsp)
-}
-
-// ListGuidesWithResponse 列出服务器内嵌的面向人与 AI 的指南目录
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /v1/guides (the `ListGuides` operationId).
-func (c *ClientWithResponses) ListGuidesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListGuidesResponse, error) {
-	rsp, err := c.ListGuides(ctx, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseListGuidesResponse(rsp)
-}
-
-// GetGuideWithResponse 获取指定指南的原始 Markdown 全文
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /v1/guides/{name} (the `GetGuide` operationId).
-func (c *ClientWithResponses) GetGuideWithResponse(ctx context.Context, name string, reqEditors ...RequestEditorFn) (*GetGuideResponse, error) {
-	rsp, err := c.GetGuide(ctx, name, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseGetGuideResponse(rsp)
-}
-
 // PingWithResponse 检查连接、Key 与接口版本
 //
 // Returns a wrapper object for the known response body format(s).
@@ -5261,7 +2328,7 @@ func (c *ClientWithResponses) PingWithResponse(ctx context.Context, reqEditors .
 	return ParsePingResponse(rsp)
 }
 
-// ResolveWithBodyWithResponse 确定目录所在的开发空间与位置
+// ResolveWithBodyWithResponse 确定目录所在的已登记仓库/开发空间与位置
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -5274,7 +2341,7 @@ func (c *ClientWithResponses) ResolveWithBodyWithResponse(ctx context.Context, c
 	return ParseResolveResponse(rsp)
 }
 
-// ResolveWithResponse 确定目录所在的开发空间与位置
+// ResolveWithResponse 确定目录所在的已登记仓库/开发空间与位置
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -5287,7 +2354,7 @@ func (c *ClientWithResponses) ResolveWithResponse(ctx context.Context, body Reso
 	return ParseResolveResponse(rsp)
 }
 
-// ListSpacesWithResponse 列出已登记的开发空间
+// ListSpacesWithResponse 列出已登记的开发空间与 Git 仓库
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -5300,33 +2367,7 @@ func (c *ClientWithResponses) ListSpacesWithResponse(ctx context.Context, reqEdi
 	return ParseListSpacesResponse(rsp)
 }
 
-// InitSpaceWithBodyWithResponse 创建开发空间并登记
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/spaces/init (the `InitSpace` operationId).
-func (c *ClientWithResponses) InitSpaceWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*InitSpaceResponse, error) {
-	rsp, err := c.InitSpaceWithBody(ctx, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseInitSpaceResponse(rsp)
-}
-
-// InitSpaceWithResponse 创建开发空间并登记
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/spaces/init (the `InitSpace` operationId).
-func (c *ClientWithResponses) InitSpaceWithResponse(ctx context.Context, body InitSpaceJSONRequestBody, reqEditors ...RequestEditorFn) (*InitSpaceResponse, error) {
-	rsp, err := c.InitSpace(ctx, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseInitSpaceResponse(rsp)
-}
-
-// RegisterSpaceWithBodyWithResponse 登记已有的开发空间
+// RegisterSpaceWithBodyWithResponse 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -5339,7 +2380,7 @@ func (c *ClientWithResponses) RegisterSpaceWithBodyWithResponse(ctx context.Cont
 	return ParseRegisterSpaceResponse(rsp)
 }
 
-// RegisterSpaceWithResponse 登记已有的开发空间
+// RegisterSpaceWithResponse 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -5352,7 +2393,7 @@ func (c *ClientWithResponses) RegisterSpaceWithResponse(ctx context.Context, bod
 	return ParseRegisterSpaceResponse(rsp)
 }
 
-// UnregisterSpaceWithResponse 取消登记，不删除开发空间
+// UnregisterSpaceWithResponse 取消登记，不删除磁盘上的仓库或开发空间
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -5363,84 +2404,6 @@ func (c *ClientWithResponses) UnregisterSpaceWithResponse(ctx context.Context, i
 		return nil, err
 	}
 	return ParseUnregisterSpaceResponse(rsp)
-}
-
-// OpenBranchWithBodyWithResponse 从 main 当前提交开分支：按适配器预检，分配端口，创建工作树并改写文件
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/spaces/{id}/branches/open (the `OpenBranch` operationId).
-func (c *ClientWithResponses) OpenBranchWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OpenBranchResponse, error) {
-	rsp, err := c.OpenBranchWithBody(ctx, id, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseOpenBranchResponse(rsp)
-}
-
-// OpenBranchWithResponse 从 main 当前提交开分支：按适配器预检，分配端口，创建工作树并改写文件
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/spaces/{id}/branches/open (the `OpenBranch` operationId).
-func (c *ClientWithResponses) OpenBranchWithResponse(ctx context.Context, id SpaceID, body OpenBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*OpenBranchResponse, error) {
-	rsp, err := c.OpenBranch(ctx, id, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseOpenBranchResponse(rsp)
-}
-
-// RefreshPortsWithBodyWithResponse 刷新单个分支的端口：换掉被占用的、补齐缺少的、释放不再使用的，并重新改写文件
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/spaces/{id}/branches/ports/refresh (the `RefreshPorts` operationId).
-func (c *ClientWithResponses) RefreshPortsWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RefreshPortsResponse, error) {
-	rsp, err := c.RefreshPortsWithBody(ctx, id, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseRefreshPortsResponse(rsp)
-}
-
-// RefreshPortsWithResponse 刷新单个分支的端口：换掉被占用的、补齐缺少的、释放不再使用的，并重新改写文件
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/spaces/{id}/branches/ports/refresh (the `RefreshPorts` operationId).
-func (c *ClientWithResponses) RefreshPortsWithResponse(ctx context.Context, id SpaceID, body RefreshPortsJSONRequestBody, reqEditors ...RequestEditorFn) (*RefreshPortsResponse, error) {
-	rsp, err := c.RefreshPorts(ctx, id, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseRefreshPortsResponse(rsp)
-}
-
-// RetireBranchWithBodyWithResponse 退役分支：强制删除工作树与本地分支，注销登记并释放端口
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/spaces/{id}/branches/retire (the `RetireBranch` operationId).
-func (c *ClientWithResponses) RetireBranchWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RetireBranchResponse, error) {
-	rsp, err := c.RetireBranchWithBody(ctx, id, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseRetireBranchResponse(rsp)
-}
-
-// RetireBranchWithResponse 退役分支：强制删除工作树与本地分支，注销登记并释放端口
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/spaces/{id}/branches/retire (the `RetireBranch` operationId).
-func (c *ClientWithResponses) RetireBranchWithResponse(ctx context.Context, id SpaceID, body RetireBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*RetireBranchResponse, error) {
-	rsp, err := c.RetireBranch(ctx, id, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseRetireBranchResponse(rsp)
 }
 
 // GitViewChangesWithResponse 长轮询：目标的未提交改动或当前提交有变化时返回新版本号，否则最多等待 25 秒后返回原版本号
@@ -5540,7 +2503,7 @@ func (c *ClientWithResponses) GitViewStatusWithResponse(ctx context.Context, id 
 	return ParseGitViewStatusResponse(rsp)
 }
 
-// GitViewTargetsWithResponse 可查看的目标：主分支与已登记分支，各自的工作树与当前提交
+// GitViewTargetsWithResponse 可查看的目标：主工作树、其余工作树与未检出的本地分支
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -5553,85 +2516,7 @@ func (c *ClientWithResponses) GitViewTargetsWithResponse(ctx context.Context, id
 	return ParseGitViewTargetsResponse(rsp)
 }
 
-// ListPRsWithResponse 列出开发空间的 PR（按编号倒序）
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /v1/spaces/{id}/prs (the `ListPRs` operationId).
-func (c *ClientWithResponses) ListPRsWithResponse(ctx context.Context, id SpaceID, params *ListPRsParams, reqEditors ...RequestEditorFn) (*ListPRsResponse, error) {
-	rsp, err := c.ListPRs(ctx, id, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseListPRsResponse(rsp)
-}
-
-// CreatePRWithBodyWithResponse 为分支创建 PR，提交号取分支当前 HEAD（不触发合并）
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/spaces/{id}/prs (the `CreatePR` operationId).
-func (c *ClientWithResponses) CreatePRWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePRResponse, error) {
-	rsp, err := c.CreatePRWithBody(ctx, id, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreatePRResponse(rsp)
-}
-
-// CreatePRWithResponse 为分支创建 PR，提交号取分支当前 HEAD（不触发合并）
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/spaces/{id}/prs (the `CreatePR` operationId).
-func (c *ClientWithResponses) CreatePRWithResponse(ctx context.Context, id SpaceID, body CreatePRJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePRResponse, error) {
-	rsp, err := c.CreatePR(ctx, id, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreatePRResponse(rsp)
-}
-
-// GetPRWithResponse 查看单个 PR 详情（prId 支持 PR 编号如 pr-001，也支持按分支名定位）
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /v1/spaces/{id}/prs/{prId} (the `GetPR` operationId).
-func (c *ClientWithResponses) GetPRWithResponse(ctx context.Context, id SpaceID, prId string, reqEditors ...RequestEditorFn) (*GetPRResponse, error) {
-	rsp, err := c.GetPR(ctx, id, prId, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseGetPRResponse(rsp)
-}
-
-// UpdatePRWithBodyWithResponse 更新 PR 的标题、描述、把提交号同步为分支当前 HEAD，或变更状态（merged/closed/open）
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PATCH /v1/spaces/{id}/prs/{prId} (the `UpdatePR` operationId).
-func (c *ClientWithResponses) UpdatePRWithBodyWithResponse(ctx context.Context, id SpaceID, prId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePRResponse, error) {
-	rsp, err := c.UpdatePRWithBody(ctx, id, prId, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseUpdatePRResponse(rsp)
-}
-
-// UpdatePRWithResponse 更新 PR 的标题、描述、把提交号同步为分支当前 HEAD，或变更状态（merged/closed/open）
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PATCH /v1/spaces/{id}/prs/{prId} (the `UpdatePR` operationId).
-func (c *ClientWithResponses) UpdatePRWithResponse(ctx context.Context, id SpaceID, prId string, body UpdatePRJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePRResponse, error) {
-	rsp, err := c.UpdatePR(ctx, id, prId, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseUpdatePRResponse(rsp)
-}
-
-// SpaceStatusWithResponse 开发空间的状态
+// SpaceStatusWithResponse 已登记开发空间或仓库的只读状态（主分支、全部工作树与本地分支）
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -5642,236 +2527,6 @@ func (c *ClientWithResponses) SpaceStatusWithResponse(ctx context.Context, id Sp
 		return nil, err
 	}
 	return ParseSpaceStatusResponse(rsp)
-}
-
-// ListTasksWithResponse 列出开发空间管理区中的任务目录
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /v1/spaces/{id}/tasks (the `ListTasks` operationId).
-func (c *ClientWithResponses) ListTasksWithResponse(ctx context.Context, id SpaceID, params *ListTasksParams, reqEditors ...RequestEditorFn) (*ListTasksResponse, error) {
-	rsp, err := c.ListTasks(ctx, id, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseListTasksResponse(rsp)
-}
-
-// CreateTaskWithBodyWithResponse 在管理区 tasks 中顺延三位编号创建新任务目录
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/spaces/{id}/tasks (the `CreateTask` operationId).
-func (c *ClientWithResponses) CreateTaskWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error) {
-	rsp, err := c.CreateTaskWithBody(ctx, id, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateTaskResponse(rsp)
-}
-
-// CreateTaskWithResponse 在管理区 tasks 中顺延三位编号创建新任务目录
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/spaces/{id}/tasks (the `CreateTask` operationId).
-func (c *ClientWithResponses) CreateTaskWithResponse(ctx context.Context, id SpaceID, body CreateTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error) {
-	rsp, err := c.CreateTask(ctx, id, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseCreateTaskResponse(rsp)
-}
-
-// ArchiveTaskWithBodyWithResponse 归档已完结的任务目录到管理区 archive（仍有活跃分支时拒绝）
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/spaces/{id}/tasks/archive (the `ArchiveTask` operationId).
-func (c *ClientWithResponses) ArchiveTaskWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ArchiveTaskResponse, error) {
-	rsp, err := c.ArchiveTaskWithBody(ctx, id, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseArchiveTaskResponse(rsp)
-}
-
-// ArchiveTaskWithResponse 归档已完结的任务目录到管理区 archive（仍有活跃分支时拒绝）
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/spaces/{id}/tasks/archive (the `ArchiveTask` operationId).
-func (c *ClientWithResponses) ArchiveTaskWithResponse(ctx context.Context, id SpaceID, body ArchiveTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*ArchiveTaskResponse, error) {
-	rsp, err := c.ArchiveTask(ctx, id, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseArchiveTaskResponse(rsp)
-}
-
-// ParseListFeedbackResponse parses an HTTP response from a ListFeedbackWithResponse call
-func ParseListFeedbackResponse(rsp *http.Response) (*ListFeedbackResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &ListFeedbackResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest FeedbackList
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseAddFeedbackResponse parses an HTTP response from a AddFeedbackWithResponse call
-func ParseAddFeedbackResponse(rsp *http.Response) (*AddFeedbackResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &AddFeedbackResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
-		var dest FeedbackEntry
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON201 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseUpdateFeedbackResponse parses an HTTP response from a UpdateFeedbackWithResponse call
-func ParseUpdateFeedbackResponse(rsp *http.Response) (*UpdateFeedbackResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &UpdateFeedbackResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest FeedbackEntry
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseListGuidesResponse parses an HTTP response from a ListGuidesWithResponse call
-func ParseListGuidesResponse(rsp *http.Response) (*ListGuidesResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &ListGuidesResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest GuideList
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseGetGuideResponse parses an HTTP response from a GetGuideWithResponse call
-func ParseGetGuideResponse(rsp *http.Response) (*GetGuideResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &GetGuideResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest Guide
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSONDefault = &dest
-
-	}
-
-	return response, nil
 }
 
 // ParsePingResponse parses an HTTP response from a PingWithResponse call
@@ -5973,39 +2628,6 @@ func ParseListSpacesResponse(rsp *http.Response) (*ListSpacesResponse, error) {
 	return response, nil
 }
 
-// ParseInitSpaceResponse parses an HTTP response from a InitSpaceWithResponse call
-func ParseInitSpaceResponse(rsp *http.Response) (*InitSpaceResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &InitSpaceResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
-		var dest Registration
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON201 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
 // ParseRegisterSpaceResponse parses an HTTP response from a RegisterSpaceWithResponse call
 func ParseRegisterSpaceResponse(rsp *http.Response) (*RegisterSpaceResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -6055,105 +2677,6 @@ func ParseUnregisterSpaceResponse(rsp *http.Response) (*UnregisterSpaceResponse,
 	switch {
 	case rsp.StatusCode == 204:
 		break // No content-type
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseOpenBranchResponse parses an HTTP response from a OpenBranchWithResponse call
-func ParseOpenBranchResponse(rsp *http.Response) (*OpenBranchResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &OpenBranchResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
-		var dest OpenedBranch
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON201 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseRefreshPortsResponse parses an HTTP response from a RefreshPortsWithResponse call
-func ParseRefreshPortsResponse(rsp *http.Response) (*RefreshPortsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &RefreshPortsResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest RefreshedPorts
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseRetireBranchResponse parses an HTTP response from a RetireBranchWithResponse call
-func ParseRetireBranchResponse(rsp *http.Response) (*RetireBranchResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &RetireBranchResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest RetiredBranch
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -6398,138 +2921,6 @@ func ParseGitViewTargetsResponse(rsp *http.Response) (*GitViewTargetsResponse, e
 	return response, nil
 }
 
-// ParseListPRsResponse parses an HTTP response from a ListPRsWithResponse call
-func ParseListPRsResponse(rsp *http.Response) (*ListPRsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &ListPRsResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest PullRequestList
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseCreatePRResponse parses an HTTP response from a CreatePRWithResponse call
-func ParseCreatePRResponse(rsp *http.Response) (*CreatePRResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &CreatePRResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
-		var dest PullRequest
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON201 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseGetPRResponse parses an HTTP response from a GetPRWithResponse call
-func ParseGetPRResponse(rsp *http.Response) (*GetPRResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &GetPRResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest PullRequest
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseUpdatePRResponse parses an HTTP response from a UpdatePRWithResponse call
-func ParseUpdatePRResponse(rsp *http.Response) (*UpdatePRResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &UpdatePRResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest PullRequest
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
 // ParseSpaceStatusResponse parses an HTTP response from a SpaceStatusWithResponse call
 func ParseSpaceStatusResponse(rsp *http.Response) (*SpaceStatusResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -6563,149 +2954,23 @@ func ParseSpaceStatusResponse(rsp *http.Response) (*SpaceStatusResponse, error) 
 	return response, nil
 }
 
-// ParseListTasksResponse parses an HTTP response from a ListTasksWithResponse call
-func ParseListTasksResponse(rsp *http.Response) (*ListTasksResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &ListTasksResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest TaskList
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseCreateTaskResponse parses an HTTP response from a CreateTaskWithResponse call
-func ParseCreateTaskResponse(rsp *http.Response) (*CreateTaskResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &CreateTaskResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
-		var dest Task
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON201 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseArchiveTaskResponse parses an HTTP response from a ArchiveTaskWithResponse call
-func ParseArchiveTaskResponse(rsp *http.Response) (*ArchiveTaskResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &ArchiveTaskResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest Task
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// ListFeedback 列出对本开发体系的反馈记录
-	// (GET /v1/feedback)
-	ListFeedback(w http.ResponseWriter, r *http.Request, params ListFeedbackParams)
-	// AddFeedback 提交一条对本开发体系的反馈记录
-	// (POST /v1/feedback)
-	AddFeedback(w http.ResponseWriter, r *http.Request)
-	// UpdateFeedback 更新反馈记录的处理状态与备注
-	// (PATCH /v1/feedback/{id})
-	UpdateFeedback(w http.ResponseWriter, r *http.Request, id string)
-	// ListGuides 列出服务器内嵌的面向人与 AI 的指南目录
-	// (GET /v1/guides)
-	ListGuides(w http.ResponseWriter, r *http.Request)
-	// GetGuide 获取指定指南的原始 Markdown 全文
-	// (GET /v1/guides/{name})
-	GetGuide(w http.ResponseWriter, r *http.Request, name string)
 	// Ping 检查连接、Key 与接口版本
 	// (GET /v1/ping)
 	Ping(w http.ResponseWriter, r *http.Request)
-	// Resolve 确定目录所在的开发空间与位置
+	// Resolve 确定目录所在的已登记仓库/开发空间与位置
 	// (POST /v1/resolve)
 	Resolve(w http.ResponseWriter, r *http.Request)
-	// ListSpaces 列出已登记的开发空间
+	// ListSpaces 列出已登记的开发空间与 Git 仓库
 	// (GET /v1/spaces)
 	ListSpaces(w http.ResponseWriter, r *http.Request)
-	// InitSpace 创建开发空间并登记
-	// (POST /v1/spaces/init)
-	InitSpace(w http.ResponseWriter, r *http.Request)
-	// RegisterSpace 登记已有的开发空间
+	// RegisterSpace 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库
 	// (POST /v1/spaces/register)
 	RegisterSpace(w http.ResponseWriter, r *http.Request)
-	// UnregisterSpace 取消登记，不删除开发空间
+	// UnregisterSpace 取消登记，不删除磁盘上的仓库或开发空间
 	// (DELETE /v1/spaces/{id})
 	UnregisterSpace(w http.ResponseWriter, r *http.Request, id SpaceID)
-	// OpenBranch 从 main 当前提交开分支：按适配器预检，分配端口，创建工作树并改写文件
-	// (POST /v1/spaces/{id}/branches/open)
-	OpenBranch(w http.ResponseWriter, r *http.Request, id SpaceID)
-	// RefreshPorts 刷新单个分支的端口：换掉被占用的、补齐缺少的、释放不再使用的，并重新改写文件
-	// (POST /v1/spaces/{id}/branches/ports/refresh)
-	RefreshPorts(w http.ResponseWriter, r *http.Request, id SpaceID)
-	// RetireBranch 退役分支：强制删除工作树与本地分支，注销登记并释放端口
-	// (POST /v1/spaces/{id}/branches/retire)
-	RetireBranch(w http.ResponseWriter, r *http.Request, id SpaceID)
 	// GitViewChanges 长轮询：目标的未提交改动或当前提交有变化时返回新版本号，否则最多等待 25 秒后返回原版本号
 	// (GET /v1/spaces/{id}/gitview/changes)
 	GitViewChanges(w http.ResponseWriter, r *http.Request, id SpaceID, params GitViewChangesParams)
@@ -6724,33 +2989,12 @@ type ServerInterface interface {
 	// GitViewStatus 目标工作树的未提交改动：已暂存与未暂存（含未跟踪）
 	// (GET /v1/spaces/{id}/gitview/status)
 	GitViewStatus(w http.ResponseWriter, r *http.Request, id SpaceID, params GitViewStatusParams)
-	// GitViewTargets 可查看的目标：主分支与已登记分支，各自的工作树与当前提交
+	// GitViewTargets 可查看的目标：主工作树、其余工作树与未检出的本地分支
 	// (GET /v1/spaces/{id}/gitview/targets)
 	GitViewTargets(w http.ResponseWriter, r *http.Request, id SpaceID)
-	// ListPRs 列出开发空间的 PR（按编号倒序）
-	// (GET /v1/spaces/{id}/prs)
-	ListPRs(w http.ResponseWriter, r *http.Request, id SpaceID, params ListPRsParams)
-	// CreatePR 为分支创建 PR，提交号取分支当前 HEAD（不触发合并）
-	// (POST /v1/spaces/{id}/prs)
-	CreatePR(w http.ResponseWriter, r *http.Request, id SpaceID)
-	// GetPR 查看单个 PR 详情（prId 支持 PR 编号如 pr-001，也支持按分支名定位）
-	// (GET /v1/spaces/{id}/prs/{prId})
-	GetPR(w http.ResponseWriter, r *http.Request, id SpaceID, prId string)
-	// UpdatePR 更新 PR 的标题、描述、把提交号同步为分支当前 HEAD，或变更状态（merged/closed/open）
-	// (PATCH /v1/spaces/{id}/prs/{prId})
-	UpdatePR(w http.ResponseWriter, r *http.Request, id SpaceID, prId string)
-	// SpaceStatus 开发空间的状态
+	// SpaceStatus 已登记开发空间或仓库的只读状态（主分支、全部工作树与本地分支）
 	// (GET /v1/spaces/{id}/status)
 	SpaceStatus(w http.ResponseWriter, r *http.Request, id SpaceID)
-	// ListTasks 列出开发空间管理区中的任务目录
-	// (GET /v1/spaces/{id}/tasks)
-	ListTasks(w http.ResponseWriter, r *http.Request, id SpaceID, params ListTasksParams)
-	// CreateTask 在管理区 tasks 中顺延三位编号创建新任务目录
-	// (POST /v1/spaces/{id}/tasks)
-	CreateTask(w http.ResponseWriter, r *http.Request, id SpaceID)
-	// ArchiveTask 归档已完结的任务目录到管理区 archive（仍有活跃分支时拒绝）
-	// (POST /v1/spaces/{id}/tasks/archive)
-	ArchiveTask(w http.ResponseWriter, r *http.Request, id SpaceID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -6761,132 +3005,6 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
-
-// ListFeedback operation middleware
-func (siw *ServerInterfaceWrapper) ListFeedback(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ListFeedbackParams
-
-	// ------------- Optional query parameter "status" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "kind" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "kind", r.URL.Query(), &params.Kind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "kind"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListFeedback(w, r, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// AddFeedback operation middleware
-func (siw *ServerInterfaceWrapper) AddFeedback(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.AddFeedback(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// UpdateFeedback operation middleware
-func (siw *ServerInterfaceWrapper) UpdateFeedback(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "id" -------------
-	var id string
-
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.UpdateFeedback(w, r, id)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ListGuides operation middleware
-func (siw *ServerInterfaceWrapper) ListGuides(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListGuides(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// GetGuide operation middleware
-func (siw *ServerInterfaceWrapper) GetGuide(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "name" -------------
-	var name string
-
-	err = runtime.BindStyledParameterWithOptions("simple", "name", r.PathValue("name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetGuide(w, r, name)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
 
 // Ping operation middleware
 func (siw *ServerInterfaceWrapper) Ping(w http.ResponseWriter, r *http.Request) {
@@ -6930,20 +3048,6 @@ func (siw *ServerInterfaceWrapper) ListSpaces(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
-// InitSpace operation middleware
-func (siw *ServerInterfaceWrapper) InitSpace(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.InitSpace(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // RegisterSpace operation middleware
 func (siw *ServerInterfaceWrapper) RegisterSpace(w http.ResponseWriter, r *http.Request) {
 
@@ -6975,84 +3079,6 @@ func (siw *ServerInterfaceWrapper) UnregisterSpace(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UnregisterSpace(w, r, id)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// OpenBranch operation middleware
-func (siw *ServerInterfaceWrapper) OpenBranch(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "id" -------------
-	var id SpaceID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.OpenBranch(w, r, id)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// RefreshPorts operation middleware
-func (siw *ServerInterfaceWrapper) RefreshPorts(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "id" -------------
-	var id SpaceID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.RefreshPorts(w, r, id)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// RetireBranch operation middleware
-func (siw *ServerInterfaceWrapper) RetireBranch(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "id" -------------
-	var id SpaceID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.RetireBranch(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7408,157 +3434,6 @@ func (siw *ServerInterfaceWrapper) GitViewTargets(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
-// ListPRs operation middleware
-func (siw *ServerInterfaceWrapper) ListPRs(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "id" -------------
-	var id SpaceID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ListPRsParams
-
-	// ------------- Optional query parameter "status" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "branch" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "branch", r.URL.Query(), &params.Branch, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "branch"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "branch", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListPRs(w, r, id, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// CreatePR operation middleware
-func (siw *ServerInterfaceWrapper) CreatePR(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "id" -------------
-	var id SpaceID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.CreatePR(w, r, id)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// GetPR operation middleware
-func (siw *ServerInterfaceWrapper) GetPR(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "id" -------------
-	var id SpaceID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "prId" -------------
-	var prId string
-
-	err = runtime.BindStyledParameterWithOptions("simple", "prId", r.PathValue("prId"), &prId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "prId", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetPR(w, r, id, prId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// UpdatePR operation middleware
-func (siw *ServerInterfaceWrapper) UpdatePR(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "id" -------------
-	var id SpaceID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "prId" -------------
-	var prId string
-
-	err = runtime.BindStyledParameterWithOptions("simple", "prId", r.PathValue("prId"), &prId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "prId", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.UpdatePR(w, r, id, prId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // SpaceStatus operation middleware
 func (siw *ServerInterfaceWrapper) SpaceStatus(w http.ResponseWriter, r *http.Request) {
 
@@ -7576,100 +3451,6 @@ func (siw *ServerInterfaceWrapper) SpaceStatus(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SpaceStatus(w, r, id)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ListTasks operation middleware
-func (siw *ServerInterfaceWrapper) ListTasks(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "id" -------------
-	var id SpaceID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ListTasksParams
-
-	// ------------- Optional query parameter "status" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListTasks(w, r, id, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// CreateTask operation middleware
-func (siw *ServerInterfaceWrapper) CreateTask(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "id" -------------
-	var id SpaceID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.CreateTask(w, r, id)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ArchiveTask operation middleware
-func (siw *ServerInterfaceWrapper) ArchiveTask(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "id" -------------
-	var id SpaceID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ArchiveTask(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7801,21 +3582,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ping", wrapper.Ping)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces", wrapper.ListSpaces)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/init", wrapper.InitSpace)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/register", wrapper.RegisterSpace)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/spaces/{id}", wrapper.UnregisterSpace)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/status", wrapper.SpaceStatus)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/resolve", wrapper.Resolve)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/branches/open", wrapper.OpenBranch)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/branches/retire", wrapper.RetireBranch)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/branches/ports/refresh", wrapper.RefreshPorts)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/prs", wrapper.ListPRs)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/prs", wrapper.CreatePR)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/prs/{prId}", wrapper.GetPR)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/spaces/{id}/prs/{prId}", wrapper.UpdatePR)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/tasks", wrapper.ListTasks)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/tasks", wrapper.CreateTask)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/tasks/archive", wrapper.ArchiveTask)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/gitview/targets", wrapper.GitViewTargets)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/gitview/log", wrapper.GitViewLog)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/gitview/commits/{commit}", wrapper.GitViewCommit)
@@ -7823,211 +3593,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/gitview/file", wrapper.GitViewFile)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/gitview/files", wrapper.GitViewFiles)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/gitview/changes", wrapper.GitViewChanges)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/guides", wrapper.ListGuides)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/guides/{name}", wrapper.GetGuide)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/feedback", wrapper.ListFeedback)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/feedback", wrapper.AddFeedback)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/feedback/{id}", wrapper.UpdateFeedback)
 
 	return m
 }
 
 type ErrorJSONResponse Error
-
-type ListFeedbackRequestObject struct {
-	Params ListFeedbackParams
-}
-
-type ListFeedbackResponseObject interface {
-	VisitListFeedbackResponse(w http.ResponseWriter) error
-}
-
-type ListFeedback200JSONResponse FeedbackList
-
-func (response ListFeedback200JSONResponse) VisitListFeedbackResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ListFeedbackdefaultJSONResponse struct {
-	Body       Error
-	StatusCode int
-}
-
-func (response ListFeedbackdefaultJSONResponse) VisitListFeedbackResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type AddFeedbackRequestObject struct {
-	Body *AddFeedbackJSONRequestBody
-}
-
-type AddFeedbackResponseObject interface {
-	VisitAddFeedbackResponse(w http.ResponseWriter) error
-}
-
-type AddFeedback201JSONResponse FeedbackEntry
-
-func (response AddFeedback201JSONResponse) VisitAddFeedbackResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(201)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type AddFeedbackdefaultJSONResponse struct {
-	Body       Error
-	StatusCode int
-}
-
-func (response AddFeedbackdefaultJSONResponse) VisitAddFeedbackResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UpdateFeedbackRequestObject struct {
-	Id   string `json:"id"`
-	Body *UpdateFeedbackJSONRequestBody
-}
-
-type UpdateFeedbackResponseObject interface {
-	VisitUpdateFeedbackResponse(w http.ResponseWriter) error
-}
-
-type UpdateFeedback200JSONResponse FeedbackEntry
-
-func (response UpdateFeedback200JSONResponse) VisitUpdateFeedbackResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UpdateFeedbackdefaultJSONResponse struct {
-	Body       Error
-	StatusCode int
-}
-
-func (response UpdateFeedbackdefaultJSONResponse) VisitUpdateFeedbackResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ListGuidesRequestObject struct {
-}
-
-type ListGuidesResponseObject interface {
-	VisitListGuidesResponse(w http.ResponseWriter) error
-}
-
-type ListGuides200JSONResponse GuideList
-
-func (response ListGuides200JSONResponse) VisitListGuidesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ListGuidesdefaultJSONResponse struct {
-	Body       Error
-	StatusCode int
-}
-
-func (response ListGuidesdefaultJSONResponse) VisitListGuidesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetGuideRequestObject struct {
-	Name string `json:"name"`
-}
-
-type GetGuideResponseObject interface {
-	VisitGetGuideResponse(w http.ResponseWriter) error
-}
-
-type GetGuide200JSONResponse Guide
-
-func (response GetGuide200JSONResponse) VisitGetGuideResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetGuidedefaultJSONResponse struct {
-	Body       Error
-	StatusCode int
-}
-
-func (response GetGuidedefaultJSONResponse) VisitGetGuideResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
 
 type PingRequestObject struct {
 }
@@ -8144,45 +3714,6 @@ func (response ListSpacesdefaultJSONResponse) VisitListSpacesResponse(w http.Res
 	return err
 }
 
-type InitSpaceRequestObject struct {
-	Body *InitSpaceJSONRequestBody
-}
-
-type InitSpaceResponseObject interface {
-	VisitInitSpaceResponse(w http.ResponseWriter) error
-}
-
-type InitSpace201JSONResponse Registration
-
-func (response InitSpace201JSONResponse) VisitInitSpaceResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(201)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type InitSpacedefaultJSONResponse struct {
-	Body       Error
-	StatusCode int
-}
-
-func (response InitSpacedefaultJSONResponse) VisitInitSpaceResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type RegisterSpaceRequestObject struct {
 	Body *RegisterSpaceJSONRequestBody
 }
@@ -8244,126 +3775,6 @@ type UnregisterSpacedefaultJSONResponse struct {
 }
 
 func (response UnregisterSpacedefaultJSONResponse) VisitUnregisterSpaceResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type OpenBranchRequestObject struct {
-	Id   SpaceID `json:"id"`
-	Body *OpenBranchJSONRequestBody
-}
-
-type OpenBranchResponseObject interface {
-	VisitOpenBranchResponse(w http.ResponseWriter) error
-}
-
-type OpenBranch201JSONResponse OpenedBranch
-
-func (response OpenBranch201JSONResponse) VisitOpenBranchResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(201)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type OpenBranchdefaultJSONResponse struct {
-	Body       Error
-	StatusCode int
-}
-
-func (response OpenBranchdefaultJSONResponse) VisitOpenBranchResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type RefreshPortsRequestObject struct {
-	Id   SpaceID `json:"id"`
-	Body *RefreshPortsJSONRequestBody
-}
-
-type RefreshPortsResponseObject interface {
-	VisitRefreshPortsResponse(w http.ResponseWriter) error
-}
-
-type RefreshPorts200JSONResponse RefreshedPorts
-
-func (response RefreshPorts200JSONResponse) VisitRefreshPortsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type RefreshPortsdefaultJSONResponse struct {
-	Body       Error
-	StatusCode int
-}
-
-func (response RefreshPortsdefaultJSONResponse) VisitRefreshPortsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type RetireBranchRequestObject struct {
-	Id   SpaceID `json:"id"`
-	Body *RetireBranchJSONRequestBody
-}
-
-type RetireBranchResponseObject interface {
-	VisitRetireBranchResponse(w http.ResponseWriter) error
-}
-
-type RetireBranch200JSONResponse RetiredBranch
-
-func (response RetireBranch200JSONResponse) VisitRetireBranchResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type RetireBranchdefaultJSONResponse struct {
-	Body       Error
-	StatusCode int
-}
-
-func (response RetireBranchdefaultJSONResponse) VisitRetireBranchResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -8654,167 +4065,6 @@ func (response GitViewTargetsdefaultJSONResponse) VisitGitViewTargetsResponse(w 
 	return err
 }
 
-type ListPRsRequestObject struct {
-	Id     SpaceID `json:"id"`
-	Params ListPRsParams
-}
-
-type ListPRsResponseObject interface {
-	VisitListPRsResponse(w http.ResponseWriter) error
-}
-
-type ListPRs200JSONResponse PullRequestList
-
-func (response ListPRs200JSONResponse) VisitListPRsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ListPRsdefaultJSONResponse struct {
-	Body       Error
-	StatusCode int
-}
-
-func (response ListPRsdefaultJSONResponse) VisitListPRsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type CreatePRRequestObject struct {
-	Id   SpaceID `json:"id"`
-	Body *CreatePRJSONRequestBody
-}
-
-type CreatePRResponseObject interface {
-	VisitCreatePRResponse(w http.ResponseWriter) error
-}
-
-type CreatePR201JSONResponse PullRequest
-
-func (response CreatePR201JSONResponse) VisitCreatePRResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(201)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type CreatePRdefaultJSONResponse struct {
-	Body       Error
-	StatusCode int
-}
-
-func (response CreatePRdefaultJSONResponse) VisitCreatePRResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetPRRequestObject struct {
-	Id   SpaceID `json:"id"`
-	PrId string  `json:"prId"`
-}
-
-type GetPRResponseObject interface {
-	VisitGetPRResponse(w http.ResponseWriter) error
-}
-
-type GetPR200JSONResponse PullRequest
-
-func (response GetPR200JSONResponse) VisitGetPRResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetPRdefaultJSONResponse struct {
-	Body       Error
-	StatusCode int
-}
-
-func (response GetPRdefaultJSONResponse) VisitGetPRResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UpdatePRRequestObject struct {
-	Id   SpaceID `json:"id"`
-	PrId string  `json:"prId"`
-	Body *UpdatePRJSONRequestBody
-}
-
-type UpdatePRResponseObject interface {
-	VisitUpdatePRResponse(w http.ResponseWriter) error
-}
-
-type UpdatePR200JSONResponse PullRequest
-
-func (response UpdatePR200JSONResponse) VisitUpdatePRResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UpdatePRdefaultJSONResponse struct {
-	Body       Error
-	StatusCode int
-}
-
-func (response UpdatePRdefaultJSONResponse) VisitUpdatePRResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type SpaceStatusRequestObject struct {
 	Id SpaceID `json:"id"`
 }
@@ -8854,170 +4104,23 @@ func (response SpaceStatusdefaultJSONResponse) VisitSpaceStatusResponse(w http.R
 	return err
 }
 
-type ListTasksRequestObject struct {
-	Id     SpaceID `json:"id"`
-	Params ListTasksParams
-}
-
-type ListTasksResponseObject interface {
-	VisitListTasksResponse(w http.ResponseWriter) error
-}
-
-type ListTasks200JSONResponse TaskList
-
-func (response ListTasks200JSONResponse) VisitListTasksResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ListTasksdefaultJSONResponse struct {
-	Body       Error
-	StatusCode int
-}
-
-func (response ListTasksdefaultJSONResponse) VisitListTasksResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type CreateTaskRequestObject struct {
-	Id   SpaceID `json:"id"`
-	Body *CreateTaskJSONRequestBody
-}
-
-type CreateTaskResponseObject interface {
-	VisitCreateTaskResponse(w http.ResponseWriter) error
-}
-
-type CreateTask201JSONResponse Task
-
-func (response CreateTask201JSONResponse) VisitCreateTaskResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(201)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type CreateTaskdefaultJSONResponse struct {
-	Body       Error
-	StatusCode int
-}
-
-func (response CreateTaskdefaultJSONResponse) VisitCreateTaskResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ArchiveTaskRequestObject struct {
-	Id   SpaceID `json:"id"`
-	Body *ArchiveTaskJSONRequestBody
-}
-
-type ArchiveTaskResponseObject interface {
-	VisitArchiveTaskResponse(w http.ResponseWriter) error
-}
-
-type ArchiveTask200JSONResponse Task
-
-func (response ArchiveTask200JSONResponse) VisitArchiveTaskResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ArchiveTaskdefaultJSONResponse struct {
-	Body       Error
-	StatusCode int
-}
-
-func (response ArchiveTaskdefaultJSONResponse) VisitArchiveTaskResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// ListFeedback 列出对本开发体系的反馈记录
-	// (GET /v1/feedback)
-	ListFeedback(ctx context.Context, request ListFeedbackRequestObject) (ListFeedbackResponseObject, error)
-	// AddFeedback 提交一条对本开发体系的反馈记录
-	// (POST /v1/feedback)
-	AddFeedback(ctx context.Context, request AddFeedbackRequestObject) (AddFeedbackResponseObject, error)
-	// UpdateFeedback 更新反馈记录的处理状态与备注
-	// (PATCH /v1/feedback/{id})
-	UpdateFeedback(ctx context.Context, request UpdateFeedbackRequestObject) (UpdateFeedbackResponseObject, error)
-	// ListGuides 列出服务器内嵌的面向人与 AI 的指南目录
-	// (GET /v1/guides)
-	ListGuides(ctx context.Context, request ListGuidesRequestObject) (ListGuidesResponseObject, error)
-	// GetGuide 获取指定指南的原始 Markdown 全文
-	// (GET /v1/guides/{name})
-	GetGuide(ctx context.Context, request GetGuideRequestObject) (GetGuideResponseObject, error)
 	// Ping 检查连接、Key 与接口版本
 	// (GET /v1/ping)
 	Ping(ctx context.Context, request PingRequestObject) (PingResponseObject, error)
-	// Resolve 确定目录所在的开发空间与位置
+	// Resolve 确定目录所在的已登记仓库/开发空间与位置
 	// (POST /v1/resolve)
 	Resolve(ctx context.Context, request ResolveRequestObject) (ResolveResponseObject, error)
-	// ListSpaces 列出已登记的开发空间
+	// ListSpaces 列出已登记的开发空间与 Git 仓库
 	// (GET /v1/spaces)
 	ListSpaces(ctx context.Context, request ListSpacesRequestObject) (ListSpacesResponseObject, error)
-	// InitSpace 创建开发空间并登记
-	// (POST /v1/spaces/init)
-	InitSpace(ctx context.Context, request InitSpaceRequestObject) (InitSpaceResponseObject, error)
-	// RegisterSpace 登记已有的开发空间
+	// RegisterSpace 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库
 	// (POST /v1/spaces/register)
 	RegisterSpace(ctx context.Context, request RegisterSpaceRequestObject) (RegisterSpaceResponseObject, error)
-	// UnregisterSpace 取消登记，不删除开发空间
+	// UnregisterSpace 取消登记，不删除磁盘上的仓库或开发空间
 	// (DELETE /v1/spaces/{id})
 	UnregisterSpace(ctx context.Context, request UnregisterSpaceRequestObject) (UnregisterSpaceResponseObject, error)
-	// OpenBranch 从 main 当前提交开分支：按适配器预检，分配端口，创建工作树并改写文件
-	// (POST /v1/spaces/{id}/branches/open)
-	OpenBranch(ctx context.Context, request OpenBranchRequestObject) (OpenBranchResponseObject, error)
-	// RefreshPorts 刷新单个分支的端口：换掉被占用的、补齐缺少的、释放不再使用的，并重新改写文件
-	// (POST /v1/spaces/{id}/branches/ports/refresh)
-	RefreshPorts(ctx context.Context, request RefreshPortsRequestObject) (RefreshPortsResponseObject, error)
-	// RetireBranch 退役分支：强制删除工作树与本地分支，注销登记并释放端口
-	// (POST /v1/spaces/{id}/branches/retire)
-	RetireBranch(ctx context.Context, request RetireBranchRequestObject) (RetireBranchResponseObject, error)
 	// GitViewChanges 长轮询：目标的未提交改动或当前提交有变化时返回新版本号，否则最多等待 25 秒后返回原版本号
 	// (GET /v1/spaces/{id}/gitview/changes)
 	GitViewChanges(ctx context.Context, request GitViewChangesRequestObject) (GitViewChangesResponseObject, error)
@@ -9036,33 +4139,12 @@ type StrictServerInterface interface {
 	// GitViewStatus 目标工作树的未提交改动：已暂存与未暂存（含未跟踪）
 	// (GET /v1/spaces/{id}/gitview/status)
 	GitViewStatus(ctx context.Context, request GitViewStatusRequestObject) (GitViewStatusResponseObject, error)
-	// GitViewTargets 可查看的目标：主分支与已登记分支，各自的工作树与当前提交
+	// GitViewTargets 可查看的目标：主工作树、其余工作树与未检出的本地分支
 	// (GET /v1/spaces/{id}/gitview/targets)
 	GitViewTargets(ctx context.Context, request GitViewTargetsRequestObject) (GitViewTargetsResponseObject, error)
-	// ListPRs 列出开发空间的 PR（按编号倒序）
-	// (GET /v1/spaces/{id}/prs)
-	ListPRs(ctx context.Context, request ListPRsRequestObject) (ListPRsResponseObject, error)
-	// CreatePR 为分支创建 PR，提交号取分支当前 HEAD（不触发合并）
-	// (POST /v1/spaces/{id}/prs)
-	CreatePR(ctx context.Context, request CreatePRRequestObject) (CreatePRResponseObject, error)
-	// GetPR 查看单个 PR 详情（prId 支持 PR 编号如 pr-001，也支持按分支名定位）
-	// (GET /v1/spaces/{id}/prs/{prId})
-	GetPR(ctx context.Context, request GetPRRequestObject) (GetPRResponseObject, error)
-	// UpdatePR 更新 PR 的标题、描述、把提交号同步为分支当前 HEAD，或变更状态（merged/closed/open）
-	// (PATCH /v1/spaces/{id}/prs/{prId})
-	UpdatePR(ctx context.Context, request UpdatePRRequestObject) (UpdatePRResponseObject, error)
-	// SpaceStatus 开发空间的状态
+	// SpaceStatus 已登记开发空间或仓库的只读状态（主分支、全部工作树与本地分支）
 	// (GET /v1/spaces/{id}/status)
 	SpaceStatus(ctx context.Context, request SpaceStatusRequestObject) (SpaceStatusResponseObject, error)
-	// ListTasks 列出开发空间管理区中的任务目录
-	// (GET /v1/spaces/{id}/tasks)
-	ListTasks(ctx context.Context, request ListTasksRequestObject) (ListTasksResponseObject, error)
-	// CreateTask 在管理区 tasks 中顺延三位编号创建新任务目录
-	// (POST /v1/spaces/{id}/tasks)
-	CreateTask(ctx context.Context, request CreateTaskRequestObject) (CreateTaskResponseObject, error)
-	// ArchiveTask 归档已完结的任务目录到管理区 archive（仍有活跃分支时拒绝）
-	// (POST /v1/spaces/{id}/tasks/archive)
-	ArchiveTask(ctx context.Context, request ArchiveTaskRequestObject) (ArchiveTaskResponseObject, error)
 }
 
 type StrictHandlerFunc func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error)
@@ -9102,146 +4184,6 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
-}
-
-// ListFeedback operation middleware
-func (sh *strictHandler) ListFeedback(w http.ResponseWriter, r *http.Request, params ListFeedbackParams) {
-	var request ListFeedbackRequestObject
-
-	request.Params = params
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.ListFeedback(ctx, request.(ListFeedbackRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "ListFeedback")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(ListFeedbackResponseObject); ok {
-		if err := validResponse.VisitListFeedbackResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// AddFeedback operation middleware
-func (sh *strictHandler) AddFeedback(w http.ResponseWriter, r *http.Request) {
-	var request AddFeedbackRequestObject
-
-	var body AddFeedbackJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.AddFeedback(ctx, request.(AddFeedbackRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "AddFeedback")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(AddFeedbackResponseObject); ok {
-		if err := validResponse.VisitAddFeedbackResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// UpdateFeedback operation middleware
-func (sh *strictHandler) UpdateFeedback(w http.ResponseWriter, r *http.Request, id string) {
-	var request UpdateFeedbackRequestObject
-
-	request.Id = id
-
-	var body UpdateFeedbackJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.UpdateFeedback(ctx, request.(UpdateFeedbackRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "UpdateFeedback")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(UpdateFeedbackResponseObject); ok {
-		if err := validResponse.VisitUpdateFeedbackResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// ListGuides operation middleware
-func (sh *strictHandler) ListGuides(w http.ResponseWriter, r *http.Request) {
-	var request ListGuidesRequestObject
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.ListGuides(ctx, request.(ListGuidesRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "ListGuides")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(ListGuidesResponseObject); ok {
-		if err := validResponse.VisitListGuidesResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// GetGuide operation middleware
-func (sh *strictHandler) GetGuide(w http.ResponseWriter, r *http.Request, name string) {
-	var request GetGuideRequestObject
-
-	request.Name = name
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.GetGuide(ctx, request.(GetGuideRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "GetGuide")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(GetGuideResponseObject); ok {
-		if err := validResponse.VisitGetGuideResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
 }
 
 // Ping operation middleware
@@ -9323,37 +4265,6 @@ func (sh *strictHandler) ListSpaces(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// InitSpace operation middleware
-func (sh *strictHandler) InitSpace(w http.ResponseWriter, r *http.Request) {
-	var request InitSpaceRequestObject
-
-	var body InitSpaceJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.InitSpace(ctx, request.(InitSpaceRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "InitSpace")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(InitSpaceResponseObject); ok {
-		if err := validResponse.VisitInitSpaceResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
 // RegisterSpace operation middleware
 func (sh *strictHandler) RegisterSpace(w http.ResponseWriter, r *http.Request) {
 	var request RegisterSpaceRequestObject
@@ -9404,105 +4315,6 @@ func (sh *strictHandler) UnregisterSpace(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UnregisterSpaceResponseObject); ok {
 		if err := validResponse.VisitUnregisterSpaceResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// OpenBranch operation middleware
-func (sh *strictHandler) OpenBranch(w http.ResponseWriter, r *http.Request, id SpaceID) {
-	var request OpenBranchRequestObject
-
-	request.Id = id
-
-	var body OpenBranchJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.OpenBranch(ctx, request.(OpenBranchRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "OpenBranch")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(OpenBranchResponseObject); ok {
-		if err := validResponse.VisitOpenBranchResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// RefreshPorts operation middleware
-func (sh *strictHandler) RefreshPorts(w http.ResponseWriter, r *http.Request, id SpaceID) {
-	var request RefreshPortsRequestObject
-
-	request.Id = id
-
-	var body RefreshPortsJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.RefreshPorts(ctx, request.(RefreshPortsRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "RefreshPorts")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(RefreshPortsResponseObject); ok {
-		if err := validResponse.VisitRefreshPortsResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// RetireBranch operation middleware
-func (sh *strictHandler) RetireBranch(w http.ResponseWriter, r *http.Request, id SpaceID) {
-	var request RetireBranchRequestObject
-
-	request.Id = id
-
-	var body RetireBranchJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.RetireBranch(ctx, request.(RetireBranchRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "RetireBranch")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(RetireBranchResponseObject); ok {
-		if err := validResponse.VisitRetireBranchResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -9704,127 +4516,6 @@ func (sh *strictHandler) GitViewTargets(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
-// ListPRs operation middleware
-func (sh *strictHandler) ListPRs(w http.ResponseWriter, r *http.Request, id SpaceID, params ListPRsParams) {
-	var request ListPRsRequestObject
-
-	request.Id = id
-	request.Params = params
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.ListPRs(ctx, request.(ListPRsRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "ListPRs")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(ListPRsResponseObject); ok {
-		if err := validResponse.VisitListPRsResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// CreatePR operation middleware
-func (sh *strictHandler) CreatePR(w http.ResponseWriter, r *http.Request, id SpaceID) {
-	var request CreatePRRequestObject
-
-	request.Id = id
-
-	var body CreatePRJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.CreatePR(ctx, request.(CreatePRRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "CreatePR")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(CreatePRResponseObject); ok {
-		if err := validResponse.VisitCreatePRResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// GetPR operation middleware
-func (sh *strictHandler) GetPR(w http.ResponseWriter, r *http.Request, id SpaceID, prId string) {
-	var request GetPRRequestObject
-
-	request.Id = id
-	request.PrId = prId
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.GetPR(ctx, request.(GetPRRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "GetPR")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(GetPRResponseObject); ok {
-		if err := validResponse.VisitGetPRResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// UpdatePR operation middleware
-func (sh *strictHandler) UpdatePR(w http.ResponseWriter, r *http.Request, id SpaceID, prId string) {
-	var request UpdatePRRequestObject
-
-	request.Id = id
-	request.PrId = prId
-
-	var body UpdatePRJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.UpdatePR(ctx, request.(UpdatePRRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "UpdatePR")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(UpdatePRResponseObject); ok {
-		if err := validResponse.VisitUpdatePRResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
 // SpaceStatus operation middleware
 func (sh *strictHandler) SpaceStatus(w http.ResponseWriter, r *http.Request, id SpaceID) {
 	var request SpaceStatusRequestObject
@@ -9844,99 +4535,6 @@ func (sh *strictHandler) SpaceStatus(w http.ResponseWriter, r *http.Request, id 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SpaceStatusResponseObject); ok {
 		if err := validResponse.VisitSpaceStatusResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// ListTasks operation middleware
-func (sh *strictHandler) ListTasks(w http.ResponseWriter, r *http.Request, id SpaceID, params ListTasksParams) {
-	var request ListTasksRequestObject
-
-	request.Id = id
-	request.Params = params
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.ListTasks(ctx, request.(ListTasksRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "ListTasks")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(ListTasksResponseObject); ok {
-		if err := validResponse.VisitListTasksResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// CreateTask operation middleware
-func (sh *strictHandler) CreateTask(w http.ResponseWriter, r *http.Request, id SpaceID) {
-	var request CreateTaskRequestObject
-
-	request.Id = id
-
-	var body CreateTaskJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.CreateTask(ctx, request.(CreateTaskRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "CreateTask")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(CreateTaskResponseObject); ok {
-		if err := validResponse.VisitCreateTaskResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// ArchiveTask operation middleware
-func (sh *strictHandler) ArchiveTask(w http.ResponseWriter, r *http.Request, id SpaceID) {
-	var request ArchiveTaskRequestObject
-
-	request.Id = id
-
-	var body ArchiveTaskJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.ArchiveTask(ctx, request.(ArchiveTaskRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "ArchiveTask")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(ArchiveTaskResponseObject); ok {
-		if err := validResponse.VisitArchiveTaskResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

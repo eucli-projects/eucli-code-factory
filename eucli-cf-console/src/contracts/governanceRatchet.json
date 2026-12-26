@@ -6,7 +6,6 @@
     "src/hooks/useGitData.ts": 3,
     "src/hooks/usePolling.ts": 3,
     "src/pages/ConnectionPage.tsx": 1,
-    "src/pages/GuidesPage.tsx": 2,
     "src/pages/space/GitTab.tsx": 2,
     "src/pages/SpacePage.tsx": 1,
     "src/pages/space/git/ChangesPanel.tsx": 1,

@@ -94,15 +94,19 @@ ${steps.map(step => `  ${step.name}`).join('\n')}
   --only <项>  只运行指定项，可重复
   -h, --help   显示本帮助`
 
-// Tauri 的编译期配置要求前端产物与后台二进制就位；缺失时先显式补齐，再进入 Clippy。
+// Tauri 的编译期配置要求前端产物与全部随包内置二进制（控制台后台 + eucli-cfd + eucli-cfd-gitview）就位；缺失时先显式补齐，再进入 Clippy。
 function prepareConsoleTauri() {
   const binariesDir = path.join(consoleDir, 'src-tauri', 'binaries')
-  const hasBackend =
-    fs.existsSync(binariesDir) &&
-    fs.readdirSync(binariesDir).some(name => name.startsWith('eucli-code-factory-console-backend-'))
-  if (!hasBackend) {
-    process.stdout.write('PREP clippy:console-tauri（缺少后台二进制，先执行 scripts/build-backend.mjs）\n')
-    requireSuccess(runChild(node, ['scripts/build-backend.mjs'], consoleDir, process.env), '构建控制台后台')
+  const files = fs.existsSync(binariesDir) ? fs.readdirSync(binariesDir) : []
+  const requiredPrefixes = [
+    'eucli-code-factory-console-backend-',
+    'eucli-cfd-',
+    'eucli-cfd-gitview-',
+  ]
+  const hasAllSidecars = requiredPrefixes.every(prefix => files.some(name => name.startsWith(prefix)))
+  if (!hasAllSidecars) {
+    process.stdout.write('PREP clippy:console-tauri（缺少内置二进制，先执行 scripts/build-backend.mjs）\n')
+    requireSuccess(runChild(node, ['scripts/build-backend.mjs'], consoleDir, process.env), '构建控制台内置二进制')
   }
   if (!fs.existsSync(path.join(consoleDir, 'dist', 'index.html'))) {
     process.stdout.write('PREP clippy:console-tauri（缺少前端产物，先执行 vite build）\n')

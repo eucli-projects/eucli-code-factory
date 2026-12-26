@@ -12,7 +12,7 @@ import (
 	gitview "eucli-code-factory/internal/gitview/domain"
 )
 
-// Targets 列出开发空间中可查看的目标：主分支在前，随后是登记分支。
+// Targets 列出仓库中可查看的目标：主工作树在前，随后是其余工作树与未检出本地分支。
 type Targets interface {
 	Targets(ctx context.Context, spaceID string) ([]gitview.Target, error)
 }
@@ -31,16 +31,12 @@ type Watch func(dir string, onChange func(), onFail func(error)) (io.Closer, err
 
 // Deps 汇集 Git 视图依赖的外部能力与时间参数。
 type Deps struct {
-	Targets Targets
-	Reader  Reader
-	Watch   Watch
-	// Debounce 是文件变化后等待平静的时间，之后才重算状态。
-	Debounce time.Duration
-	// PollWait 是长轮询在没有变化时最多等待的时间。
-	PollWait time.Duration
-	// Idle 是一个目标没人轮询多久之后停止监听。
-	Idle time.Duration
-	// OnWatchError 接收监听或后台重算中的错误（如写日志）。
+	Targets      Targets
+	Reader       Reader
+	Watch        Watch
+	Debounce     time.Duration
+	PollWait     time.Duration
+	Idle         time.Duration
 	OnWatchError func(error)
 }
 
@@ -102,9 +98,9 @@ func (s *Service) Commit(ctx context.Context, spaceID string, commit string) (gi
 	return d, nil
 }
 
-// Status 返回目标工作树的未提交改动。
+// Status 返回目标工作树的未提交改动；未检出的本地分支没有工作树，直接返回清晰说明。
 func (s *Service) Status(ctx context.Context, spaceID string, target string) (gitview.WorktreeStatus, error) {
-	t, err := s.viewable(ctx, spaceID, target)
+	t, err := s.viewableWorktree(ctx, spaceID, target)
 	if err != nil {
 		return gitview.WorktreeStatus{}, err
 	}
@@ -136,7 +132,7 @@ func (s *Service) Files(ctx context.Context, spaceID string, q gitview.FilesQuer
 }
 
 // fileWorktree 定位范围参数该用哪个工作树：
-// 提交中的文件内容与具体工作树无关，统一走主分支；暂存与未暂存走目标自己的工作树。
+// 提交中的文件内容与具体工作树无关，统一走主工作树；暂存与未暂存走目标自己的工作树。
 func (s *Service) fileWorktree(ctx context.Context, spaceID string, scope gitview.FileScope) (string, error) {
 	if scope.Side == gitview.SideCommit {
 		_, main, err := s.targets(ctx, spaceID)
@@ -145,7 +141,7 @@ func (s *Service) fileWorktree(ctx context.Context, spaceID string, scope gitvie
 		}
 		return main.Worktree, nil
 	}
-	t, err := s.viewable(ctx, spaceID, scope.Target)
+	t, err := s.viewableWorktree(ctx, spaceID, scope.Target)
 	if err != nil {
 		return "", err
 	}
@@ -153,8 +149,7 @@ func (s *Service) fileWorktree(ctx context.Context, spaceID string, scope gitvie
 }
 
 // Changes 是长轮询：目标的版本号与 since 不同时立即返回当前版本号，否则等到有变化或超时。
-// 第一次调用（since 为 0）开始监听该目标；没人轮询一段时间后自动停止。
-// 版本号在服务器运行期间全局递增，重新开始监听也不会与旧值重复。
+// 既支持已检出工作树（监听工作区状态与 HEAD），也支持未检出本地分支（监听分支引用 HEAD 变化）。
 func (s *Service) Changes(ctx context.Context, spaceID string, target string, since uint64) (uint64, error) {
 	t, err := s.viewable(ctx, spaceID, target)
 	if err != nil {
@@ -163,7 +158,6 @@ func (s *Service) Changes(ctx context.Context, spaceID string, target string, si
 	return s.watches.poll(ctx, watchKey{space: spaceID, target: t.Name}, t, since)
 }
 
-// targets 列出目标并取出主分支：提交类查询都经主分支的工作树读取。
 func (s *Service) targets(ctx context.Context, spaceID string) ([]gitview.Target, gitview.Target, error) {
 	targets, err := s.d.Targets.Targets(ctx, spaceID)
 	if err != nil {
@@ -176,7 +170,7 @@ func (s *Service) targets(ctx context.Context, spaceID string) ([]gitview.Target
 	return targets, main, nil
 }
 
-// viewable 返回指定目标，并要求它的工作树当前可以查看。
+// viewable 返回指定目标，并要求它当前可读到 HEAD（支持已检出工作树与未检出本地分支）。
 func (s *Service) viewable(ctx context.Context, spaceID string, name string) (gitview.Target, error) {
 	if name == "" {
 		return gitview.Target{}, fmt.Errorf("缺少参数 target")
@@ -195,10 +189,20 @@ func (s *Service) viewable(ctx context.Context, spaceID string, name string) (gi
 	return t, nil
 }
 
-// commitCacheSize 是缓存的提交详情条数上限。
+// viewableWorktree 返回指定目标，并要求它已检出到工作树且当前可查看。
+func (s *Service) viewableWorktree(ctx context.Context, spaceID string, name string) (gitview.Target, error) {
+	t, err := s.viewable(ctx, spaceID, name)
+	if err != nil {
+		return gitview.Target{}, err
+	}
+	if !t.CheckedOut || t.Worktree == "" {
+		return gitview.Target{}, fmt.Errorf("分支 %s 未检出到工作树，没有未提交改动", t.Name)
+	}
+	return t, nil
+}
+
 const commitCacheSize = 256
 
-// commitCache 是按插入顺序淘汰的定长缓存。
 type commitCache struct {
 	mu    sync.Mutex
 	cap   int

@@ -1,14 +1,6 @@
 {
-  "$comment": "eucli-code-factory 动作清单（eucli-run.json），默认工作目录为仓库根目录；打包直接调用仓库自带的服务器打包工具。atom-* 是单一职责的验证原子，verify-* 是薄串行封装。",
+  "$comment": "eucli-code-factory 动作清单（eucli-run.json），默认工作目录为仓库根目录；CLI 打包直接调用仓库自带的发布工具，桌面端与内置服务器随 eucli-cf-console 统一打包。atom-* 是单一职责的验证原子，verify-* 是薄串行封装。",
   "actions": {
-    "package": {
-      "command": "go -C .dev-tools/release/eucli-cfd run ./cmd/pack",
-      "artifact": {
-        "path": "zipPath",
-        "name": "zipName",
-        "sha256": "sha256"
-      }
-    },
     "package-cli": {
       "command": "go -C .dev-tools/release/eucli-cfd run ./cmd/pack-cli",
       "artifact": {

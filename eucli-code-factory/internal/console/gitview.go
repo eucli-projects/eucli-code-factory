@@ -19,7 +19,7 @@ var gitViewMethods = map[string]handler{
 		if err := required("space", p.Space); err != nil {
 			return nil, err
 		}
-		c, server, err := s.connected()
+		c, server, err := s.connected(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -41,7 +41,7 @@ var gitViewMethods = map[string]handler{
 		if p.Target != "" {
 			params.Target = &p.Target
 		}
-		c, server, err := s.connected()
+		c, server, err := s.connected(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -62,7 +62,7 @@ var gitViewMethods = map[string]handler{
 		if err := required("commit", p.Commit); err != nil {
 			return nil, err
 		}
-		c, server, err := s.connected()
+		c, server, err := s.connected(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -83,7 +83,7 @@ var gitViewMethods = map[string]handler{
 		if err := required("target", p.Target); err != nil {
 			return nil, err
 		}
-		c, server, err := s.connected()
+		c, server, err := s.connected(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -109,7 +109,7 @@ var gitViewMethods = map[string]handler{
 		}
 		params := api.GitViewFileParams{Side: api.GitViewFileParamsSide(p.Side), Path: p.Path,
 			Target: optionalString(p.Target), Commit: optionalString(p.Commit), OldPath: optionalString(p.OldPath)}
-		c, server, err := s.connected()
+		c, server, err := s.connected(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -142,7 +142,7 @@ var gitViewMethods = map[string]handler{
 		}
 		body := api.GitFilesRequest{Side: api.GitFilesRequestSide(p.Side), Items: items,
 			Target: optionalString(p.Target), Commit: optionalString(p.Commit)}
-		c, server, err := s.connected()
+		c, server, err := s.connected(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -163,7 +163,7 @@ var gitViewMethods = map[string]handler{
 		if err := required("target", p.Target); err != nil {
 			return nil, err
 		}
-		c, server, err := s.connected()
+		c, server, err := s.connected(ctx)
 		if err != nil {
 			return nil, err
 		}

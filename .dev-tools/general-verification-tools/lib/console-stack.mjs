@@ -11,10 +11,10 @@ import { terminateProcessTree, waitForPortClosed } from './process-probe.mjs'
 
 const DEV_ENDPOINT = 'dev-endpoint.json'
 
-/** 写入控制台侧车使用的连接配置。 */
+/** 写入控制台侧车使用的外部连接配置。 */
 export function writeConnectionToml(file, server, key) {
   fs.mkdirSync(path.dirname(file), { recursive: true })
-  fs.writeFileSync(file, `server = ${JSON.stringify(server)}\nkey = ${JSON.stringify(key)}\n`, 'utf8')
+  fs.writeFileSync(file, `mode = "external"\nserver = ${JSON.stringify(server)}\nkey = ${JSON.stringify(key)}\n`, 'utf8')
 }
 
 /** 等待侧车在日志里写出 ready 帧，返回 ipc 信息。 */

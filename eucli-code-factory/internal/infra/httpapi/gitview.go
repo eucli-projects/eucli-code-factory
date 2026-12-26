@@ -32,8 +32,15 @@ func (s *Server) GitViewTargets(ctx context.Context, req api.GitViewTargetsReque
 	}
 	out := api.GitTargetList{Targets: make([]api.GitTarget, 0, len(targets))}
 	for _, t := range targets {
-		out.Targets = append(out.Targets, api.GitTarget{Name: t.Name, Worktree: t.Worktree, Main: t.Main,
-			Head: optional(t.Head), Problem: optional(t.Problem)})
+		out.Targets = append(out.Targets, api.GitTarget{
+			Name:       t.Name,
+			Worktree:   optional(t.Worktree),
+			Main:       t.Main,
+			CheckedOut: t.CheckedOut,
+			Detached:   optionalBool(t.Detached),
+			Head:       optional(t.Head),
+			Problem:    optional(t.Problem),
+		})
 	}
 	return api.GitViewTargets200JSONResponse(out), nil
 }

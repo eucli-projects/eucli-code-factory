@@ -4,282 +4,184 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 
 	space "eucli-code-factory/internal/space/domain"
 )
 
-type fakeGit struct{ failClone bool }
-
-func (g *fakeGit) Clone(_ context.Context, _, dest string) error {
-	if g.failClone {
-		return errors.New("clone 失败")
+type fakeLayout struct {
+	layouts map[string]struct {
+		kind     space.Kind
+		repoRoot string
 	}
-	return os.MkdirAll(dest, 0o755)
-}
-func (g *fakeGit) InitRepo(_ context.Context, dir, _ string) error {
-	return os.MkdirAll(filepath.Join(dir, ".git"), 0o755)
-}
-func (g *fakeGit) CurrentBranch(context.Context, string) (string, error)   { return "trunk", nil }
-func (g *fakeGit) SetConfig(context.Context, string, string, string) error { return nil }
-
-type memFiles struct {
-	mu       sync.Mutex
-	m        map[string]space.Config
-	migrated []string
 }
 
-func (f *memFiles) Migrate(root string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.migrated = append(f.migrated, space.PathKey(root))
-	return nil
-}
-func (f *memFiles) LoadConfig(root string) (space.Config, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	c, ok := f.m[space.PathKey(root)]
+func (f *fakeLayout) InspectLayout(root string) (space.Kind, string, error) {
+	entry, ok := f.layouts[space.PathKey(root)]
 	if !ok {
-		return space.Config{}, fmt.Errorf("%s 没有配置", root)
+		return "", "", fmt.Errorf("未找到布局 %s", root)
 	}
-	return c, nil
-}
-func (f *memFiles) SaveConfig(root string, c space.Config) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.m[space.PathKey(root)] = c
-	return nil
+	return entry.kind, entry.repoRoot, nil
 }
 
-type memDirectory struct{ list []space.Registration }
-
-func (d *memDirectory) LoadSpaces() ([]space.Registration, error) {
-	return append([]space.Registration(nil), d.list...), nil
-}
-func (d *memDirectory) SaveSpaces(l []space.Registration) error {
-	d.list = append([]space.Registration(nil), l...)
-	return nil
+type fakeGit struct {
+	worktrees map[string][]space.WorktreeInfo
+	locals    map[string]map[string]string
 }
 
-type osDirs struct{}
-
-func (osDirs) Ensure(paths ...string) error {
-	for _, p := range paths {
-		if err := os.MkdirAll(p, 0o755); err != nil {
-			return err
-		}
+func (f *fakeGit) InspectWorktrees(_ context.Context, repo string) ([]space.WorktreeInfo, string, error) {
+	wts, ok := f.worktrees[space.PathKey(repo)]
+	if !ok {
+		return nil, "", fmt.Errorf("找不到仓库 %s", repo)
 	}
+	return wts, filepath.Join(repo, ".git"), nil
+}
+
+func (f *fakeGit) LocalBranches(_ context.Context, repo string) (map[string]string, error) {
+	return f.locals[space.PathKey(repo)], nil
+}
+
+type memDir struct {
+	spaces []space.Registration
+}
+
+func (m *memDir) LoadSpaces() ([]space.Registration, error) {
+	out := make([]space.Registration, len(m.spaces))
+	copy(out, m.spaces)
+	return out, nil
+}
+
+func (m *memDir) SaveSpaces(list []space.Registration) error {
+	m.spaces = make([]space.Registration, len(list))
+	copy(m.spaces, list)
 	return nil
 }
-func (osDirs) Remove(path string) error { return os.RemoveAll(path) }
-func (osDirs) Exists(path string) (bool, error) {
-	_, err := os.Stat(path)
-	return err == nil, nil
-}
 
-// locks 模拟操作系统文件锁：同一路径同时只能被持有一次。
-type locks struct {
-	mu   sync.Mutex
-	held map[string]bool
-}
-
-type releaser func() error
-
-func (r releaser) Close() error { return r() }
-
-func (l *locks) lock(path string) (io.Closer, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	key := space.PathKey(path)
-	if l.held[key] {
-		return nil, errors.New("锁已被持有")
+func newTestService(t *testing.T) (*Service, *fakeLayout, *fakeGit, *memDir) {
+	t.Helper()
+	seq := 0
+	layout := &fakeLayout{layouts: map[string]struct {
+		kind     space.Kind
+		repoRoot string
+	}{}}
+	git := &fakeGit{
+		worktrees: map[string][]space.WorktreeInfo{},
+		locals:    map[string]map[string]string{},
 	}
-	l.held[key] = true
-	return releaser(func() error {
-		l.mu.Lock()
-		defer l.mu.Unlock()
-		delete(l.held, key)
-		return nil
-	}), nil
-}
-
-type countingInit struct{ spaces []Space }
-
-func (c *countingInit) InitSpace(_ context.Context, sp Space) error {
-	c.spaces = append(c.spaces, sp)
-	return nil
-}
-
-type env struct {
-	git   *fakeGit
-	files *memFiles
-	dir   *memDirectory
-	locks *locks
-	init  *countingInit
-}
-
-func newEnv() *env {
-	return &env{git: &fakeGit{}, files: &memFiles{m: map[string]space.Config{}}, dir: &memDirectory{},
-		locks: &locks{held: map[string]bool{}}, init: &countingInit{}}
-}
-
-// service 创建一个服务器实例；同一 env 上的多个实例模拟多个服务器。
-func (e *env) service(id space.ID) *Service {
-	return New(Deps{
-		Git: e.git, Files: e.files, Dirs: osDirs{}, Directory: e.dir, Lock: e.locks.lock,
-		NewID:        func() (space.ID, error) { return id, nil },
-		Canonical:    func(p string) (string, error) { return filepath.Clean(p), nil },
-		Initializers: []Initializer{e.init},
+	dir := &memDir{}
+	svc := New(Deps{
+		Inspector: layout,
+		Git:       git,
+		Directory: dir,
+		NewID: func() (space.ID, error) {
+			seq++
+			return space.ID(fmt.Sprintf("%016x", seq)), nil
+		},
+		Canonical: func(p string) (string, error) { return filepath.Clean(p), nil },
 	})
+	return svc, layout, git, dir
 }
 
-const testID space.ID = "0123456789abcdef"
+func TestRegisterIdempotentStatusResolveAndUnregister(t *testing.T) {
+	ctx := context.Background()
+	svc, layout, git, _ := newTestService(t)
 
-func TestInitCreatesLayoutAndRegisters(t *testing.T) {
-	e := newEnv()
-	s := e.service(testID)
-	parent := t.TempDir()
+	wsRoot := filepath.Join(t.TempDir(), "demo-dev-space")
+	wsRepo := filepath.Join(wsRoot, "demo")
+	wsWT := filepath.Join(wsRoot, "worktrees", "feat-a")
+	layout.layouts[space.PathKey(wsRoot)] = struct {
+		kind     space.Kind
+		repoRoot string
+	}{kind: space.KindDevSpace, repoRoot: wsRepo}
 
-	reg, err := s.Init(context.Background(), `https://example.com/owner/my-app.git`, parent)
+	sha1 := strings.Repeat("1", 40)
+	sha2 := strings.Repeat("2", 40)
+	sha3 := strings.Repeat("3", 40)
+	git.worktrees[space.PathKey(wsRepo)] = []space.WorktreeInfo{
+		{Path: wsRepo, Main: true, Branch: "main", Head: sha1, Exists: true},
+		{Path: wsWT, Main: false, Branch: "feat/a", Head: sha2, Exists: true},
+	}
+	git.locals[space.PathKey(wsRepo)] = map[string]string{
+		"main":   sha1,
+		"feat/a": sha2,
+		"fix/b":  sha3,
+	}
+
+	// 普通仓库（含一个外部工作树）。
+	plainRoot := filepath.Join(t.TempDir(), "plain-repo")
+	plainWT := filepath.Join(t.TempDir(), "plain-repo-wt")
+	layout.layouts[space.PathKey(plainRoot)] = struct {
+		kind     space.Kind
+		repoRoot string
+	}{kind: space.KindRepo, repoRoot: plainRoot}
+	git.worktrees[space.PathKey(plainRoot)] = []space.WorktreeInfo{
+		{Path: plainRoot, Main: true, Branch: "master", Head: sha1, Exists: true},
+		{Path: plainWT, Main: false, Branch: "hotfix", Head: sha2, Exists: true},
+	}
+	git.locals[space.PathKey(plainRoot)] = map[string]string{"master": sha1, "hotfix": sha2}
+
+	// 相对路径必须被拒绝。
+	if _, err := svc.Register("relative/path"); err == nil {
+		t.Fatal("相对路径应当被拒绝")
+	}
+
+	// 登记 dev-space，再次登记同一路径应幂等返回相同 ID。
+	reg1, err := svc.Register(wsRoot)
+	if err != nil || reg1.Kind != space.KindDevSpace {
+		t.Fatalf("登记 dev-space 失败：%+v, %v", reg1, err)
+	}
+	reg1Again, err := svc.Register(wsRoot)
+	if err != nil || reg1Again.ID != reg1.ID {
+		t.Fatalf("重复登记应返回同一 ID：first=%+v again=%+v err=%v", reg1, reg1Again, err)
+	}
+
+	// 登记普通本地 Git 仓库。
+	reg2, err := svc.Register(plainRoot)
+	if err != nil || reg2.Kind != space.KindRepo {
+		t.Fatalf("登记普通仓库失败：%+v, %v", reg2, err)
+	}
+
+	list, err := svc.List()
+	if err != nil || len(list) != 2 {
+		t.Fatalf("List 数量不对：%+v, %v", list, err)
+	}
+
+	// Status 应包含主工作树、关联工作树与未检出的本地分支。
+	st, err := svc.Status(ctx, reg1.ID)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("Status 失败：%v", err)
 	}
-	root := filepath.Join(parent, "my-app-dev-space")
-	if reg.ID != testID || reg.Root != root {
-		t.Fatalf("登记不对：%+v", reg)
-	}
-	l := space.NewLayout(root, "my-app")
-	for _, p := range []string{l.SourceRepo(), l.RegistryDir(), l.Worktree(space.MainCell()),
-		filepath.Join(root, "worktrees"), l.ManagementTasks(), l.ManagementArchive()} {
-		if ok, _ := (osDirs{}).Exists(p); !ok {
-			t.Errorf("缺少 %s", p)
-		}
-	}
-	for _, p := range []string{filepath.Join(root, "runtime"), filepath.Join(root, "shared")} {
-		if ok, _ := (osDirs{}).Exists(p); ok {
-			t.Errorf("新建开发空间不应生成 %s", p)
-		}
-	}
-	cfg, err := e.files.LoadConfig(root)
-	if err != nil || cfg.MainBranch != "trunk" || cfg.Repo != "my-app" {
-		t.Fatalf("配置不对：%+v，%v", cfg, err)
-	}
-	if len(e.init.spaces) != 1 || len(e.dir.list) != 1 {
-		t.Fatalf("应调用一次初始化并登记一次：%v，%v", e.init.spaces, e.dir.list)
-	}
-	if sp := e.init.spaces[0]; sp.Config != cfg || sp.Layout != l {
-		t.Fatalf("初始化器收到的开发空间不对：%+v", sp)
+	if st.Kind != space.KindDevSpace || st.MainBranch != "main" || st.MainCommit != sha1 || len(st.Branches) != 3 {
+		t.Fatalf("Status 不对：%+v", st)
 	}
 
-	if _, err := s.Init(context.Background(), `https://example.com/owner/my-app.git`, parent); err == nil ||
-		!strings.Contains(err.Error(), "已存在") {
-		t.Fatalf("目标已存在时应拒绝，实际：%v", err)
+	// Resolve 覆盖 dev-space 内部与普通仓库外部工作树。
+	locWT, err := svc.Resolve(ctx, filepath.Join(wsWT, "sub"))
+	if err != nil || locWT.Registration.ID != reg1.ID || locWT.Area != AreaBranch || locWT.Branch != "feat/a" {
+		t.Fatalf("Resolve dev-space 工作树不对：%+v, %v", locWT, err)
 	}
-}
-
-func TestInitCleansUpOnFailure(t *testing.T) {
-	e := newEnv()
-	e.git.failClone = true
-	parent := t.TempDir()
-	if _, err := e.service(testID).Init(context.Background(), `E:\src\my-app`, parent); err == nil {
-		t.Fatal("clone 失败时应当报错")
-	}
-	if ok, _ := (osDirs{}).Exists(filepath.Join(parent, "my-app-dev-space")); ok {
-		t.Fatal("失败后应清理本次创建的开发空间文件夹")
-	}
-	if len(e.dir.list) != 0 {
-		t.Fatal("失败时不应登记")
-	}
-}
-
-func TestOneServerPerSpace(t *testing.T) {
-	e := newEnv()
-	first := e.service(testID)
-	reg, err := first.Init(context.Background(), `E:\src\my-app`, t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	second := e.service(testID)
-	if _, err := second.Open(reg.ID); err == nil || !strings.Contains(err.Error(), "无法接管") {
-		t.Fatalf("另一个服务器不应能接管，实际：%v", err)
-	}
-	if err := first.Unregister(reg.ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := second.Register(reg.Root); err != nil {
-		t.Fatalf("取消登记释放锁后，另一个服务器应能接管：%v", err)
-	}
-}
-
-func TestRegisterAndOpenChecks(t *testing.T) {
-	e := newEnv()
-	s := e.service(testID)
-	reg, err := s.Init(context.Background(), `E:\src\my-app`, t.TempDir())
-	if err != nil {
-		t.Fatal(err)
+	locPlainExt, err := svc.Resolve(ctx, filepath.Join(plainWT, "src"))
+	if err != nil || locPlainExt.Registration.ID != reg2.ID || locPlainExt.Area != AreaBranch || locPlainExt.Branch != "hotfix" {
+		t.Fatalf("Resolve 普通仓库外部工作树不对：%+v, %v", locPlainExt, err)
 	}
 
-	// 搬移：旧路径下找不到开发空间。
-	moved := filepath.Join(t.TempDir(), "moved-dev-space")
-	if err := os.Rename(reg.Root, moved); err != nil {
-		t.Fatal(err)
+	// 取消登记。
+	if err := svc.Unregister(reg1.ID); err != nil {
+		t.Fatalf("Unregister 失败：%v", err)
 	}
-	if _, err := s.Open(reg.ID); err == nil || !strings.Contains(err.Error(), "重新登记") {
-		t.Fatalf("搬移后应提示重新登记，实际：%v", err)
-	}
-	cfg, _ := e.files.LoadConfig(reg.Root)
-	_ = e.files.SaveConfig(moved, cfg)
-	if _, err := s.Register(moved); err != nil {
-		t.Fatal(err)
-	}
-	if len(e.dir.list) != 1 || e.dir.list[0].Root != moved {
-		t.Fatalf("相同 ID 重新登记应只更新路径：%+v", e.dir.list)
-	}
-	if _, err := s.Open(reg.ID); err != nil {
-		t.Fatalf("重新登记后应能打开：%v", err)
+	if err := svc.Unregister(reg1.ID); err == nil {
+		t.Fatal("重复取消登记应报错")
 	}
 
-	// 同一路径上的配置被换成了另一个 ID。
-	other := cfg
-	other.ID = "fedcba9876543210"
-	_ = e.files.SaveConfig(moved, other)
-	if _, err := s.Open(reg.ID); err == nil || !strings.Contains(err.Error(), "不符") {
-		t.Fatalf("ID 不符应当报错，实际：%v", err)
+	// 登记目录失效时 List 仍不崩溃，Open 返回可读错误。
+	delete(layout.layouts, space.PathKey(plainRoot))
+	listAfter, err := svc.List()
+	if err != nil || len(listAfter) != 1 || listAfter[0].Kind != "" {
+		t.Fatalf("缺失目录时 List 不应失败：%+v, %v", listAfter, err)
 	}
-	if _, err := s.Register(moved); err == nil || !strings.Contains(err.Error(), "另一个开发空间") {
-		t.Fatalf("同一路径登记为不同 ID 应当报错，实际：%v", err)
-	}
-}
-
-func TestResolve(t *testing.T) {
-	e := newEnv()
-	s := e.service(testID)
-	reg, err := s.Init(context.Background(), `E:\src\my-app`, t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	cases := map[string]Area{
-		filepath.Join(reg.Root, "my-app", "src"):                         AreaSourceRepo,
-		filepath.Join(reg.Root, "worktrees", "012-a", "x", "pkg", "sub"): AreaBranch,
-		filepath.Join(reg.Root, "management"):                            AreaOther,
-		reg.Root:                                                         AreaOther,
-	}
-	for dir, want := range cases {
-		loc, err := s.Resolve(dir)
-		if err != nil || loc.Area != want {
-			t.Errorf("Resolve(%s) = %s，%v；应为 %s", dir, loc.Area, err, want)
-		}
-	}
-	loc, _ := s.Resolve(filepath.Join(reg.Root, "worktrees", "012-a", "x"))
-	if loc.Task != "012-a" || loc.Topic != "x" {
-		t.Errorf("分支位置不对：%+v", loc)
-	}
-	if _, err := s.Resolve(t.TempDir()); err == nil {
-		t.Error("开发空间以外的目录应当报错")
+	if _, err := svc.Open(reg2.ID); err == nil || errors.Is(err, context.Canceled) {
+		t.Fatalf("缺失目录时 Open 应当返回可读错误：%v", err)
 	}
 }

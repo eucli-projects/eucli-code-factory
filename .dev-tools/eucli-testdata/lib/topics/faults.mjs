@@ -1,4 +1,4 @@
-// 故障样本主题：冻结的损坏适配器与损坏空间数据。
+// 故障样本主题：冻结的损坏已登记仓库样本（零 .eucli-dev-space）。
 //
 // 样本本身永远不改动：生成完就把每个文件的 SHA256 记进 faults/samples.json，
 // verify-testdata 只对副本做装载与负向验证，最后按同一份清单复核零篡改。
@@ -7,97 +7,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { fromManifestPath, toManifestPath } from '../dataset.mjs'
-import { git } from '../git.mjs'
+import { disableAutocrlf, git } from '../git.mjs'
 import { connectCli, ensureServerData, withServer } from '../server.mjs'
 import { buildUpstream } from '../testdata.mjs'
 
-const CONTRACT_2 = `contract = 2
-
-[app]
-name = "legacy-app"
-ports = 1
-
-[commands]
-deps = "npm install"
-`
-
-const UNKNOWN_KEY = `contract = 4
-
-[commands]
-deps = "npm install"
-`
-
-const BROKEN_CONFIG_TOML = `format = 2
-id = "broken
-
-repo = "broken-config"
-main-branch = "main
-`
-
-const BROKEN_PRS_JSON = `{
-  "nextSeq": 2,
-  "items": [
-`
-
-async function initRepo(dir, files) {
-  fs.mkdirSync(dir, { recursive: true })
-  await git(['init', '-q', '-b', 'main'], { cwd: dir })
-  for (const [rel, content] of Object.entries(files)) {
-    const full = path.join(dir, ...rel.split('/'))
-    fs.mkdirSync(path.dirname(full), { recursive: true })
-    fs.writeFileSync(full, content, 'utf8')
-  }
-  await git(['add', '-A'], { cwd: dir })
-  await git(['commit', '-q', '-m', '冻结故障样本'], { cwd: dir })
-}
-
-const ADAPTER_BASE = {
-  'README.md': '# 故障样本仓库\n\n这个仓库里的适配器清单是故意写坏的，用于验证拒收路径。\n',
-  'app/main.go': 'package main\n\nfunc main() {}\n',
-  '.gitignore': "*.local\n",
-}
-
-/** corrupt-adapter：两个冻结的上游仓库，各自带一份非法适配器清单。 */
-export async function runCorruptAdapterTopic(ctx) {
-  const root = path.join(ctx.out, 'faults', 'corrupt-adapter')
-  if (fs.existsSync(root)) {
-    throw new Error(`故障样本目录 ${root} 已存在；请用 --reset 重建数据集`)
-  }
-  const variants = [
-    {
-      name: 'contract-2',
-      expect: '请按契约 4 重写',
-      manifest: CONTRACT_2,
-      description: '非法契约版本：contract = 2，旧格式键也一并保留',
-    },
-    {
-      name: 'unknown-key',
-      expect: '无法识别',
-      manifest: UNKNOWN_KEY,
-      description: '契约 4 但带未知键 [commands]',
-    },
-  ]
-  for (const variant of variants) {
-    const dir = path.join(root, variant.name)
-    await initRepo(dir, {
-      ...ADAPTER_BASE,
-      '.dev-tools/adapter.toml': variant.manifest,
-    })
-  }
-  ctx.marker.faults = ctx.marker.faults || {}
-  ctx.marker.faults.corruptAdapter = {
-    root: toManifestPath(ctx.out, root),
-    variants: variants.map(variant => ({
-      name: variant.name,
-      repo: toManifestPath(ctx.out, path.join(root, variant.name)),
-      expect: variant.expect,
-      description: variant.description,
-    })),
-  }
-  return ctx.marker.faults.corruptAdapter
-}
-
-/** corrupt-space：真实服务初始化三个空间，停服后把其中两个改坏，第三个留作健康对照。 */
+/** corrupt-space：真实服务登记三个目标，停服后把前两个改坏，第三个留作健康对照。 */
 export async function runCorruptSpaceTopic(ctx) {
   const root = path.join(ctx.out, 'faults', 'corrupt-space')
   if (fs.existsSync(root)) {
@@ -109,7 +23,7 @@ export async function runCorruptSpaceTopic(ctx) {
 
   const upstreamOut = path.join(ctx.workDir, 'faults-upstreams')
   const upstreams = {}
-  for (const role of ['broken-config', 'broken-ledger', 'healthy']) {
+  for (const role of ['not-a-repo', 'broken-head', 'healthy']) {
     upstreams[role] = await buildUpstream({
       binary: ctx.bins.testdata,
       repoRoot: ctx.repoRoot,
@@ -118,6 +32,20 @@ export async function runCorruptSpaceTopic(ctx) {
       repo: role,
     })
   }
+
+  // 1. 构造三个合法目标：前两个是普通仓库，第三个是带关联工作树的 dev-space。
+  const notARepoDir = path.join(spacesParent, 'not-a-repo')
+  const brokenHeadDir = path.join(spacesParent, 'broken-head')
+  const healthySpaceDir = path.join(spacesParent, 'healthy-dev-space')
+  const healthyMainDir = path.join(healthySpaceDir, 'healthy')
+  const healthyWorktreeDir = path.join(healthySpaceDir, 'worktrees', 'feat-probe')
+
+  await git(['clone', '-q', upstreams['not-a-repo'].repo, notARepoDir], { cwd: spacesParent })
+  await git(['clone', '-q', upstreams['broken-head'].repo, brokenHeadDir], { cwd: spacesParent })
+  fs.mkdirSync(path.join(healthySpaceDir, 'worktrees'), { recursive: true })
+  await git(['clone', '-q', upstreams.healthy.repo, healthyMainDir], { cwd: spacesParent })
+  await disableAutocrlf(healthyMainDir)
+  await git(['worktree', 'add', '-q', '-b', 'feat/probe', healthyWorktreeDir, 'HEAD'], { cwd: healthyMainDir })
 
   await ensureServerData({ bins: ctx.bins, repoRoot: ctx.repoRoot, serverData })
   const spaces = {}
@@ -137,92 +65,50 @@ export async function runCorruptSpaceTopic(ctx) {
         base,
         key: profile.key,
       })
-      for (const role of ['broken-config', 'broken-ledger', 'healthy']) {
-        const registration = await cli.json(['init', upstreams[role].repo], { cwd: spacesParent })
+      for (const [role, dir] of [
+        ['not-a-repo', notARepoDir],
+        ['broken-head', brokenHeadDir],
+        ['healthy', healthySpaceDir],
+      ]) {
+        const registration = await cli.json(['space', 'register', dir])
         spaces[role] = {
           spaceId: registration.id,
           root: toManifestPath(ctx.out, registration.root),
         }
       }
-
-      const ledgerTask = await cli.json(['task', 'new', 'ledger', '--space', spaces['broken-ledger'].spaceId])
-      const ledgerBranch = await cli.json([
-        'branch', 'new', `${ledgerTask.name}/probe`, '--space', spaces['broken-ledger'].spaceId,
-      ])
-      const ledgerPr = await cli.json([
-        'pr', 'create',
-        '--title', '损坏账本样本',
-        '--desc', '这条 PR 所在的账本稍后会被改坏。',
-        ledgerBranch.branch,
-        '--space', spaces['broken-ledger'].spaceId,
-      ])
-      spaces['broken-ledger'].tasks = [ledgerTask.name]
-      spaces['broken-ledger'].branches = [ledgerBranch.branch]
-      spaces['broken-ledger'].prs = [ledgerPr.id]
-
-      const healthy = spaces.healthy
-      const healthyTask = await cli.json(['task', 'new', 'healthy', '--space', healthy.spaceId])
-      const healthyBranch = await cli.json([
-        'branch', 'new', `${healthyTask.name}/probe`, '--space', healthy.spaceId,
-      ])
-      const healthyPr = await cli.json([
-        'pr', 'create',
-        '--title', '健康对照 PR',
-        '--desc', '健康空间用于确认故障样本没有波及正常数据。',
-        healthyBranch.branch,
-        '--space', healthy.spaceId,
-      ])
-      const healthyFeedback = await cli.json([
-        'feedback', 'add',
-        '--kind', 'idea',
-        '--title', '健康对照反馈',
-        '--detail', '健康空间里的反馈必须始终可读。',
-        '--space', healthy.spaceId,
-        '--branch', healthyBranch.branch,
-      ])
-      healthy.tasks = [healthyTask.name]
-      healthy.branches = [healthyBranch.branch]
-      healthy.prs = [healthyPr.id]
-      healthy.feedbacks = [healthyFeedback.id]
     },
   )
 
-  const brokenConfigRoot = fromManifestPath(ctx.out, spaces['broken-config'].root)
-  const brokenLedgerRoot = fromManifestPath(ctx.out, spaces['broken-ledger'].root)
-  fs.writeFileSync(path.join(brokenConfigRoot, '.eucli-dev-space', 'eucli-dev-space.toml'), BROKEN_CONFIG_TOML, 'utf8')
-  fs.writeFileSync(path.join(brokenLedgerRoot, '.eucli-dev-space', 'registry', 'prs.json'), BROKEN_PRS_JSON, 'utf8')
+  // 2. 停服后把前两个改坏：一个移除 .git，一个损坏 .git/HEAD。
+  fs.rmSync(path.join(notARepoDir, '.git'), { recursive: true, force: true })
+  fs.writeFileSync(path.join(notARepoDir, 'CORRUPT_NOTE.txt'), 'removed .git directory for negative verification\n', 'utf8')
+  fs.writeFileSync(path.join(brokenHeadDir, '.git', 'HEAD'), 'corrupted-head-without-valid-ref\n', 'utf8')
+  fs.writeFileSync(path.join(brokenHeadDir, 'CORRUPT_NOTE.txt'), 'corrupted .git/HEAD for negative verification\n', 'utf8')
 
-  // manifest.json 位于样本根目录：其中所有路径都相对样本根，样本可整体搬移。
   const sampleRelative = space => toManifestPath(root, fromManifestPath(ctx.out, space.root))
   const manifest = {
     generator: 'eucli-testdata',
     serverData: toManifestPath(root, serverData),
     spaces: [
       {
-        role: 'broken-config',
-        spaceId: spaces['broken-config'].spaceId,
-        root: sampleRelative(spaces['broken-config']),
-        corrupt: 'eucli-dev-space.toml',
-        expect: '格式错误',
+        role: 'not-a-repo',
+        spaceId: spaces['not-a-repo'].spaceId,
+        root: sampleRelative(spaces['not-a-repo']),
+        corrupt: 'removed-.git',
+        expect: '未识别',
       },
       {
-        role: 'broken-ledger',
-        spaceId: spaces['broken-ledger'].spaceId,
-        root: sampleRelative(spaces['broken-ledger']),
-        corrupt: 'registry/prs.json',
-        expect: '解析',
-        tasks: spaces['broken-ledger'].tasks,
-        branches: spaces['broken-ledger'].branches,
-        prs: spaces['broken-ledger'].prs,
+        role: 'broken-head',
+        spaceId: spaces['broken-head'].spaceId,
+        root: sampleRelative(spaces['broken-head']),
+        corrupt: '.git/HEAD',
+        expect: 'HEAD',
       },
       {
         role: 'healthy',
         spaceId: spaces.healthy.spaceId,
         root: sampleRelative(spaces.healthy),
-        tasks: spaces.healthy.tasks,
-        branches: spaces.healthy.branches,
-        prs: spaces.healthy.prs,
-        feedbacks: spaces.healthy.feedbacks,
+        branches: ['main', 'feat/probe'],
       },
     ],
   }

@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 // verify-console-desktop-silent 的托管脚本，两种模式：
-//   supervise  把已装配的桌面包复制进租约，注入隔离 APPDATA / LOCALAPPDATA / WebView2 目录与
-//              CDP 端口，以无可见窗口姿态启动，就绪后打印 STACK_READY；
-//   verify     附着 WebView2 CDP，核验界面、真实 Go 侧车、零可见窗口、数据落点与优雅退出。
+//   supervise  把已装配的桌面包（含随包内置 eucli-cfd 与 eucli-cfd-gitview）复制进租约，
+//              注入隔离 APPDATA / LOCALAPPDATA / WebView2 目录与 CDP 端口，以无可见窗口姿态启动；
+//   verify     附着 WebView2 CDP，核验开箱即用内置服务器直连、零可见窗口、数据落点与整树优雅退出。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 
 import { attachPageTarget, waitForJson } from '../lib/cdp.mjs'
+import { readServiceProfile } from '../lib/cfd-stack.mjs'
 import {
   assertRepoRoot,
   readJsonIfExists,
@@ -30,9 +31,8 @@ import {
   waitForPortClosed,
 } from '../lib/process-probe.mjs'
 
-const repoRoot = assertRepoRoot(repoRootFrom(import.meta.url))
+assertRepoRoot(repoRootFrom(import.meta.url))
 const STACK_STATE = 'stack-state.json'
-// 与 src-tauri/src/main.rs 的 debug 标识保持一致；dev 装配包使用 dev 标识。
 const DESKTOP_IDENTIFIER_BASE = 'com.fastwindow.euclicodefactoryconsole.dev'
 
 const requiredEnv = name => {
@@ -136,7 +136,6 @@ async function supervise() {
   })
 
   const control = await waitForControlReady(logPath)
-  // CDP 端点与页面目标都必须真正出现，才算 WebView2 已挂载。
   await waitForJson(`http://127.0.0.1:${ctx.cdpPort}/json/list`, { timeoutMs: 60_000 })
 
   writeJsonEvidence(ctx.tempDir, STACK_STATE, {
@@ -210,7 +209,7 @@ async function verify() {
   let finished = false
 
   try {
-    await reporter.step('1/5 WebView2 CDP 与隐藏窗口', async () => {
+    await reporter.step('1/4 WebView2 CDP、内置服务器开箱直连与隐藏窗口', async () => {
       page = await attachPageTarget({
         port: ctx.cdpPort,
         predicate: target => target.type === 'page' && !String(target.url || '').startsWith('devtools://'),
@@ -218,32 +217,40 @@ async function verify() {
       })
       await page.waitForFunction('Boolean(document.querySelector(".cc-shell"))', {
         timeoutMs: 60_000,
-        label: '控制台外壳挂载（Go 侧车连接成功）',
+        label: '控制台外壳挂载（Go 侧车与内置 eucli-cfd 自动启动就绪）',
       })
+      // 无 connection.toml 时自动启动随包内置 eucli-cfd，直接进入总览页，无需手工配置。
+      await page.waitForFunction('document.querySelector(".cc-page__title")?.textContent === "仓库与开发空间"', {
+        timeoutMs: 30_000,
+        label: '开箱即用直接进入总览页',
+      })
+
+      await page.clickByText('.cc-sidebar__item', '连接设置')
       await page.waitForFunction('document.querySelector(".cc-page__title")?.textContent === "连接设置"', {
         timeoutMs: 30_000,
-        label: '未配置连接时进入连接设置页',
+        label: '连接设置页',
       })
-      // 连接页标题先出现、后台状态后返回，先等两段关键文本就位再一次性断言。
-      await page.waitForFunction('document.body?.innerText?.includes("未配置")', {
+      await page.waitForFunction('document.body?.innerText?.includes("内置服务器")', {
         timeoutMs: 30_000,
-        label: '未配置状态文本',
+        label: '连接模式显示内置服务器',
       })
       await page.waitForFunction(
         `document.body?.innerText?.includes(${JSON.stringify(state.dataDir)})`,
         { timeoutMs: 30_000, label: '租约数据目录文本' },
       )
+
+      const builtinServerData = path.join(state.dataDir, 'server')
+      const { profile } = readServiceProfile(builtinServerData)
+      const maskedKey = `${profile.key.slice(0, 4)}${'*'.repeat(8)}`
       const body = await page.bodyText()
-      assert.match(body, /未配置/, '未配置连接时应显示未配置状态')
+      assert.equal(body.includes(profile.key), false, '界面不得泄露内置服务器明文 Key')
+      assert.ok(body.includes(maskedKey), '界面应展示内置服务器打码 Key')
       assert.ok(body.includes(state.dataDir), '本机后台应展示租约数据目录')
 
       const appTree = processTree(state.appPid)
       const appPids = appTree.map(entry => entry.pid)
-      assert.ok(appPids.length >= 2, '桌面应用应有 WebView2 子进程')
+      assert.ok(appPids.length >= 3, '桌面应用应包含 WebView2、Go 侧车与内置 eucli-cfd 子进程')
 
-      // 连续采样，避免启动瞬间短暂闪现被漏过。
-      // 只统计面向用户的窗口：WebView2 输入法覆盖层与 Tao 事件目标窗口带
-      // WS_EX_TOOLWINDOW / WS_EX_NOACTIVATE，不是主窗口，单独记入证据。
       const visible = []
       const excluded = []
       for (let sample = 0; sample < 3; sample += 1) {
@@ -259,12 +266,18 @@ async function verify() {
         'Win32 顶层可见窗口数必须为 0',
       )
 
+      const suffix = process.platform === 'win32' ? '.exe' : ''
       const appProcess = appTree.find(entry => entry.pid === state.appPid)
       assert.equal(appProcess?.path.toLowerCase(), state.appExe.toLowerCase(), '桌面主程序必须来自租约副本')
       const backend = appTree.find(entry => /eucli-code-factory-console-backend/.test(entry.name || entry.path || ''))
       assert.ok(backend, '必须存在真实 Go 后台侧车进程')
-      const expectedBackend = path.join(state.appDir, `eucli-code-factory-console-backend${process.platform === 'win32' ? '.exe' : ''}`)
+      const expectedBackend = path.join(state.appDir, `eucli-code-factory-console-backend${suffix}`)
       assert.equal(backend.path.toLowerCase(), expectedBackend.toLowerCase(), 'Go 侧车必须来自租约内装配副本')
+      const builtinServer = appTree.find(entry => /eucli-cfd(\.exe)?$/i.test(entry.path || entry.name || ''))
+      assert.ok(builtinServer, '必须存在自动拉起的内置 eucli-cfd 进程')
+      const expectedBuiltin = path.join(state.appDir, `eucli-cfd${suffix}`)
+      assert.equal(builtinServer.path.toLowerCase(), expectedBuiltin.toLowerCase(), '内置服务器必须来自租约内装配副本')
+
       const webview = appTree.filter(entry => /msedgewebview2/i.test(entry.name || entry.path || ''))
       assert.ok(webview.length >= 1, 'WebView2 内核进程应存在')
 
@@ -272,6 +285,7 @@ async function verify() {
         appPid: state.appPid,
         appPath: appProcess.path,
         backendPath: backend.path,
+        builtinServerPath: builtinServer.path,
         webviewPids: webview.map(entry => entry.pid),
         visibleWindows: 0,
         excludedHelperWindows: excluded.map(window => ({
@@ -282,7 +296,7 @@ async function verify() {
       })
     })
 
-    await reporter.step('2/5 数据与单实例状态落在租约目录', async () => {
+    await reporter.step('2/4 数据与单实例状态落在租约目录', async () => {
       const singleInstance = singleInstanceStatePath(state.userDataDir, state.identifier)
       assert.equal(fs.existsSync(singleInstance), true, `单实例状态不在租约目录：${singleInstance}`)
       const instanceState = readJsonIfExists(singleInstance)
@@ -297,19 +311,19 @@ async function verify() {
       reporter.fact('isolation', { singleInstance, webviewDir, identifier: state.identifier })
     })
 
-    await reporter.step('3/5 零 console error / 零 pageerror', async () => {
+    await reporter.step('3/4 零 console error / 零 pageerror', async () => {
       assert.equal(page.diagnostics.consoleErrors.length, 0, `控制台错误：${JSON.stringify(page.diagnostics.consoleErrors)}`)
       assert.equal(page.diagnostics.pageErrors.length, 0, `未捕获异常：${JSON.stringify(page.diagnostics.pageErrors)}`)
       assert.equal(page.diagnostics.logErrors.length, 0, `error 级日志：${JSON.stringify(page.diagnostics.logErrors)}`)
       reporter.fact('diagnostics', page.diagnostics.summary())
     })
 
-    await reporter.step('4/5 统一关停并核验进程树与端口', async () => {
+    await reporter.step('4/4 统一关停并核验整树（含内置服务器）与端口', async () => {
       const pids = processTree(state.appPid).map(entry => entry.pid)
       const response = await postControl(state.control, 'close')
       assert.equal(response.status, 200, `控制端点应接受 close：${response.text}`)
       assert.equal(response.json?.ok, true)
-      await waitForPidsGone(pids, { timeoutMs: 20_000, label: '桌面应用进程树' })
+      await waitForPidsGone(pids, { timeoutMs: 20_000, label: '桌面应用与内置服务器进程树' })
       await waitForPortClosed(ctx.cdpPort, { timeoutMs: 15_000, label: 'WebView2 CDP 端口' })
       const singleInstance = singleInstanceStatePath(state.userDataDir, state.identifier)
       assert.equal(fs.existsSync(singleInstance), false, '统一关停后单实例状态应被清理')

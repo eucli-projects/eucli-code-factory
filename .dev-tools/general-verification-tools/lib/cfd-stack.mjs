@@ -7,7 +7,7 @@ import process from 'node:process'
 import { readJsonIfExists, runProcess, sanitizedEnv, spawnLogged, tailFile } from './runtime.mjs'
 import { isPortOpen, terminateProcessTree } from './process-probe.mjs'
 
-const API_VERSION = '4'
+const API_VERSION = '5'
 const VERSION_HEADER = 'X-Eucli-Api-Version'
 
 /** 租约内需要的全部可执行文件；缺失时立即失败。 */

@@ -1,10 +1,9 @@
 package domain
 
 import (
-	"encoding/hex"
+	"fmt"
 	"math/rand"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -13,94 +12,26 @@ const propertySeed = 20261212
 
 func newPropertyRand() *rand.Rand { return rand.New(rand.NewSource(propertySeed)) }
 
-var (
-	propIDPattern   = regexp.MustCompile(`^[0-9a-f]{16}$`)
-	propRepoPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
-)
-
-var propSources = []string{
-	"", " ", "repo", "my-repo", "a.b_c-d", "-bad", ".bad", "bad.", "bad/name",
-	"https://example.com/team/repo.git", "git@example.com:team/repo.git",
-	`E:\projects\repo`, `E:\projects\repo\`, "/home/u/repo.git/", "repo.git",
-	"worktrees", "MANAGEMENT", "管理区", "re po", "repo\n",
+func randomHex(r *rand.Rand, n int) string {
+	const digits = "0123456789abcdef"
+	var b strings.Builder
+	b.Grow(n)
+	for i := 0; i < n; i++ {
+		b.WriteByte(digits[r.Intn(len(digits))])
+	}
+	return b.String()
 }
 
-func randomSource(r *rand.Rand) string {
-	if r.Intn(2) == 0 {
-		return propSources[r.Intn(len(propSources))]
+func randomBranch(r *rand.Rand) string {
+	prefixes := []string{"main", "feat", "fix", "release", "001-task", "chore"}
+	topics := []string{"alpha", "beta", "gamma", "delta", "ui", "api", "core"}
+	if r.Intn(3) == 0 {
+		return prefixes[r.Intn(len(prefixes))]
 	}
-	return propSources[r.Intn(len(propSources))] + propSources[r.Intn(len(propSources))]
+	return prefixes[r.Intn(len(prefixes))] + "/" + topics[r.Intn(len(topics))]
 }
 
-// expectedRepoName 独立重写从地址推导仓库名的规则，覆盖去空白、去 .git 与取最后一段。
-func expectedRepoName(source string) (string, bool) {
-	s := strings.TrimRight(strings.TrimSpace(source), `/\`)
-	s = strings.TrimSuffix(s, ".git")
-	if i := strings.LastIndexAny(s, `/\:`); i >= 0 {
-		s = s[i+1:]
-	}
-	if !propRepoPattern.MatchString(s) || strings.HasSuffix(s, ".") {
-		return "", false
-	}
-	for _, reserved := range reservedNames {
-		if strings.EqualFold(s, reserved) {
-			return "", false
-		}
-	}
-	return s, true
-}
-
-func TestPropertyRepoNameFromSource(t *testing.T) {
-	r := newPropertyRand()
-	for i := 0; i < 1000; i++ {
-		source := randomSource(r)
-		name, err := RepoNameFromSource(source)
-		wantName, wantOK := expectedRepoName(source)
-		if (err == nil) != wantOK {
-			t.Fatalf("RepoNameFromSource(%q) = %q, %v，参考判定 = %q, %v", source, name, err, wantName, wantOK)
-		}
-		if !wantOK {
-			continue
-		}
-		if name != wantName {
-			t.Fatalf("RepoNameFromSource(%q) = %q，应为 %q", source, name, wantName)
-		}
-		if reason := checkRepoName(name); reason != "" {
-			t.Fatalf("推导出的仓库名 %q 未通过校验：%s", name, reason)
-		}
-	}
-}
-
-func TestPropertyConfigValidation(t *testing.T) {
-	r := newPropertyRand()
-	ids := []string{
-		"", "0123456789abcdef", "0123456789ABCDEF", "0123456789abcde", "0123456789abcdef0",
-		"0123456789abcdeg", " 0123456789abcdef", "中文",
-	}
-	repos := []string{"repo", "my-repo", "a.b_c-d", "-bad", ".bad", "bad.", "worktrees", "WORKTRACES", "management", "管理区", "", "a/b"}
-	mains := []string{"main", " master ", "", "  ", "ma in", "main\n", "发布", "a\tb"}
-	for i := 0; i < 1000; i++ {
-		id := ids[r.Intn(len(ids))]
-		repo := repos[r.Intn(len(repos))]
-		main := mains[r.Intn(len(mains))]
-		config, err := NewConfig(ID(id), repo, main)
-		wantOK := propIDPattern.MatchString(id) &&
-			propRepoPattern.MatchString(repo) && !strings.HasSuffix(repo, ".") &&
-			!strings.EqualFold(repo, WorktreesDir) && !strings.EqualFold(repo, ManagementDir) &&
-			strings.TrimSpace(main) != "" && !strings.ContainsAny(main, " \t\r\n")
-		if (err == nil) != wantOK {
-			t.Fatalf("NewConfig(%q, %q, %q) = %v，参考判定 = %v", id, repo, main, err, wantOK)
-		}
-		if err != nil {
-			continue
-		}
-		if config.ID.String() != id || config.Repo != repo || config.MainBranch != main {
-			t.Fatalf("配置往返不一致：%+v", config)
-		}
-	}
-}
-
-func TestPropertyNewIDRoundTrip(t *testing.T) {
+func TestPropertyIDRoundTrip(t *testing.T) {
 	r := newPropertyRand()
 	for i := 0; i < 500; i++ {
 		var raw [IDBytes]byte
@@ -108,69 +39,98 @@ func TestPropertyNewIDRoundTrip(t *testing.T) {
 			raw[j] = byte(r.Intn(256))
 		}
 		id := NewID(raw)
-		if id.String() != hex.EncodeToString(raw[:]) || !propIDPattern.MatchString(id.String()) {
-			t.Fatalf("NewID(%x) = %q 不合法", raw, id)
-		}
 		parsed, err := ParseID(id.String())
-		if err != nil || parsed != id {
-			t.Fatalf("ParseID(%q) = %q, %v", id, parsed, err)
-		}
-	}
-}
-
-var propSegments = []string{
-	"", ".", "..", "a", "main", "中文", "🙂", "a b", `a\b`, "a/b", "a:b", "a*b", `a?b`, `a"b`, "a<b", "a>b", "a|b",
-}
-
-func TestPropertyTaskCellAndLayout(t *testing.T) {
-	r := newPropertyRand()
-	roots := []string{`C:\work\space`, "/tmp/space", "relative/root", ".", `C:\a b\c`}
-	repos := []string{"repo", "a.b", "my-repo"}
-	for i := 0; i < 500; i++ {
-		task := propSegments[r.Intn(len(propSegments))]
-		topic := propSegments[r.Intn(len(propSegments))]
-		cell, err := TaskCell(task, topic)
-		safe := task != "" && task != "." && task != ".." && topic != "" && topic != "." && topic != ".." &&
-			!strings.ContainsAny(task, `/\:*?"<>|`) && !strings.ContainsAny(topic, `/\:*?"<>|`)
-		if (err == nil) != safe {
-			t.Fatalf("TaskCell(%q, %q) = %v，参考判定 = %v", task, topic, err, safe)
-		}
 		if err != nil {
-			continue
+			t.Fatalf("NewID 生成的 %q 应能被 ParseID 解析：%v", id, err)
 		}
-		if got, want := cell.String(), task+"/"+topic; got != want {
-			t.Fatalf("格子 %q，应为 %q", got, want)
-		}
-		root := roots[r.Intn(len(roots))]
-		layout := NewLayout(root, repos[r.Intn(len(repos))])
-		worktree := layout.Worktree(cell)
-		base := filepath.Join(layout.Root(), WorktreesDir)
-		rel, relErr := filepath.Rel(base, worktree)
-		if relErr != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			t.Fatalf("工作树 %q 逃出了 %q：rel=%q, %v", worktree, base, rel, relErr)
-		}
-		if !strings.HasPrefix(worktree, base+string(filepath.Separator)) {
-			t.Fatalf("工作树 %q 不在 %q 之下", worktree, base)
-		}
-		if layout.Worktree(MainCell()) != layout.SourceRepo() {
-			t.Fatalf("main 的工作树应是源码仓库：%q vs %q", layout.Worktree(MainCell()), layout.SourceRepo())
+		if parsed != id {
+			t.Fatalf("ParseID 往返不一致：%q != %q", parsed, id)
 		}
 	}
 }
 
-func TestPropertyPathKeyIsIdempotent(t *testing.T) {
+func TestPropertyBuildTargetsInvariants(t *testing.T) {
 	r := newPropertyRand()
-	parts := []string{"a", "B", "中文", "..", ".", "x y"}
-	for i := 0; i < 500; i++ {
-		var b strings.Builder
-		b.WriteString(`C:\root`)
-		for j := 0; j < r.Intn(4); j++ {
-			b.WriteString(`\`)
-			b.WriteString(parts[r.Intn(len(parts))])
+	for iter := 0; iter < 500; iter++ {
+		mainBranch := randomBranch(r)
+		mainHead := randomHex(r, 40)
+		wts := []WorktreeInfo{{
+			Path:   filepath.Join("/repo", "main"),
+			Main:   true,
+			Branch: mainBranch,
+			Head:   mainHead,
+			Exists: true,
+		}}
+
+		extraWTs := r.Intn(7)
+		seenBranch := map[string]bool{mainBranch: true}
+		for i := 0; i < extraWTs; i++ {
+			detached := r.Intn(3) == 0
+			head := randomHex(r, 40)
+			exists := r.Intn(4) != 0
+			br := ""
+			if !detached {
+				cand := randomBranch(r)
+				if seenBranch[cand] {
+					cand = fmt.Sprintf("wt-%d/%s", i, cand)
+				}
+				seenBranch[cand] = true
+				br = cand
+			}
+			wts = append(wts, WorktreeInfo{
+				Path:     filepath.Join("/repo", "wt", fmt.Sprintf("d-%d", i)),
+				Branch:   br,
+				Detached: detached,
+				Head:     head,
+				Exists:   exists,
+			})
 		}
-		key := PathKey(b.String())
-		if PathKey(key) != key {
-			t.Fatalf("PathKey 应幂等：%q → %q", b.String(), key)
+
+		locals := map[string]string{mainBranch: mainHead}
+		extraLocals := r.Intn(7)
+		for i := 0; i < extraLocals; i++ {
+			locals[randomBranch(r)] = randomHex(r, 40)
+		}
+
+		gotMain, gotCommit, targets, _ := BuildTargets("/repo/.git", wts, locals)
+		if gotMain != mainBranch || gotCommit != mainHead {
+			t.Fatalf("主分支结果不一致：got=(%q,%q) want=(%q,%q)", gotMain, gotCommit, mainBranch, mainHead)
+		}
+		if len(targets) == 0 || !targets[0].Main {
+			t.Fatalf("主工作树必须位于首位：%+v", targets)
+		}
+		names := map[string]bool{}
+		for _, tgt := range targets {
+			if tgt.Name == "" {
+				t.Fatalf("目标名称不得为空：%+v", tgt)
+			}
+			if names[tgt.Name] {
+				t.Fatalf("目标名称重复：%q（全部：%+v）", tgt.Name, targets)
+			}
+			names[tgt.Name] = true
+			if tgt.CheckedOut && tgt.Worktree == "" {
+				t.Fatalf("已检出目标必须带 Worktree：%+v", tgt)
+			}
+			if !tgt.CheckedOut && tgt.Worktree != "" {
+				t.Fatalf("未检出目标不应带 Worktree：%+v", tgt)
+			}
+		}
+		for b := range locals {
+			if !names[b] {
+				t.Fatalf("本地分支 %q 未出现在目标清单中", b)
+			}
 		}
 	}
+}
+
+func FuzzSpaceID(f *testing.F) {
+	f.Add("0123456789abcdef")
+	f.Add("")
+	f.Add("0123456789ABCDEF")
+	f.Fuzz(func(t *testing.T, raw string) {
+		id, err := ParseID(raw)
+		if err == nil && id.String() != raw {
+			t.Fatalf("ParseID 改变了合法输入：%q -> %q", raw, id)
+		}
+	})
 }

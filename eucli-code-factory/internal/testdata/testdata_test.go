@@ -124,20 +124,6 @@ func TestApplyDirtyRejectsNonRepo(t *testing.T) {
 	}
 }
 
-func TestAdapterScenarioWritesManifest(t *testing.T) {
-	result, err := Build(Options{Root: t.TempDir(), BranchCount: 1}, "adapter")
-	if err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(filepath.Join(result.Repo, ".dev-tools/adapter.toml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(data), "contract = 4") || !strings.Contains(string(data), "{{port.web}}") {
-		t.Fatalf("适配器内容不对：%s", data)
-	}
-}
-
 func TestBuildRejectsUnknownScenario(t *testing.T) {
 	if _, err := Build(Options{Root: t.TempDir()}, "nope"); err == nil {
 		t.Fatal("未知场景应报错")

@@ -53,7 +53,9 @@ jobs:
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: eucli-cf-console/src-tauri
+          workspaces: |
+            eucli-cf-console/src-tauri
+            eucli-cfd-gitview
 
       - name: Install console dependencies
         run: pnpm --dir eucli-cf-console install --frozen-lockfile
@@ -98,6 +100,19 @@ jobs:
               const stat = fs.statSync(zipPath);
               if (!stat.isFile() || stat.size === 0) {
                 throw new Error(`Packaged ZIP is empty or not a file: ${zipPath}`);
+              }
+
+              const pkgDir = path.resolve("eucli-cf-console", "dist-app", "v5-windows", "package");
+              for (const bin of [
+                "eucli-code-factory-console.exe",
+                "eucli-code-factory-console-backend.exe",
+                "eucli-cfd.exe",
+                "eucli-cfd-gitview.exe",
+              ]) {
+                const binPath = path.join(pkgDir, bin);
+                if (!fs.existsSync(binPath) || fs.statSync(binPath).size === 0) {
+                  throw new Error(`Packaged directory missing bundled binary: ${binPath}`);
+                }
               }
 
               const outDir = path.resolve("release-raw-artifact");

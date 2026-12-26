@@ -1,14 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {
-  feedbackKindLabel,
-  feedbackStatusLabel,
-  formatTime,
-  prStatusLabel,
-  prStatusTone,
-  shortCommit,
-  spaceName,
-} from './format.ts'
+import { formatTime, shortCommit, spaceKindLabel, spaceName } from './format.ts'
 
 test('formatTime 把合法时间格式化成本地 MM-DD HH:mm:ss', () => {
   const iso = new Date(2026, 10, 19, 9, 5, 7).toISOString()
@@ -35,23 +27,8 @@ test('spaceName 取路径最后一段，兼容两种分隔符与末尾分隔符'
   assert.equal(spaceName(''), '')
 })
 
-test('反馈标签覆盖全部取值', () => {
-  assert.equal(feedbackKindLabel('pain'), '卡手')
-  assert.equal(feedbackKindLabel('bug'), '缺陷')
-  assert.equal(feedbackKindLabel('idea'), '想法')
-  assert.equal(feedbackKindLabel('doc'), '文档')
-
-  assert.equal(feedbackStatusLabel('open'), '待处理')
-  assert.equal(feedbackStatusLabel('resolved'), '已解决')
-  assert.equal(feedbackStatusLabel('dismissed'), '已驳回')
-})
-
-test('PR 状态文案与色调覆盖全部取值', () => {
-  assert.equal(prStatusLabel('open'), '待处理')
-  assert.equal(prStatusLabel('merged'), '已合并')
-  assert.equal(prStatusLabel('closed'), '已关闭')
-
-  assert.equal(prStatusTone('open'), 'warn')
-  assert.equal(prStatusTone('merged'), 'ok')
-  assert.equal(prStatusTone('closed'), 'neutral')
+test('spaceKindLabel 覆盖全部形态与缺省值', () => {
+  assert.equal(spaceKindLabel('dev-space'), '开发空间')
+  assert.equal(spaceKindLabel('repo'), 'Git 仓库')
+  assert.equal(spaceKindLabel(undefined), '未探测')
 })

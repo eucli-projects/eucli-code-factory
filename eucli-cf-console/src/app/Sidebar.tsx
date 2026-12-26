@@ -1,13 +1,9 @@
 import * as React from 'react'
 import type { Route } from './route.ts'
 
-type SidebarItem = { page: 'overview' | 'feedback' | 'guides' | 'connection'; label: string }
+type SidebarItem = { page: 'overview' | 'connection'; label: string }
 
-const MAIN_ITEMS: SidebarItem[] = [
-  { page: 'overview', label: '总览' },
-  { page: 'feedback', label: '体系反馈' },
-  { page: 'guides', label: '指南' },
-]
+const MAIN_ITEMS: SidebarItem[] = [{ page: 'overview', label: '总览' }]
 
 const TAIL_ITEM: SidebarItem = { page: 'connection', label: '连接设置' }
 

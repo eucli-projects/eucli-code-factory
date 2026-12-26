@@ -23,6 +23,9 @@ test('应用清单源位于应用根目录且可完整装载', async () => {
   assert.deepEqual(Object.keys(config.profiles).sort(), ['dev', 'release'])
   for (const profile of Object.values(config.profiles)) {
     assert.ok(profile.files.some(file => file.to === config.executable))
+    assert.ok(profile.files.some(file => file.to === 'eucli-code-factory-console-backend.exe'))
+    assert.ok(profile.files.some(file => file.to === 'eucli-cfd.exe'))
+    assert.ok(profile.files.some(file => file.to === 'eucli-cfd-gitview.exe'))
   }
 })
 

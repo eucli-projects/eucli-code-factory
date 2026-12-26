@@ -1,4 +1,4 @@
-// 启动配置读取的单测：模板进 git、launch.local.json 被忽略、端口取值与校验。
+// 启动配置读取的单测：模板进 git、launch.local.json 被忽略、示例为合法静态 JSON。
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -15,14 +15,14 @@ test('启动配置模板进 git，本地配置被忽略', () => {
 
   const gitignore = readFileSync(path.join(repoRoot, '.gitignore'), 'utf8')
   assert.match(gitignore, /eucli-cf-console\/launch\/launch\.local\.json/, '本地启动配置必须被 git 忽略')
-
-  const adapter = readFileSync(path.join(repoRoot, '.dev-tools', 'adapter.toml'), 'utf8')
-  assert.match(adapter, /template\s*=\s*"eucli-cf-console\/launch\/launch\.example\.json"/, '适配器应从模板渲染')
-  assert.match(adapter, /target\s*=\s*"eucli-cf-console\/launch\/launch\.local\.json"/, '适配器应产出本地配置')
 })
 
-test('模板带实例名与端口占位', () => {
+test('示例配置为合法 JSON 且不含旧模板占位符', () => {
   const text = readFileSync(path.join(appDir, 'launch', 'launch.example.json'), 'utf8')
-  assert.match(text, /\{\{instance\}\}/, '模板应带 instance 占位')
-  assert.match(text, /\{\{port\.web\}\}/, '模板应带 port.web 占位')
+  assert.doesNotMatch(text, /\{\{[^}]+\}\}/, '不应残留适配器占位符')
+  const parsed = JSON.parse(text)
+  assert.equal(typeof parsed.instance, 'string')
+  assert.ok(parsed.instance.trim().length > 0)
+  assert.equal(typeof parsed.devServerPort, 'number')
+  assert.ok(Number.isInteger(parsed.devServerPort) && parsed.devServerPort > 0)
 })

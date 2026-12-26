@@ -70,12 +70,14 @@ func TestPropertyConnectionViewMasksKey(t *testing.T) {
 	servers := []string{"", "http://127.0.0.1:9371", " https://example.com "}
 	for i := 0; i < 500; i++ {
 		connection := Connection{
+			Mode:   ModeExternal,
 			Server: servers[r.Intn(len(servers))],
 			Key:    keys[r.Intn(len(keys))],
 		}
 		view := connection.View()
-		if view.Configured != (connection.Server != "") {
-			t.Fatalf("Configured = %v，应为 %v", view.Configured, connection.Server != "")
+		wantConfigured := connection.Server != "" && connection.Key != ""
+		if view.Configured != wantConfigured {
+			t.Fatalf("Configured = %v，应为 %v", view.Configured, wantConfigured)
 		}
 		if view.Server != connection.Server {
 			t.Fatalf("Server = %q，应为 %q", view.Server, connection.Server)

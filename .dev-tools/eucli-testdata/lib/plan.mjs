@@ -1,5 +1,5 @@
 // bulk-random 的确定性计划：同一个种子、同一批次、同一规模，永远得到同一份
-// 任务名、分支主题、提交说明与文件内容。空间 ID、提交号与时间戳不参与确定性承诺，
+// 分支名、提交说明与文件内容。空间 ID、提交号与时间戳不参与确定性承诺，
 // 它们是真实服务端运行的自然产物。
 import { createHash } from 'node:crypto'
 
@@ -18,7 +18,7 @@ const NOUNS = [
 
 const TOPICS = [
   'pipeline',
-  'adapter',
+  'viewer',
   'dashboard',
   'storage',
   'search',
@@ -28,8 +28,6 @@ const TOPICS = [
   'metrics',
   'bundle',
 ]
-
-const KINDS = ['pain', 'bug', 'idea', 'doc']
 
 /** mulberry32：小、稳定、可复现的 32 位伪随机数发生器。 */
 export function mulberry32(seed) {
@@ -62,6 +60,8 @@ export function buildBulkPlan({ seed, batch, count }) {
   for (let index = 1; index <= count; index += 1) {
     const slug = `${NOUNS[int(rand, 0, NOUNS.length - 1)]}-${index}`
     const topic = TOPICS[int(rand, 0, TOPICS.length - 1)]
+    const branch = `batch-${batch}/${slug}-${topic}`
+    const worktreeDir = `batch-${batch}-${slug}-${topic}`
     const commitCount = int(rand, 1, 2)
     const commits = []
     for (let c = 1; c <= commitCount; c += 1) {
@@ -87,19 +87,13 @@ export function buildBulkPlan({ seed, batch, count }) {
         files,
       })
     }
-    const kind = KINDS[int(rand, 0, KINDS.length - 1)]
-    const feedbackStatus = index % 5 === 0 ? 'dismissed' : index % 3 === 0 ? 'resolved' : 'open'
     entries.push({
       index,
       slug,
       topic,
+      branch,
+      worktreeDir,
       commits,
-      feedback: {
-        kind,
-        status: feedbackStatus,
-        title: `批量反馈 ${batch}-${String(index).padStart(2, '0')}：${topic}`,
-        detail: `第 ${batch} 批第 ${index} 条由固定种子 ${seed} 生成，用于压力数据核对。`,
-      },
     })
   }
   const digest = sha256(JSON.stringify({ seed, batch, count, entries }))
@@ -112,9 +106,8 @@ function byCodeUnit(a, b) {
 }
 
 /** 对已生成的数据做内容摘要，排除空间 ID、提交号与时间戳。 */
-export function contentDigest({ tasks, branches, feedbacks }) {
+export function contentDigest({ branches }) {
   const normalized = {
-    tasks: [...tasks].sort(byCodeUnit),
     branches: branches
       .map(branch => ({
         name: branch.name,
@@ -124,9 +117,6 @@ export function contentDigest({ tasks, branches, feedbacks }) {
         })),
       }))
       .sort((a, b) => byCodeUnit(a.name, b.name)),
-    feedbacks: feedbacks
-      .map(item => ({ kind: item.kind, status: item.status, title: item.title, detail: item.detail }))
-      .sort((a, b) => byCodeUnit(a.title, b.title)),
   }
   return sha256(JSON.stringify(normalized))
 }

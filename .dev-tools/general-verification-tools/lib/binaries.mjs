@@ -217,7 +217,9 @@ function consoleAppSources(repoRoot) {
     path.join(repoRoot, 'eucli-cf-console', 'src'),
     path.join(repoRoot, 'eucli-cf-console', 'src-tauri', 'src'),
     path.join(repoRoot, 'eucli-code-factory', 'cmd', 'eucli-cf-console'),
-    path.join(repoRoot, 'eucli-code-factory', 'internal', 'console'),
+    path.join(repoRoot, 'eucli-code-factory', 'cmd', 'eucli-cfd'),
+    path.join(repoRoot, 'eucli-code-factory', 'internal'),
+    path.join(repoRoot, 'eucli-cfd-gitview', 'src'),
   ]
 }
 

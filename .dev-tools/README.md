@@ -2,15 +2,14 @@
 
 # .dev-tools：开发工具与验证原子
 
-本目录收纳仓库自身的开发工具，不参与 `eucli-cfd`、`eucli-cf` 与 `eucli-cf-console` 后台的运行时：开分支时生效的适配器清单、发版打包工具、统一测试数据生成器，以及跨组件的静态与实机验证工具。
+本目录收纳仓库自身的开发工具，不参与 `eucli-cfd`、`eucli-cf` 与 `eucli-cf-console` 后台的运行时：CLI 发版与版本管理工具、统一测试数据生成器，以及跨组件的静态与实机验证工具。
 
 ## 内容
 
 | 路径 | 用途 |
 | --- | --- |
-| [adapter.toml](adapter.toml) | 适配器契约 4 清单：开分支时改写哪些文件，注入哪些分支、实例与端口变量 |
-| [eucli-testdata/README.md](eucli-testdata/README.md) | 统一测试数据生成器：基底服务数据 + 固定 Git 场景 + 真实服务端状态 + 批量随机 + 故障样本，支持 `list`/`generate`/`--append`/`--reset` |
-| [release/eucli-cfd/README.md](release/eucli-cfd/README.md) | `eucli-cfd` 与 `eucli-cfd-gitview` 的正式构建、基础包打包与版本号管理 |
+| [eucli-testdata/README.md](eucli-testdata/README.md) | 统一测试数据生成器：基底服务数据 + 固定 Git 场景 + 双形态登记状态 + 批量多工作树 + 故障样本，支持 `list`/`generate`/`--append`/`--reset` |
+| [release/eucli-cfd/README.md](release/eucli-cfd/README.md) | `eucli-cf` CLI 的正式构建校验与体系仓库版本号管理 |
 | [general-verification-tools/README.md](general-verification-tools/README.md) | 通用验证工具：静态检查、密钥扫描、属性/模糊测试聚合、`eucli-inst` 租约内的服务端/CLI/GitView、两档控制台与测试数据端到端验证，以及根 `eucli-run.json` 的薄串行动作编排 |
 
 ## 与 eucli-run.json 的关系

@@ -1,7 +1,7 @@
 {
   "id": "eucli-cf",
   "name": "eucli-cf",
-  "description": "eucli-code-factory 的命令行客户端：开分支、端口、PR 看板、指南与体系反馈",
+  "description": "eucli-code-factory 的命令行客户端：仓库与开发空间登记、只读分支与 Git 查询",
   "versionSource": "release.json",
   "package": {
     "windowsExecutable": "eucli-cf.exe"

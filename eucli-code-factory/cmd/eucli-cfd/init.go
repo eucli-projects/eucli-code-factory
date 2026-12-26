@@ -11,19 +11,17 @@ import (
 	"eucli-code-factory/internal/infra/httpapi"
 	"eucli-code-factory/internal/infra/serviceprofile"
 	"eucli-code-factory/internal/infra/store"
-	port "eucli-code-factory/internal/port/domain"
 )
 
 // 首次自动初始化使用的默认口径，与 setup 的默认参数一致。
 const defaultListen = "127.0.0.1:9371"
 
-// listenPort 从监听地址取出端口：端口与钥匙一起进服务画像，是运行期的唯一权威。
 func listenPort(listen string) int {
-	_, port, err := net.SplitHostPort(listen)
+	_, p, err := net.SplitHostPort(listen)
 	if err != nil {
 		return 0
 	}
-	value, err := strconv.Atoi(port)
+	value, err := strconv.Atoi(p)
 	if err != nil {
 		return 0
 	}
@@ -53,24 +51,20 @@ func setup(args []string) error {
 		"data":   resolved,
 		"server": "http://" + initialized.Listen,
 		"key":    initialized.Key,
-		"note":   "Key 由服务画像承载，平台可在连接信息中查看；客户端用 eucli-cf client set key 配置",
+		"note":   "Key 保存在数据目录的 service-profile.json 中；客户端可用 eucli-cf client set key 配置",
 	})
 }
 
-// initialization 是一次初始化的输入；Listen 只取端口，监听地址固定本机回环。
 type initialization struct {
 	Listen string
 }
 
-// initialized 是一次初始化的结果。
 type initialized struct {
 	Listen string
 	Key    string
 }
 
 // initialize 生成服务画像与服务器配置，是首次启动的唯一初始化入口。
-//
-// 画像与配置都是新建文件，先全部校验再落盘，避免留下半套数据。
 func initialize(dir string, in initialization) (initialized, error) {
 	if err := httpapi.ValidateListen(in.Listen); err != nil {
 		return initialized{}, err
@@ -86,7 +80,7 @@ func initialize(dir string, in initialization) (initialized, error) {
 	if err := serviceprofile.Save(dir, serviceprofile.Profile{Port: listenOn, Key: key}); err != nil {
 		return initialized{}, err
 	}
-	if err := store.NewServerData(dir).SaveServerConfig(store.ServerConfig{Ports: port.DefaultRange()}); err != nil {
+	if err := store.NewServerData(dir).SaveServerConfig(store.ServerConfig{}); err != nil {
 		return initialized{}, err
 	}
 	return initialized{Listen: fmt.Sprintf("127.0.0.1:%d", listenOn), Key: key}, nil

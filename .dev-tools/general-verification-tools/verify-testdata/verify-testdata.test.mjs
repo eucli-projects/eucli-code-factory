@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test, { after } from 'node:test'
 
+import { SCHEMA } from '../../eucli-testdata/lib/catalog.mjs'
 import {
   bulkSummary,
   compareFaultHashes,
@@ -28,7 +29,7 @@ function makeDataset(root) {
   fs.mkdirSync(path.join(root, 'server'), { recursive: true })
   writeJson(path.join(root, '.eucli-testdata.json'), {
     generator: 'eucli-testdata',
-    schema: 1,
+    schema: SCHEMA,
     seed: 1,
     count: 1,
     upstreams: {},
@@ -41,12 +42,7 @@ function makeDataset(root) {
           count: 2,
           planDigest: 'plan-a',
           contentDigest: 'content-a',
-          tasks: ['002-b', '001-a'],
-          branches: [{ name: '002-b/x' }, { name: '001-a/y' }],
-          feedbacks: [
-            { kind: 'bug', status: 'open', title: 'b' },
-            { kind: 'idea', status: 'resolved', title: 'a' },
-          ],
+          branches: [{ name: 'batch-1/b' }, { name: 'batch-1/a' }],
         },
       ],
     },
@@ -61,7 +57,7 @@ test('loadDataset 只接受本生成器标记', () => {
 
   const foreign = path.join(tempRoot, 'foreign')
   fs.mkdirSync(foreign)
-  writeJson(path.join(foreign, '.eucli-testdata.json'), { generator: 'other', schema: 1 })
+  writeJson(path.join(foreign, '.eucli-testdata.json'), { generator: 'other', schema: SCHEMA })
   assert.throws(() => loadDataset(foreign), /不是 eucli-testdata 数据集/)
 
   const absent = path.join(tempRoot, 'absent')
@@ -74,18 +70,16 @@ test('bulkSummary 只保留确定性相关字段并排序', () => {
   makeDataset(out)
   const summary = bulkSummary(loadDataset(out))
   assert.equal(summary.length, 1)
-  assert.deepEqual(summary[0].tasks, ['002-b', '001-a'])
-  assert.deepEqual(summary[0].branches, ['001-a/y', '002-b/x'])
-  assert.deepEqual(summary[0].feedbacks, ['bug:open:b', 'idea:resolved:a'])
-  summary[0].tasks.push('mutated')
-  assert.equal(loadDataset(out).bulkRandom.batches[0].tasks.length, 2, '摘要副本不得污染原数据')
+  assert.deepEqual(summary[0].branches, ['batch-1/a', 'batch-1/b'])
+  summary[0].branches.push('mutated')
+  assert.equal(loadDataset(out).bulkRandom.batches[0].branches.length, 2, '摘要副本不得污染原数据')
 })
 
 test('relocateFaultSample 只改副本：端口与 spaces.json 根路径', () => {
   const sample = path.join(tempRoot, 'sample')
   const oldRoot = path.join(sample, 'spaces', 'space-a')
-  fs.mkdirSync(path.join(oldRoot, '.eucli-dev-space'), { recursive: true })
-  fs.writeFileSync(path.join(oldRoot, '.eucli-dev-space', 'eucli-dev-space.toml'), 'format = 2\n')
+  fs.mkdirSync(oldRoot, { recursive: true })
+  fs.writeFileSync(path.join(oldRoot, 'README.md'), '# sample\n')
   writeJson(path.join(sample, 'server', 'service-profile.json'), { port: 1000, key: 'a'.repeat(64) })
   writeJson(path.join(sample, 'server', 'spaces.json'), [{ id: 'id-a', root: oldRoot }])
   const beforeProfile = fs.readFileSync(path.join(sample, 'server', 'service-profile.json'), 'utf8')
@@ -102,7 +96,7 @@ test('relocateFaultSample 只改副本：端口与 spaces.json 根路径', () =>
   assert.equal(profile.key, 'a'.repeat(64))
   const spaces = JSON.parse(fs.readFileSync(path.join(work, 'server', 'spaces.json'), 'utf8'))
   assert.equal(spaces[0].root, path.join(work, 'spaces', 'space-a'))
-  assert.ok(fs.existsSync(path.join(spaces[0].root, '.eucli-dev-space', 'eucli-dev-space.toml')))
+  assert.ok(fs.existsSync(path.join(spaces[0].root, 'README.md')))
   assert.equal(fs.readFileSync(path.join(sample, 'server', 'service-profile.json'), 'utf8'), beforeProfile)
   assert.equal(relocated.profile.port, 4321)
 
@@ -119,24 +113,24 @@ test('relocateFaultSample 只改副本：端口与 spaces.json 根路径', () =>
 
 test('compareFaultHashes 检出修改、缺失与新增文件', () => {
   const root = path.join(tempRoot, 'hashes')
-  fs.mkdirSync(path.join(root, 'corrupt-adapter', 'contract-2', '.git'), { recursive: true })
-  fs.writeFileSync(path.join(root, 'corrupt-adapter', 'contract-2', 'adapter.toml'), 'contract = 2\n')
-  fs.writeFileSync(path.join(root, 'corrupt-adapter', 'contract-2', '.git', 'HEAD'), 'ignored\n')
+  fs.mkdirSync(path.join(root, 'corrupt-space', 'not-a-repo', '.git'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'corrupt-space', 'not-a-repo', 'CORRUPT_NOTE.txt'), 'broken\n')
+  fs.writeFileSync(path.join(root, 'corrupt-space', 'not-a-repo', '.git', 'HEAD'), 'ignored\n')
   const declared = hashFaultTree(root)
   assert.equal(Object.keys(declared).length, 1)
   assert.equal(compareFaultHashes(root, declared).ok, true)
 
-  const target = path.join(root, 'corrupt-adapter', 'contract-2', 'adapter.toml')
-  fs.writeFileSync(target, 'contract = 4\n')
+  const target = path.join(root, 'corrupt-space', 'not-a-repo', 'CORRUPT_NOTE.txt')
+  fs.writeFileSync(target, 'modified\n')
   const changed = compareFaultHashes(root, declared)
   assert.equal(changed.ok, false)
-  assert.deepEqual(changed.changed, ['corrupt-adapter/contract-2/adapter.toml'])
+  assert.deepEqual(changed.changed, ['corrupt-space/not-a-repo/CORRUPT_NOTE.txt'])
 
-  fs.writeFileSync(target, 'contract = 2\n')
+  fs.writeFileSync(target, 'broken\n')
   fs.writeFileSync(path.join(root, 'extra.txt'), 'x')
   assert.deepEqual(compareFaultHashes(root, declared).extra, ['extra.txt'])
 
   fs.rmSync(path.join(root, 'extra.txt'))
   fs.rmSync(target)
-  assert.deepEqual(compareFaultHashes(root, declared).missing, ['corrupt-adapter/contract-2/adapter.toml'])
+  assert.deepEqual(compareFaultHashes(root, declared).missing, ['corrupt-space/not-a-repo/CORRUPT_NOTE.txt'])
 })

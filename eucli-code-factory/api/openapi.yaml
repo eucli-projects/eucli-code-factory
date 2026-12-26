@@ -3,11 +3,12 @@ info:
   title: eucli-code-factory
   description: |
     eucli-cfd（服务器）与客户端之间的接口约定，是两者之间接口的唯一定义。
+    定位为多分支仓库登记与只读 Git 查看服务，支持登记 xxx-dev-space 多分支目录与普通本地 Git 仓库。
     每个请求都必须携带：
     - Authorization: Bearer <Key>
     - X-Eucli-Api-Version: 接口版本（见 internal/api 中的 APIVersion）
     出错时返回 Error，error 字段说明原因。
-  version: "4"
+  version: "5"
 security:
   - bearerAuth: []
 paths:
@@ -25,36 +26,20 @@ paths:
   /v1/spaces:
     get:
       operationId: listSpaces
-      summary: 列出已登记的开发空间
+      summary: 列出已登记的开发空间与 Git 仓库
       responses:
         "200":
-          description: 已登记的开发空间
+          description: 已登记的仓库列表
           content:
             application/json:
               schema:
                 type: array
                 items: { $ref: "#/components/schemas/Registration" }
         default: { $ref: "#/components/responses/Error" }
-  /v1/spaces/init:
-    post:
-      operationId: initSpace
-      summary: 创建开发空间并登记
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/InitRequest" }
-      responses:
-        "201":
-          description: 已创建并登记的开发空间
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Registration" }
-        default: { $ref: "#/components/responses/Error" }
   /v1/spaces/register:
     post:
       operationId: registerSpace
-      summary: 登记已有的开发空间
+      summary: 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库
       requestBody:
         required: true
         content:
@@ -70,7 +55,7 @@ paths:
   /v1/spaces/{id}:
     delete:
       operationId: unregisterSpace
-      summary: 取消登记，不删除开发空间
+      summary: 取消登记，不删除磁盘上的仓库或开发空间
       parameters:
         - $ref: "#/components/parameters/SpaceID"
       responses:
@@ -80,7 +65,7 @@ paths:
   /v1/spaces/{id}/status:
     get:
       operationId: spaceStatus
-      summary: 开发空间的状态
+      summary: 已登记开发空间或仓库的只读状态（主分支、全部工作树与本地分支）
       parameters:
         - $ref: "#/components/parameters/SpaceID"
       responses:
@@ -93,7 +78,7 @@ paths:
   /v1/resolve:
     post:
       operationId: resolve
-      summary: 确定目录所在的开发空间与位置
+      summary: 确定目录所在的已登记仓库/开发空间与位置
       requestBody:
         required: true
         content:
@@ -106,187 +91,15 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Location" }
         default: { $ref: "#/components/responses/Error" }
-  /v1/spaces/{id}/branches/open:
-    post:
-      operationId: openBranch
-      summary: 从 main 当前提交开分支：按适配器预检，分配端口，创建工作树并改写文件
-      parameters:
-        - $ref: "#/components/parameters/SpaceID"
-      requestBody: { $ref: "#/components/requestBodies/Branch" }
-      responses:
-        "201":
-          description: 已开出的分支
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/OpenedBranch" }
-        default: { $ref: "#/components/responses/Error" }
-  /v1/spaces/{id}/branches/retire:
-    post:
-      operationId: retireBranch
-      summary: 退役分支：强制删除工作树与本地分支，注销登记并释放端口
-      parameters:
-        - $ref: "#/components/parameters/SpaceID"
-      requestBody: { $ref: "#/components/requestBodies/Branch" }
-      responses:
-        "200":
-          description: 已退役的分支
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/RetiredBranch" }
-        default: { $ref: "#/components/responses/Error" }
-  /v1/spaces/{id}/branches/ports/refresh:
-    post:
-      operationId: refreshPorts
-      summary: 刷新单个分支的端口：换掉被占用的、补齐缺少的、释放不再使用的，并重新改写文件
-      parameters:
-        - $ref: "#/components/parameters/SpaceID"
-      requestBody: { $ref: "#/components/requestBodies/Branch" }
-      responses:
-        "200":
-          description: 刷新结果
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/RefreshedPorts" }
-        default: { $ref: "#/components/responses/Error" }
-  /v1/spaces/{id}/prs:
-    get:
-      operationId: listPRs
-      summary: 列出开发空间的 PR（按编号倒序）
-      parameters:
-        - $ref: "#/components/parameters/SpaceID"
-        - name: status
-          in: query
-          required: false
-          description: open（缺省）、merged、closed 或 all
-          schema: { type: string, enum: [open, merged, closed, all] }
-        - name: branch
-          in: query
-          required: false
-          description: 可选，只看指定分支的 PR
-          schema: { type: string }
-      responses:
-        "200":
-          description: PR 列表
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/PullRequestList" }
-        default: { $ref: "#/components/responses/Error" }
-    post:
-      operationId: createPR
-      summary: 为分支创建 PR，提交号取分支当前 HEAD（不触发合并）
-      parameters:
-        - $ref: "#/components/parameters/SpaceID"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/CreatePRRequest" }
-      responses:
-        "201":
-          description: 已创建的 PR
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/PullRequest" }
-        default: { $ref: "#/components/responses/Error" }
-  /v1/spaces/{id}/prs/{prId}:
-    get:
-      operationId: getPR
-      summary: 查看单个 PR 详情（prId 支持 PR 编号如 pr-001，也支持按分支名定位）
-      parameters:
-        - $ref: "#/components/parameters/SpaceID"
-        - name: prId
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        "200":
-          description: PR 详情
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/PullRequest" }
-        default: { $ref: "#/components/responses/Error" }
-    patch:
-      operationId: updatePR
-      summary: 更新 PR 的标题、描述、把提交号同步为分支当前 HEAD，或变更状态（merged/closed/open）
-      parameters:
-        - $ref: "#/components/parameters/SpaceID"
-        - name: prId
-          in: path
-          required: true
-          schema: { type: string }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/UpdatePRRequest" }
-      responses:
-        "200":
-          description: 更新后的 PR
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/PullRequest" }
-        default: { $ref: "#/components/responses/Error" }
-  /v1/spaces/{id}/tasks:
-    get:
-      operationId: listTasks
-      summary: 列出开发空间管理区中的任务目录
-      parameters:
-        - $ref: "#/components/parameters/SpaceID"
-        - name: status
-          in: query
-          required: false
-          schema: { type: string, enum: [active, archived, all] }
-      responses:
-        "200":
-          description: 任务列表
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/TaskList" }
-        default: { $ref: "#/components/responses/Error" }
-    post:
-      operationId: createTask
-      summary: 在管理区 tasks 中顺延三位编号创建新任务目录
-      parameters:
-        - $ref: "#/components/parameters/SpaceID"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/CreateTaskRequest" }
-      responses:
-        "201":
-          description: 新建的任务目录
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Task" }
-        default: { $ref: "#/components/responses/Error" }
-  /v1/spaces/{id}/tasks/archive:
-    post:
-      operationId: archiveTask
-      summary: 归档已完结的任务目录到管理区 archive（仍有活跃分支时拒绝）
-      parameters:
-        - $ref: "#/components/parameters/SpaceID"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/ArchiveTaskRequest" }
-      responses:
-        "200":
-          description: 已归档的任务目录
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Task" }
-        default: { $ref: "#/components/responses/Error" }
   /v1/spaces/{id}/gitview/targets:
     get:
       operationId: gitViewTargets
-      summary: 可查看的目标：主分支与已登记分支，各自的工作树与当前提交
+      summary: 可查看的目标：主工作树、其余工作树与未检出的本地分支
       parameters:
         - $ref: "#/components/parameters/SpaceID"
       responses:
         "200":
-          description: 目标列表，主分支在前
+          description: 目标列表，主工作树在前
           content:
             application/json:
               schema: { $ref: "#/components/schemas/GitTargetList" }
@@ -428,89 +241,6 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/GitChanges" }
         default: { $ref: "#/components/responses/Error" }
-  /v1/guides:
-    get:
-      operationId: listGuides
-      summary: 列出服务器内嵌的面向人与 AI 的指南目录
-      responses:
-        "200":
-          description: 指南目录
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/GuideList" }
-        default: { $ref: "#/components/responses/Error" }
-  /v1/guides/{name}:
-    get:
-      operationId: getGuide
-      summary: 获取指定指南的原始 Markdown 全文
-      parameters:
-        - name: name
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        "200":
-          description: 指南全文
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Guide" }
-        default: { $ref: "#/components/responses/Error" }
-  /v1/feedback:
-    get:
-      operationId: listFeedback
-      summary: 列出对本开发体系的反馈记录
-      parameters:
-        - name: status
-          in: query
-          required: false
-          schema: { type: string, enum: [open, resolved, dismissed, all] }
-        - name: kind
-          in: query
-          required: false
-          schema: { type: string, enum: [pain, bug, idea, doc] }
-      responses:
-        "200":
-          description: 反馈列表
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/FeedbackList" }
-        default: { $ref: "#/components/responses/Error" }
-    post:
-      operationId: addFeedback
-      summary: 提交一条对本开发体系的反馈记录
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/AddFeedbackRequest" }
-      responses:
-        "201":
-          description: 已创建的反馈记录
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/FeedbackEntry" }
-        default: { $ref: "#/components/responses/Error" }
-  /v1/feedback/{id}:
-    patch:
-      operationId: updateFeedback
-      summary: 更新反馈记录的处理状态与备注
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/UpdateFeedbackRequest" }
-      responses:
-        "200":
-          description: 更新后的反馈记录
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/FeedbackEntry" }
-        default: { $ref: "#/components/responses/Error" }
 components:
   securitySchemes:
     bearerAuth:
@@ -526,14 +256,8 @@ components:
       name: target
       in: query
       required: true
-      description: 目标名：主分支名或已登记的分支名
+      description: 目标名：分支名或分离头指针目标名
       schema: { type: string }
-  requestBodies:
-    Branch:
-      required: true
-      content:
-        application/json:
-          schema: { $ref: "#/components/schemas/BranchRequest" }
   responses:
     Error:
       description: 错误
@@ -548,33 +272,26 @@ components:
         error: { type: string }
     Ping:
       type: object
-      required: [version, apiVersion, git]
+      required: [version, apiVersion]
       properties:
         version: { type: string, description: 服务器版本 }
         apiVersion: { type: string }
-        git: { type: string, description: 服务器所用 git 的路径与版本 }
+    SpaceKind:
+      type: string
+      enum: [dev-space, repo]
+      description: dev-space 表示 xxx-dev-space 多分支目录布局；repo 表示普通本地 Git 仓库
     Registration:
       type: object
       required: [id, root]
       properties:
         id: { type: string }
         root: { type: string }
-    InitRequest:
-      type: object
-      required: [source, parent]
-      properties:
-        source: { type: string, description: 仓库地址或本地路径 }
-        parent: { type: string, description: 开发空间所在的目录（绝对路径） }
+        kind: { $ref: "#/components/schemas/SpaceKind" }
     PathRequest:
       type: object
       required: [path]
       properties:
         path: { type: string }
-    BranchRequest:
-      type: object
-      required: [branch]
-      properties:
-        branch: { type: string, description: 分支名，如 012-sync-engine/storage }
     Location:
       type: object
       required: [space, area]
@@ -583,234 +300,52 @@ components:
         area:
           type: string
           enum: [source-repo, branch, other]
-        branch: { type: string, description: area 为 branch 时的分支名 }
-    PortAssignment:
-      type: object
-      required: [name, port]
-      properties:
-        name: { type: string, description: 适配器中的端口名 }
-        port: { type: integer }
-    PortChange:
-      type: object
-      required: [name]
-      properties:
-        name: { type: string }
-        old: { type: integer, description: 原端口；新增的端口没有此字段 }
-        new: { type: integer, description: 新端口；释放的端口没有此字段 }
+        branch: { type: string, description: 所在工作树的分支名或目标名（若在工作树内） }
     BranchStatus:
       type: object
-      required: [name, instance, worktree, ports]
+      required: [name, main, checkedOut]
       properties:
-        name: { type: string }
-        instance: { type: string, description: 实例身份 }
-        worktree: { type: string }
-        ports:
-          type: array
-          description: 分支名下的端口，按端口名排列
-          items: { $ref: "#/components/schemas/PortAssignment" }
-    OpenedBranch:
-      type: object
-      required: [branch, instance, worktree, commit, ports, files]
-      properties:
-        branch: { type: string }
-        instance: { type: string, description: 实例身份 }
-        worktree: { type: string }
-        commit: { type: string, description: 分支的起点提交 }
-        ports:
-          type: array
-          items: { $ref: "#/components/schemas/PortAssignment" }
-        files:
-          type: array
-          description: 按适配器改写的文件（相对工作树根）
-          items: { type: string }
-    RetiredBranch:
-      type: object
-      required: [branch, releasedPorts]
-      properties:
-        branch: { type: string }
-        releasedPorts:
-          type: array
-          items: { $ref: "#/components/schemas/PortAssignment" }
-    RefreshedPorts:
-      type: object
-      required: [branch, ports, changes, files]
-      properties:
-        branch: { type: string }
-        ports:
-          type: array
-          description: 刷新后分支名下的端口
-          items: { $ref: "#/components/schemas/PortAssignment" }
-        changes:
-          type: array
-          description: 发生变化的端口
-          items: { $ref: "#/components/schemas/PortChange" }
-        files:
-          type: array
-          description: 按适配器重新改写的文件（相对工作树根）
-          items: { type: string }
+        name: { type: string, description: 分支名或分离头指针目标名 }
+        main: { type: boolean, description: 是否为主工作树 }
+        checkedOut: { type: boolean, description: 是否已检出到磁盘上的工作树 }
+        detached: { type: boolean, description: 工作树是否处于分离头指针状态 }
+        worktree: { type: string, description: 工作树路径（checkedOut 为 true 时有值） }
+        head: { type: string, description: 当前提交号（可读时有值） }
+        problem: { type: string, description: 工作树缺失或读取 HEAD 失败的原因 }
     Status:
       type: object
-      required: [id, root, mainBranch, branches, problems]
+      required: [id, root, kind, repoRoot, mainBranch, branches, problems]
       properties:
         id: { type: string }
         root: { type: string }
-        mainBranch: { type: string }
-        mainCommit: { type: string, description: "主分支当前 HEAD 提交号" }
+        kind: { $ref: "#/components/schemas/SpaceKind" }
+        repoRoot: { type: string, description: 主 Git 仓库工作树目录 }
+        mainBranch: { type: string, description: 主工作树当前分支名（分离头指针时为目标名） }
+        mainCommit: { type: string, description: 主工作树当前 HEAD 提交号 }
         branches:
           type: array
           items: { $ref: "#/components/schemas/BranchStatus" }
         problems:
           type: array
           items: { type: string }
-    CreatePRRequest:
-      type: object
-      required: [branch, title, description]
-      properties:
-        branch: { type: string, description: 分支名，如 012-sync-engine/storage }
-        title: { type: string, description: 简短标题 }
-        description: { type: string, description: 改动说明（支持 Markdown） }
-    UpdatePRRequest:
-      type: object
-      properties:
-        title: { type: string, description: 新标题 }
-        description: { type: string, description: 新改动说明（支持 Markdown） }
-        sync: { type: boolean, description: 为 true 时把 commit 同步为分支当前 HEAD }
-        status: { type: string, enum: [open, merged, closed], description: 目标状态 }
-        note: { type: string, description: 合并或关闭备注 }
-    PullRequest:
-      type: object
-      required: [id, branch, commit, title, description, status, createdAt, updatedAt, branchExists, headMatchesPR]
-      properties:
-        id: { type: string, description: PR 编号，如 pr-001 }
-        branch: { type: string }
-        commit: { type: string, description: 创建或同步 PR 时分支的 HEAD }
-        title: { type: string }
-        description: { type: string }
-        status: { type: string, enum: [open, merged, closed] }
-        note: { type: string }
-        createdAt: { type: string, format: date-time }
-        updatedAt: { type: string, format: date-time }
-        closedAt: { type: string, format: date-time }
-        branchExists: { type: boolean, description: 对应分支当前是否仍在登记表中 }
-        worktree: { type: string, description: 分支工作树路径（分支仍存在时有值） }
-        currentHead: { type: string, description: 分支当前 HEAD 提交号（分支仍存在时有值） }
-        headMatchesPR: { type: boolean, description: 分支当前 HEAD 是否与 PR 记录的 commit 一致 }
-    PullRequestList:
-      type: object
-      required: [items]
-      properties:
-        items:
-          type: array
-          description: PR 列表，按编号倒序
-          items: { $ref: "#/components/schemas/PullRequest" }
-    GuideMeta:
-      type: object
-      required: [name, title, summary, when]
-      properties:
-        name: { type: string, description: 指南短名称，如 mindset、usage、adapter }
-        title: { type: string, description: 指南标题 }
-        summary: { type: string, description: 简要说明 }
-        when: { type: string, description: 建议阅读时机 }
-    GuideList:
-      type: object
-      required: [guides]
-      properties:
-        guides:
-          type: array
-          items: { $ref: "#/components/schemas/GuideMeta" }
-    Guide:
-      type: object
-      required: [name, title, summary, when, content]
-      properties:
-        name: { type: string }
-        title: { type: string }
-        summary: { type: string }
-        when: { type: string }
-        content: { type: string, description: 原始 Markdown 正文 }
-    AddFeedbackRequest:
-      type: object
-      required: [kind, title, detail]
-      properties:
-        kind: { type: string, enum: [pain, bug, idea, doc] }
-        title: { type: string, description: 简短标题 }
-        detail: { type: string, description: 详细说明：当时想做什么、卡在哪里、希望如何改进 }
-        cwd: { type: string, description: 提交时的工作目录，供服务器自动补充空间与分支上下文 }
-        space: { type: string, description: 可选，显式指定开发空间 ID }
-        branch: { type: string, description: 可选，显式指定分支名 }
-    UpdateFeedbackRequest:
-      type: object
-      required: [status]
-      properties:
-        status: { type: string, enum: [open, resolved, dismissed] }
-        note: { type: string, description: 可选的处理备注 }
-    FeedbackEntry:
-      type: object
-      required: [id, createdAt, kind, title, detail, status]
-      properties:
-        id: { type: string }
-        createdAt: { type: string, format: date-time }
-        kind: { type: string, enum: [pain, bug, idea, doc] }
-        title: { type: string }
-        detail: { type: string }
-        status: { type: string, enum: [open, resolved, dismissed] }
-        note: { type: string }
-        resolvedAt: { type: string, format: date-time }
-        spaceId: { type: string }
-        spaceRoot: { type: string }
-        branch: { type: string }
-        serverVersion: { type: string }
-    FeedbackList:
-      type: object
-      required: [items]
-      properties:
-        items:
-          type: array
-          items: { $ref: "#/components/schemas/FeedbackEntry" }
-    CreateTaskRequest:
-      type: object
-      required: [name]
-      properties:
-        name: { type: string, description: 不含编号的任务名（小写字母、数字和连字符），如 sync-engine }
-    ArchiveTaskRequest:
-      type: object
-      required: [task]
-      properties:
-        task: { type: string, description: 完整任务名（含三位编号），如 001-sync-engine }
-    Task:
-      type: object
-      required: [name, number, status, path]
-      properties:
-        name: { type: string, description: 完整任务目录名，如 001-sync-engine }
-        number: { type: integer, description: 三位编号数值 }
-        status: { type: string, enum: [active, archived] }
-        path: { type: string, description: 任务目录路径 }
-        activeBranches:
-          type: array
-          description: 当前尚未收尾的活跃分支名
-          items: { type: string }
-    TaskList:
-      type: object
-      required: [tasks]
-      properties:
-        tasks:
-          type: array
-          items: { $ref: "#/components/schemas/Task" }
     GitTarget:
       type: object
-      required: [name, worktree, main]
+      required: [name, main, checkedOut]
       properties:
-        name: { type: string, description: 分支名 }
-        worktree: { type: string, description: 工作树路径 }
-        main: { type: boolean, description: 是否为主分支 }
+        name: { type: string, description: 分支名或分离头指针目标名 }
+        worktree: { type: string, description: 工作树路径（checkedOut 为 true 时有值） }
+        main: { type: boolean, description: 是否为主工作树 }
+        checkedOut: { type: boolean, description: 是否已检出到工作树 }
+        detached: { type: boolean, description: 是否处于分离头指针状态 }
         head: { type: string, description: 当前提交（可查看时有值） }
-        problem: { type: string, description: 不可查看的原因（工作树缺失、不在该分支上或读不到 HEAD） }
+        problem: { type: string, description: 不可查看的原因（工作树缺失或读不到 HEAD） }
     GitTargetList:
       type: object
       required: [targets]
       properties:
         targets:
           type: array
-          description: 主分支在前，随后是登记分支
+          description: 目标列表：主工作树在前，随后是其余工作树与未检出的本地分支
           items: { $ref: "#/components/schemas/GitTarget" }
     GitCommit:
       type: object

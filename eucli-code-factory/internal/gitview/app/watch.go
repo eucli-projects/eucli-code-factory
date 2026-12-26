@@ -97,13 +97,13 @@ func (w *watches) ensure(ctx context.Context, key watchKey, t gitview.Target) (*
 		w.mu.Unlock()
 		return nil, fmt.Errorf("Git 视图服务已关闭")
 	}
-	if e, ok := w.entries[key]; ok && !e.dead && e.target.Worktree == t.Worktree {
+	if e, ok := w.entries[key]; ok && !e.dead && e.target.Worktree == t.Worktree && e.target.CheckedOut == t.CheckedOut {
 		w.mu.Unlock()
 		return e, nil
 	}
 	w.mu.Unlock()
 
-	print, err := w.fingerprint(ctx, t)
+	print, err := w.fingerprint(ctx, key, t)
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +119,7 @@ func (w *watches) ensure(ctx context.Context, key watchKey, t gitview.Target) (*
 	}
 
 	w.mu.Lock()
-	if old, ok := w.entries[key]; (ok && !old.dead && old.target.Worktree == t.Worktree) || w.closed {
+	if old, ok := w.entries[key]; (ok && !old.dead && old.target.Worktree == t.Worktree && old.target.CheckedOut == t.CheckedOut) || w.closed {
 		// 并发的另一次调用抢先建好了（或服务已关闭）：放弃这一份。
 		w.mu.Unlock()
 		e.closeWatchers()
@@ -166,7 +166,7 @@ func (w *watches) run(key watchKey, e *entry) {
 		default:
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), recomputeTimeout)
-		print, err := w.fingerprint(ctx, e.target)
+		print, err := w.fingerprint(ctx, key, e.target)
 		cancel()
 		if err != nil {
 			w.d.OnWatchError(fmt.Errorf("重算 %s 的状态失败：%w", key.target, err))
@@ -271,8 +271,21 @@ func (w *watches) close() {
 	}
 }
 
-// fingerprint 计算目标当前状态的指纹：状态（含 HEAD）序列化后的文本。
-func (w *watches) fingerprint(ctx context.Context, t gitview.Target) (string, error) {
+// fingerprint 计算目标当前状态的指纹：
+// 已检出工作树取工作区状态（含 HEAD）序列化文本；未检出本地分支取该分支当前 HEAD 提交号。
+func (w *watches) fingerprint(ctx context.Context, key watchKey, t gitview.Target) (string, error) {
+	if !t.CheckedOut || t.Worktree == "" {
+		targets, err := w.d.Targets.Targets(ctx, key.space)
+		if err != nil {
+			return "", err
+		}
+		for _, item := range targets {
+			if item.Name == key.target {
+				return "branch:" + item.Head, nil
+			}
+		}
+		return "branch:missing", nil
+	}
 	st, err := w.d.Reader.Status(ctx, t.Worktree)
 	if err != nil {
 		return "", err

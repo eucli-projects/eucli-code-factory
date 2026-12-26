@@ -19,7 +19,7 @@ import { gitOutput, isGitRepository } from './git.mjs'
 import { ensureServerData } from './server.mjs'
 import { buildUpstream } from './testdata.mjs'
 import { runBulkRandomTopic } from './topics/bulk-random.mjs'
-import { runCorruptAdapterTopic, runCorruptSpaceTopic, writeFaultSamplesHash } from './topics/faults.mjs'
+import { runCorruptSpaceTopic, writeFaultSamplesHash } from './topics/faults.mjs'
 import { runDirtyWorktreeTopic } from './topics/dirty-worktree.mjs'
 import { runServerStateTopic } from './topics/server-state.mjs'
 import { runUpstreamTopic } from './topics/upstream.mjs'
@@ -28,7 +28,6 @@ const TOPIC_HANDLERS = {
   'server-state': runServerStateTopic,
   'dirty-worktree': runDirtyWorktreeTopic,
   'bulk-random': runBulkRandomTopic,
-  'corrupt-adapter': runCorruptAdapterTopic,
   'corrupt-space': runCorruptSpaceTopic,
 }
 
