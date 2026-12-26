@@ -225,15 +225,16 @@ async function verify() {
       reporter.fact('overview', { devSpace: state.spaceName, ordinaryRepo: state.ordinaryName, url: baseUrl })
     })
 
-    await reporter.step('2/4 空间详情与分支/工作树表', async () => {
+    await reporter.step('2/5 空间详情与分支/工作树表', async () => {
       await page.clickByText('.cc-card__body', state.spaceName)
       await page.waitForFunction(
-        'document.querySelectorAll(".cc-tabs__tab").length === 2',
-        { timeoutMs: 30_000, label: '空间详情仅含分支与 Git 两个页签' },
+        'document.querySelectorAll(".cc-tabs__tab").length === 3',
+        { timeoutMs: 30_000, label: '空间详情含分支、Git 与文件三个页签' },
       )
       const tabs = await page.textContent('.cc-tabs')
-      assert.match(tabs, /分支与工作树/)
-      assert.match(tabs, /Git 视图/)
+      assert.match(tabs, /分支/)
+      assert.match(tabs, /Git/)
+      assert.match(tabs, /文件/)
 
       await page.waitForFunction(
         `document.querySelector('.cc-table')?.textContent?.includes(${JSON.stringify(state.branch)})`,
@@ -243,12 +244,13 @@ async function verify() {
       assert.ok(branches.includes(state.branch))
       assert.ok(branches.includes(state.uncheckedBranch))
       assert.match(branches, /已检出/)
-      assert.match(branches, /仅分支/)
+      assert.match(branches, /仅本地分支/)
+      assert.match(branches, /查看文件/)
       reporter.fact('branches', { branch: state.branch, uncheckedBranch: state.uncheckedBranch })
     })
 
-    await reporter.step('3/4 只读 Git 视图（改动、提交历史与未检出分支）', async () => {
-      await page.clickByText('.cc-tabs__tab', 'Git 视图')
+    await reporter.step('3/5 只读 Git 视图（改动、提交历史与未检出分支）', async () => {
+      await page.clickByText('.cc-tabs__tab', 'Git')
       await page.waitForFunction('Boolean(document.querySelector(".cc-git-tab"))', { timeoutMs: 30_000, label: 'Git 标签页' })
       await page.setSelectValue('.cc-git__picker select', state.branch)
       await page.waitForFunction(
@@ -292,7 +294,41 @@ async function verify() {
       reporter.fact('git', { branch: state.branch, uncheckedBranch: state.uncheckedBranch })
     })
 
-    await reporter.step('4/4 连接设置只显示打码 Key 与最终诊断', async () => {
+    await reporter.step('4/5 只读文件目录树与预览（空间根目录、工作树与未检出分支快照）', async () => {
+      await page.clickByText('.cc-tabs__tab', '文件')
+      await page.waitForFunction('Boolean(document.querySelector(".cc-files-tab"))', {
+        timeoutMs: 30_000,
+        label: '文件标签页',
+      })
+      await page.waitForFunction(
+        '[...document.querySelectorAll(".cc-files-tree__name")].some(node => node.textContent === "worktrees")',
+        { timeoutMs: 30_000, label: '空间根目录列出 worktrees' },
+      )
+      await page.setSelectValue('.cc-files-bar__picker select', `target:${state.branch}`)
+      await page.waitForFunction(
+        '[...document.querySelectorAll(".cc-files-tree__name")].some(node => node.textContent === "notes")',
+        { timeoutMs: 30_000, label: '工作树目录列出 notes' },
+      )
+      await page.clickByText('.cc-files-tree__row', 'notes')
+      await page.waitForFunction(
+        '[...document.querySelectorAll(".cc-files-tree__name")].some(node => node.textContent === "feature.md")',
+        { timeoutMs: 30_000, label: '展开 notes 看到 feature.md' },
+      )
+      await page.clickByText('.cc-files-tree__row', 'feature.md')
+      await page.waitForFunction(
+        'document.querySelector(".cc-files-code")?.textContent?.includes("演示分支")',
+        { timeoutMs: 30_000, label: '预览工作树实时文本文件' },
+      )
+      // 切到未检出本地分支：应切换为 Git 快照模式。
+      await page.setSelectValue('.cc-files-bar__picker select', `target:${state.uncheckedBranch}`)
+      await page.waitForFunction(
+        'document.querySelector(".cc-files-bar")?.textContent?.includes("Git 快照")',
+        { timeoutMs: 30_000, label: '未检出分支显示 Git 快照标记' },
+      )
+      reporter.fact('files', { branch: state.branch, uncheckedBranch: state.uncheckedBranch })
+    })
+
+    await reporter.step('5/5 连接设置只显示打码 Key 与最终诊断', async () => {
       await page.clickByText('.cc-sidebar__item', '连接设置')
       await page.waitForFunction('document.querySelector(".cc-page__title")?.textContent === "连接设置"', {
         timeoutMs: 30_000,

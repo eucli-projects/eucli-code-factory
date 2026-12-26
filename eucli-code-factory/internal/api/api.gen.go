@@ -19,6 +19,90 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for FileEntryKind.
+const (
+	FileEntryKindDir       FileEntryKind = "dir"
+	FileEntryKindFile      FileEntryKind = "file"
+	FileEntryKindSubmodule FileEntryKind = "submodule"
+	FileEntryKindSymlink   FileEntryKind = "symlink"
+)
+
+// Valid indicates whether the value is a known member of the FileEntryKind enum.
+func (e FileEntryKind) Valid() bool {
+	switch e {
+	case FileEntryKindDir:
+		return true
+	case FileEntryKindFile:
+		return true
+	case FileEntryKindSubmodule:
+		return true
+	case FileEntryKindSymlink:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FilePreviewKind.
+const (
+	FilePreviewKindFile      FilePreviewKind = "file"
+	FilePreviewKindMissing   FilePreviewKind = "missing"
+	FilePreviewKindSubmodule FilePreviewKind = "submodule"
+	FilePreviewKindSymlink   FilePreviewKind = "symlink"
+)
+
+// Valid indicates whether the value is a known member of the FilePreviewKind enum.
+func (e FilePreviewKind) Valid() bool {
+	switch e {
+	case FilePreviewKindFile:
+		return true
+	case FilePreviewKindMissing:
+		return true
+	case FilePreviewKindSubmodule:
+		return true
+	case FilePreviewKindSymlink:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FileScope.
+const (
+	Space  FileScope = "space"
+	Target FileScope = "target"
+)
+
+// Valid indicates whether the value is a known member of the FileScope enum.
+func (e FileScope) Valid() bool {
+	switch e {
+	case Space:
+		return true
+	case Target:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FileSourceKind.
+const (
+	Disk FileSourceKind = "disk"
+	Git  FileSourceKind = "git"
+)
+
+// Valid indicates whether the value is a known member of the FileSourceKind enum.
+func (e FileSourceKind) Valid() bool {
+	switch e {
+	case Disk:
+		return true
+	case Git:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GitContentKind.
 const (
 	Absent   GitContentKind = "absent"
@@ -184,6 +268,84 @@ type BranchStatus struct {
 // Error defines model for Error.
 type Error struct {
 	Error string `json:"error"`
+}
+
+// FileEntry defines model for FileEntry.
+type FileEntry struct {
+	// Ignored 是否属于默认折叠的忽略/构建目录条目
+	Ignored bool `json:"ignored"`
+
+	// Kind 目录树条目种类
+	Kind FileEntryKind `json:"kind"`
+	Name string        `json:"name"`
+	Path string        `json:"path"`
+
+	// Size 文件字节数（仅 file 提供）
+	Size *int64 `json:"size,omitempty"`
+}
+
+// FileEntryKind 目录树条目种类
+type FileEntryKind string
+
+// FilePreview defines model for FilePreview.
+type FilePreview struct {
+	// Commit source 为 git 时对应的提交号
+	Commit  *string    `json:"commit,omitempty"`
+	Content GitContent `json:"content"`
+
+	// EntryKind 单文件预览结果的条目种类
+	EntryKind FilePreviewKind `json:"entryKind"`
+
+	// LinkTarget entryKind 为 symlink 时的链接目标路径
+	LinkTarget *string `json:"linkTarget,omitempty"`
+	Path       string  `json:"path"`
+
+	// Scope space 表示已登记根目录，target 表示仓库内的某个分支或工作树目标
+	Scope FileScope `json:"scope"`
+
+	// Size 文件字节数（entryKind 为 file 时提供）
+	Size *int64 `json:"size,omitempty"`
+
+	// Source disk 表示磁盘实时读取，git 表示基于分支 HEAD 提交的 Git 快照
+	Source FileSourceKind `json:"source"`
+
+	// SubmoduleCommit entryKind 为 submodule 时的子模块提交号
+	SubmoduleCommit *string `json:"submoduleCommit,omitempty"`
+
+	// Target scope 为 target 时的目标名
+	Target *string `json:"target,omitempty"`
+}
+
+// FilePreviewKind 单文件预览结果的条目种类
+type FilePreviewKind string
+
+// FileScope space 表示已登记根目录，target 表示仓库内的某个分支或工作树目标
+type FileScope string
+
+// FileSourceKind disk 表示磁盘实时读取，git 表示基于分支 HEAD 提交的 Git 快照
+type FileSourceKind string
+
+// FileTree defines model for FileTree.
+type FileTree struct {
+	// Commit source 为 git 时对应的提交号
+	Commit  *string     `json:"commit,omitempty"`
+	Entries []FileEntry `json:"entries"`
+
+	// HiddenIgnoredCount includeIgnored 为 false 时当前目录被折叠的忽略条目数
+	HiddenIgnoredCount int  `json:"hiddenIgnoredCount"`
+	IncludeIgnored     bool `json:"includeIgnored"`
+
+	// Path 当前列举目录的规范相对路径（根目录为空串）
+	Path string `json:"path"`
+
+	// Scope space 表示已登记根目录，target 表示仓库内的某个分支或工作树目标
+	Scope FileScope `json:"scope"`
+
+	// Source disk 表示磁盘实时读取，git 表示基于分支 HEAD 提交的 Git 快照
+	Source FileSourceKind `json:"source"`
+
+	// Target scope 为 target 时的目标名
+	Target *string `json:"target,omitempty"`
 }
 
 // GitChanges defines model for GitChanges.
@@ -413,6 +575,33 @@ type GitTargetParam = string
 // SpaceID defines model for SpaceID.
 type SpaceID = string
 
+// SpaceFileContentParams defines parameters for SpaceFileContent.
+type SpaceFileContentParams struct {
+	// Scope space 表示已登记根目录，target 表示具体工作树或本地分支目标
+	Scope FileScope `form:"scope" json:"scope"`
+
+	// Target scope 为 target 时必填：分支名或分离头指针目标名
+	Target *string `form:"target,omitempty" json:"target,omitempty"`
+
+	// Path 以 / 分隔的非空相对文件路径
+	Path string `form:"path" json:"path"`
+}
+
+// SpaceFileTreeParams defines parameters for SpaceFileTree.
+type SpaceFileTreeParams struct {
+	// Scope space 表示已登记根目录，target 表示具体工作树或本地分支目标
+	Scope FileScope `form:"scope" json:"scope"`
+
+	// Target scope 为 target 时必填：分支名或分离头指针目标名
+	Target *string `form:"target,omitempty" json:"target,omitempty"`
+
+	// Path 以 / 分隔的相对目录路径；留空表示根目录
+	Path *string `form:"path,omitempty" json:"path,omitempty"`
+
+	// IncludeIgnored 是否展示默认折叠的常见忽略/构建目录；缺省为 false
+	IncludeIgnored *bool `form:"includeIgnored,omitempty" json:"includeIgnored,omitempty"`
+}
+
 // GitViewChangesParams defines parameters for GitViewChanges.
 type GitViewChangesParams struct {
 	// Target 目标名：分支名或分离头指针目标名
@@ -585,6 +774,16 @@ type ClientInterface interface {
 	// Corresponds with DELETE /v1/spaces/{id} (the `UnregisterSpace` operationId).
 	UnregisterSpace(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// SpaceFileContent 只读预览空间根目录、已检出工作树或未检出本地分支下的单个文件
+	//
+	// Corresponds with GET /v1/spaces/{id}/files/content (the `SpaceFileContent` operationId).
+	SpaceFileContent(ctx context.Context, id SpaceID, params *SpaceFileContentParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SpaceFileTree 只读列举空间根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目
+	//
+	// Corresponds with GET /v1/spaces/{id}/files/tree (the `SpaceFileTree` operationId).
+	SpaceFileTree(ctx context.Context, id SpaceID, params *SpaceFileTreeParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GitViewChanges 长轮询：目标的未提交改动或当前提交有变化时返回新版本号，否则最多等待 25 秒后返回原版本号
 	//
 	// Corresponds with GET /v1/spaces/{id}/gitview/changes (the `GitViewChanges` operationId).
@@ -744,6 +943,36 @@ func (c *Client) RegisterSpace(ctx context.Context, body RegisterSpaceJSONReques
 // Corresponds with DELETE /v1/spaces/{id} (the `UnregisterSpace` operationId).
 func (c *Client) UnregisterSpace(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUnregisterSpaceRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SpaceFileContent 只读预览空间根目录、已检出工作树或未检出本地分支下的单个文件
+//
+// Corresponds with GET /v1/spaces/{id}/files/content (the `SpaceFileContent` operationId).
+func (c *Client) SpaceFileContent(ctx context.Context, id SpaceID, params *SpaceFileContentParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSpaceFileContentRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SpaceFileTree 只读列举空间根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目
+//
+// Corresponds with GET /v1/spaces/{id}/files/tree (the `SpaceFileTree` operationId).
+func (c *Client) SpaceFileTree(ctx context.Context, id SpaceID, params *SpaceFileTreeParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSpaceFileTreeRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -1060,6 +1289,176 @@ func NewUnregisterSpaceRequest(server string, id SpaceID) (*http.Request, error)
 	}
 
 	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSpaceFileContentRequest constructs an http.Request for the SpaceFileContent method
+func NewSpaceFileContentRequest(server string, id SpaceID, params *SpaceFileContentParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/spaces/%s/files/content", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "scope", params.Scope, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Target != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "target", *params.Target, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "path", params.Path, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSpaceFileTreeRequest constructs an http.Request for the SpaceFileTree method
+func NewSpaceFileTreeRequest(server string, id SpaceID, params *SpaceFileTreeParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/spaces/%s/files/tree", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "scope", params.Scope, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Target != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "target", *params.Target, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Path != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "path", *params.Path, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.IncludeIgnored != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "includeIgnored", *params.IncludeIgnored, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -1628,6 +2027,20 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /v1/spaces/{id} (the `UnregisterSpace` operationId).
 	UnregisterSpaceWithResponse(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*UnregisterSpaceResponse, error)
 
+	// SpaceFileContentWithResponse 只读预览空间根目录、已检出工作树或未检出本地分支下的单个文件
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/spaces/{id}/files/content (the `SpaceFileContent` operationId).
+	SpaceFileContentWithResponse(ctx context.Context, id SpaceID, params *SpaceFileContentParams, reqEditors ...RequestEditorFn) (*SpaceFileContentResponse, error)
+
+	// SpaceFileTreeWithResponse 只读列举空间根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/spaces/{id}/files/tree (the `SpaceFileTree` operationId).
+	SpaceFileTreeWithResponse(ctx context.Context, id SpaceID, params *SpaceFileTreeParams, reqEditors ...RequestEditorFn) (*SpaceFileTreeResponse, error)
+
 	// GitViewChangesWithResponse 长轮询：目标的未提交改动或当前提交有变化时返回新版本号，否则最多等待 25 秒后返回原版本号
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -1925,6 +2338,102 @@ func (r UnregisterSpaceResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UnregisterSpaceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SpaceFileContentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FilePreview
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SpaceFileContentResponse) GetJSON200() *FilePreview {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r SpaceFileContentResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SpaceFileContentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SpaceFileContentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SpaceFileContentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SpaceFileContentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SpaceFileTreeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FileTree
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SpaceFileTreeResponse) GetJSON200() *FileTree {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r SpaceFileTreeResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SpaceFileTreeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SpaceFileTreeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SpaceFileTreeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SpaceFileTreeResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -2406,6 +2915,32 @@ func (c *ClientWithResponses) UnregisterSpaceWithResponse(ctx context.Context, i
 	return ParseUnregisterSpaceResponse(rsp)
 }
 
+// SpaceFileContentWithResponse 只读预览空间根目录、已检出工作树或未检出本地分支下的单个文件
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/spaces/{id}/files/content (the `SpaceFileContent` operationId).
+func (c *ClientWithResponses) SpaceFileContentWithResponse(ctx context.Context, id SpaceID, params *SpaceFileContentParams, reqEditors ...RequestEditorFn) (*SpaceFileContentResponse, error) {
+	rsp, err := c.SpaceFileContent(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSpaceFileContentResponse(rsp)
+}
+
+// SpaceFileTreeWithResponse 只读列举空间根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/spaces/{id}/files/tree (the `SpaceFileTree` operationId).
+func (c *ClientWithResponses) SpaceFileTreeWithResponse(ctx context.Context, id SpaceID, params *SpaceFileTreeParams, reqEditors ...RequestEditorFn) (*SpaceFileTreeResponse, error) {
+	rsp, err := c.SpaceFileTree(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSpaceFileTreeResponse(rsp)
+}
+
 // GitViewChangesWithResponse 长轮询：目标的未提交改动或当前提交有变化时返回新版本号，否则最多等待 25 秒后返回原版本号
 //
 // Returns a wrapper object for the known response body format(s).
@@ -2677,6 +3212,72 @@ func ParseUnregisterSpaceResponse(rsp *http.Response) (*UnregisterSpaceResponse,
 	switch {
 	case rsp.StatusCode == 204:
 		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSpaceFileContentResponse parses an HTTP response from a SpaceFileContentWithResponse call
+func ParseSpaceFileContentResponse(rsp *http.Response) (*SpaceFileContentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SpaceFileContentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FilePreview
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSpaceFileTreeResponse parses an HTTP response from a SpaceFileTreeWithResponse call
+func ParseSpaceFileTreeResponse(rsp *http.Response) (*SpaceFileTreeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SpaceFileTreeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FileTree
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -2971,6 +3572,12 @@ type ServerInterface interface {
 	// UnregisterSpace 取消登记，不删除磁盘上的仓库或开发空间
 	// (DELETE /v1/spaces/{id})
 	UnregisterSpace(w http.ResponseWriter, r *http.Request, id SpaceID)
+	// SpaceFileContent 只读预览空间根目录、已检出工作树或未检出本地分支下的单个文件
+	// (GET /v1/spaces/{id}/files/content)
+	SpaceFileContent(w http.ResponseWriter, r *http.Request, id SpaceID, params SpaceFileContentParams)
+	// SpaceFileTree 只读列举空间根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目
+	// (GET /v1/spaces/{id}/files/tree)
+	SpaceFileTree(w http.ResponseWriter, r *http.Request, id SpaceID, params SpaceFileTreeParams)
 	// GitViewChanges 长轮询：目标的未提交改动或当前提交有变化时返回新版本号，否则最多等待 25 秒后返回原版本号
 	// (GET /v1/spaces/{id}/gitview/changes)
 	GitViewChanges(w http.ResponseWriter, r *http.Request, id SpaceID, params GitViewChangesParams)
@@ -3079,6 +3686,155 @@ func (siw *ServerInterfaceWrapper) UnregisterSpace(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UnregisterSpace(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SpaceFileContent operation middleware
+func (siw *ServerInterfaceWrapper) SpaceFileContent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SpaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SpaceFileContentParams
+
+	// ------------- Required query parameter "scope" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "scope", r.URL.Query(), &params.Scope, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "scope"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "target" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "target", r.URL.Query(), &params.Target, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "target"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "target", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "path" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "path", r.URL.Query(), &params.Path, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "path"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "path", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SpaceFileContent(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SpaceFileTree operation middleware
+func (siw *ServerInterfaceWrapper) SpaceFileTree(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SpaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SpaceFileTreeParams
+
+	// ------------- Required query parameter "scope" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "scope", r.URL.Query(), &params.Scope, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "scope"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "target" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "target", r.URL.Query(), &params.Target, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "target"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "target", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "path" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "path", r.URL.Query(), &params.Path, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "path"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "path", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "includeIgnored" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "includeIgnored", r.URL.Query(), &params.IncludeIgnored, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "includeIgnored"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "includeIgnored", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SpaceFileTree(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3593,6 +4349,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/gitview/file", wrapper.GitViewFile)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/gitview/files", wrapper.GitViewFiles)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/gitview/changes", wrapper.GitViewChanges)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/files/tree", wrapper.SpaceFileTree)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/files/content", wrapper.SpaceFileContent)
 
 	return m
 }
@@ -3775,6 +4533,86 @@ type UnregisterSpacedefaultJSONResponse struct {
 }
 
 func (response UnregisterSpacedefaultJSONResponse) VisitUnregisterSpaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SpaceFileContentRequestObject struct {
+	Id     SpaceID `json:"id"`
+	Params SpaceFileContentParams
+}
+
+type SpaceFileContentResponseObject interface {
+	VisitSpaceFileContentResponse(w http.ResponseWriter) error
+}
+
+type SpaceFileContent200JSONResponse FilePreview
+
+func (response SpaceFileContent200JSONResponse) VisitSpaceFileContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SpaceFileContentdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response SpaceFileContentdefaultJSONResponse) VisitSpaceFileContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SpaceFileTreeRequestObject struct {
+	Id     SpaceID `json:"id"`
+	Params SpaceFileTreeParams
+}
+
+type SpaceFileTreeResponseObject interface {
+	VisitSpaceFileTreeResponse(w http.ResponseWriter) error
+}
+
+type SpaceFileTree200JSONResponse FileTree
+
+func (response SpaceFileTree200JSONResponse) VisitSpaceFileTreeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SpaceFileTreedefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response SpaceFileTreedefaultJSONResponse) VisitSpaceFileTreeResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -4121,6 +4959,12 @@ type StrictServerInterface interface {
 	// UnregisterSpace 取消登记，不删除磁盘上的仓库或开发空间
 	// (DELETE /v1/spaces/{id})
 	UnregisterSpace(ctx context.Context, request UnregisterSpaceRequestObject) (UnregisterSpaceResponseObject, error)
+	// SpaceFileContent 只读预览空间根目录、已检出工作树或未检出本地分支下的单个文件
+	// (GET /v1/spaces/{id}/files/content)
+	SpaceFileContent(ctx context.Context, request SpaceFileContentRequestObject) (SpaceFileContentResponseObject, error)
+	// SpaceFileTree 只读列举空间根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目
+	// (GET /v1/spaces/{id}/files/tree)
+	SpaceFileTree(ctx context.Context, request SpaceFileTreeRequestObject) (SpaceFileTreeResponseObject, error)
 	// GitViewChanges 长轮询：目标的未提交改动或当前提交有变化时返回新版本号，否则最多等待 25 秒后返回原版本号
 	// (GET /v1/spaces/{id}/gitview/changes)
 	GitViewChanges(ctx context.Context, request GitViewChangesRequestObject) (GitViewChangesResponseObject, error)
@@ -4315,6 +5159,60 @@ func (sh *strictHandler) UnregisterSpace(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UnregisterSpaceResponseObject); ok {
 		if err := validResponse.VisitUnregisterSpaceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SpaceFileContent operation middleware
+func (sh *strictHandler) SpaceFileContent(w http.ResponseWriter, r *http.Request, id SpaceID, params SpaceFileContentParams) {
+	var request SpaceFileContentRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SpaceFileContent(ctx, request.(SpaceFileContentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SpaceFileContent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SpaceFileContentResponseObject); ok {
+		if err := validResponse.VisitSpaceFileContentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SpaceFileTree operation middleware
+func (sh *strictHandler) SpaceFileTree(w http.ResponseWriter, r *http.Request, id SpaceID, params SpaceFileTreeParams) {
+	var request SpaceFileTreeRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SpaceFileTree(ctx, request.(SpaceFileTreeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SpaceFileTree")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SpaceFileTreeResponseObject); ok {
+		if err := validResponse.VisitSpaceFileTreeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

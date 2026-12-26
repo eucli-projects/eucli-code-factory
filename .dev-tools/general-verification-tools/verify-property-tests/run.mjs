@@ -15,6 +15,7 @@ const gitviewManifest = path.join(repoRoot, 'eucli-cfd-gitview', 'Cargo.toml')
 const PROPERTY_PACKAGES = [
   './internal/space/domain',
   './internal/gitview/domain',
+  './internal/fileview/domain',
   './internal/cli',
   './internal/console',
 ]
@@ -22,6 +23,7 @@ const PROPERTY_PACKAGES = [
 const FUZZ_TARGETS = [
   { pkg: './internal/space/domain', name: 'FuzzSpaceID' },
   { pkg: './internal/gitview/domain', name: 'FuzzGitViewCommit' },
+  { pkg: './internal/fileview/domain', name: 'FuzzFileViewPath' },
   { pkg: './internal/cli', name: 'FuzzCLIParse' },
   { pkg: './internal/cli', name: 'FuzzMaskKey' },
 ]

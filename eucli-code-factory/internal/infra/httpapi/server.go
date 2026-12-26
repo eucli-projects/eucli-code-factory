@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"eucli-code-factory/internal/api"
+	fileviewapp "eucli-code-factory/internal/fileview/app"
 	gitviewapp "eucli-code-factory/internal/gitview/app"
 	spaceapp "eucli-code-factory/internal/space/app"
 	space "eucli-code-factory/internal/space/domain"
@@ -20,15 +21,17 @@ import (
 
 // Deps 汇集 HTTP 接口转交请求的用例。
 type Deps struct {
-	Spaces  *spaceapp.Service
-	GitView *gitviewapp.Service
+	Spaces   *spaceapp.Service
+	GitView  *gitviewapp.Service
+	FileView *fileviewapp.Service
 }
 
 // Server 实现生成的严格服务器接口。
 type Server struct {
-	spaces  *spaceapp.Service
-	gitview *gitviewapp.Service
-	info    api.Ping
+	spaces   *spaceapp.Service
+	gitview  *gitviewapp.Service
+	fileview *fileviewapp.Service
+	info     api.Ping
 }
 
 var _ api.StrictServerInterface = (*Server)(nil)
@@ -36,9 +39,10 @@ var _ api.StrictServerInterface = (*Server)(nil)
 // New 创建 HTTP 接口。
 func New(d Deps, version string) *Server {
 	return &Server{
-		spaces:  d.Spaces,
-		gitview: d.GitView,
-		info:    api.Ping{Version: version, ApiVersion: api.APIVersion},
+		spaces:   d.Spaces,
+		gitview:  d.GitView,
+		fileview: d.FileView,
+		info:     api.Ping{Version: version, ApiVersion: api.APIVersion},
 	}
 }
 

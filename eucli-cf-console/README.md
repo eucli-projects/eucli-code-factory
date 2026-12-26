@@ -28,9 +28,9 @@
 | `src/hooks/` | `usePolling.ts` 做轮询间隔常量，`useGitData.ts` 做长轮询取版本号与按版本号刷新 |
 | `src/ui/` | 通用基础组件 |
 | `src/app/` | 外框：路由 `route.ts`、`App.tsx`、`Sidebar.tsx`、`Topbar.tsx`、`ConnectionPill.tsx` |
-| `src/pages/` | 总览 `OverviewPage.tsx`（含登记弹窗 `dialogs/RegisterSpaceDialog.tsx`）、仓库详情 `SpacePage.tsx`（`space/BranchesTab.tsx` 分支与工作树表 + `space/GitTab.tsx` 只读 Git 视图）、连接设置 `ConnectionPage.tsx`（内置服务器 / 外部服务器切换与数据目录管理） |
+| `src/pages/` | 总览 `OverviewPage.tsx`（含登记弹窗 `dialogs/RegisterSpaceDialog.tsx`）、仓库详情 `SpacePage.tsx`（`space/BranchesTab.tsx` 分支与工作树表、`space/GitTab.tsx` 只读 Git 视图与 `space/FilesTab.tsx` + `space/files/` 只读目录树和文件预览）、连接设置 `ConnectionPage.tsx`（内置服务器 / 外部服务器切换与数据目录管理） |
 | `src/format.ts` | 纯函数：时间、短提交号、目录名与登记形态标签 |
-| `src/styles/` | `tokens.css`、`base.css`、`components.css`、`pages.css`、`git.css` |
+| `src/styles/` | `tokens.css`、`base.css`、`components.css`、`pages.css`、`git.css`、`files.css` |
 
 ## 只读 Git 视图
 

@@ -1,4 +1,6 @@
-export type SpaceTab = 'branches' | 'git'
+export type SpaceTab = 'branches' | 'git' | 'files'
+
+export const SPACE_TABS: readonly SpaceTab[] = ['branches', 'git', 'files']
 
 export type Route =
   | { page: 'overview' }

@@ -5,15 +5,17 @@ import { Badge } from '../../ui/Badge.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { EmptyState } from '../../ui/EmptyState.tsx'
 import { Mono } from '../../ui/Mono.tsx'
+import { branchFilesViewable } from './files/fileTreeModel.ts'
 
 export type BranchesTabProps = {
   status: Status | undefined
   onInspectGit: (targetName: string) => void
+  onInspectFiles: (targetName: string) => void
 }
 
-/** BranchesTab 以只读表格列出全部工作树与本地分支，点击可直接进入 Git 视图。 */
+/** BranchesTab 以只读表格列出全部工作树与本地分支，点击可直接进入 Git 视图或文件浏览。 */
 export function BranchesTab(props: BranchesTabProps): JSX.Element {
-  const { status, onInspectGit } = props
+  const { status, onInspectGit, onInspectFiles } = props
   const branches = status?.branches ?? []
 
   if (branches.length === 0) {
@@ -33,16 +35,26 @@ export function BranchesTab(props: BranchesTabProps): JSX.Element {
       </thead>
       <tbody>
         {branches.map(branch => (
-          <BranchRow key={`${branch.name}:${branch.worktree ?? ''}`} branch={branch} onInspectGit={onInspectGit} />
+          <BranchRow
+            key={`${branch.name}:${branch.worktree ?? ''}`}
+            branch={branch}
+            onInspectGit={onInspectGit}
+            onInspectFiles={onInspectFiles}
+          />
         ))}
       </tbody>
     </table>
   )
 }
 
-function BranchRow(props: { branch: BranchStatus; onInspectGit: (name: string) => void }): JSX.Element {
-  const { branch, onInspectGit } = props
+function BranchRow(props: {
+  branch: BranchStatus
+  onInspectGit: (name: string) => void
+  onInspectFiles: (name: string) => void
+}): JSX.Element {
+  const { branch, onInspectGit, onInspectFiles } = props
   const viewable = Boolean(branch.head)
+  const filesCheck = branchFilesViewable(branch)
 
   return (
     <tr>
@@ -78,13 +90,23 @@ function BranchRow(props: { branch: BranchStatus; onInspectGit: (name: string) =
         )}
       </td>
       <td>
-        <Button
-          variant="secondary"
-          disabled={!viewable}
-          onClick={() => onInspectGit(branch.name)}
-        >
-          查看 Git
-        </Button>
+        <div className="cc-actions">
+          <Button
+            variant="secondary"
+            disabled={!viewable}
+            onClick={() => onInspectGit(branch.name)}
+          >
+            查看 Git
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={!filesCheck.viewable}
+            title={filesCheck.reason}
+            onClick={() => onInspectFiles(branch.name)}
+          >
+            查看文件
+          </Button>
+        </div>
       </td>
     </tr>
   )

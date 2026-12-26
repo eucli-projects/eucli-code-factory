@@ -18,9 +18,12 @@ import (
 	"time"
 
 	"eucli-code-factory/internal/api"
+	fileviewapp "eucli-code-factory/internal/fileview/app"
+	fileview "eucli-code-factory/internal/fileview/domain"
 	gitviewapp "eucli-code-factory/internal/gitview/app"
 	gitview "eucli-code-factory/internal/gitview/domain"
 	"eucli-code-factory/internal/infra/datadir"
+	"eucli-code-factory/internal/infra/fsview"
 	"eucli-code-factory/internal/infra/fswatch"
 	"eucli-code-factory/internal/infra/git"
 	"eucli-code-factory/internal/infra/gitsidecar"
@@ -186,7 +189,17 @@ func serve(args []string) error {
 	})
 	defer gitViews.Close()
 
-	handler, err := httpapi.New(httpapi.Deps{Spaces: spaces, GitView: gitViews}, version).Handler(httpapi.HashKey(profile.Key))
+	fileViews := fileviewapp.New(fileviewapp.Deps{
+		Resolver: spaceFileViewAdapter{spaces},
+		Disk:     fsview.NewReader(),
+		Git:      gitsidecar.TreeReader{Client: sidecar},
+	})
+
+	handler, err := httpapi.New(httpapi.Deps{
+		Spaces:   spaces,
+		GitView:  gitViews,
+		FileView: fileViews,
+	}, version).Handler(httpapi.HashKey(profile.Key))
 	if err != nil {
 		return err
 	}
@@ -267,6 +280,36 @@ func (a spaceTargetsAdapter) Targets(ctx context.Context, spaceID string) ([]git
 		})
 	}
 	return out, nil
+}
+
+// spaceFileViewAdapter 把空间状态映射为文件视图所需的根目录与目标清单。
+type spaceFileViewAdapter struct {
+	spaces *spaceapp.Service
+}
+
+var _ fileviewapp.TargetResolver = spaceFileViewAdapter{}
+
+func (a spaceFileViewAdapter) ResolveSpace(ctx context.Context, spaceID string) (fileview.SpaceLocation, error) {
+	st, err := a.spaces.Status(ctx, space.ID(spaceID))
+	if err != nil {
+		return fileview.SpaceLocation{}, err
+	}
+	targets := make([]fileview.Target, 0, len(st.Branches))
+	for _, b := range st.Branches {
+		targets = append(targets, fileview.Target{
+			Name:       b.Name,
+			Worktree:   b.Worktree,
+			Main:       b.Main,
+			CheckedOut: b.CheckedOut,
+			Head:       b.Head,
+			Problem:    b.Problem,
+		})
+	}
+	return fileview.SpaceLocation{
+		Root:     st.Root,
+		RepoRoot: st.RepoRoot,
+		Targets:  targets,
+	}, nil
 }
 
 func watchDir(dir string, onChange func(), onFail func(error)) (io.Closer, error) {
