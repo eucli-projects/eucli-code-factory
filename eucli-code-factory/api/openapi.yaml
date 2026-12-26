@@ -241,6 +241,67 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/GitChanges" }
         default: { $ref: "#/components/responses/Error" }
+  /v1/spaces/{id}/files/tree:
+    get:
+      operationId: spaceFileTree
+      summary: 只读列举空间根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+        - name: scope
+          in: query
+          required: true
+          description: space 表示已登记根目录，target 表示具体工作树或本地分支目标
+          schema: { $ref: "#/components/schemas/FileScope" }
+        - name: target
+          in: query
+          required: false
+          description: scope 为 target 时必填：分支名或分离头指针目标名
+          schema: { type: string }
+        - name: path
+          in: query
+          required: false
+          description: 以 / 分隔的相对目录路径；留空表示根目录
+          schema: { type: string }
+        - name: includeIgnored
+          in: query
+          required: false
+          description: 是否展示默认折叠的常见忽略/构建目录；缺省为 false
+          schema: { type: boolean }
+      responses:
+        "200":
+          description: 当前目录的直接子项与折叠计数
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FileTree" }
+        default: { $ref: "#/components/responses/Error" }
+  /v1/spaces/{id}/files/content:
+    get:
+      operationId: spaceFileContent
+      summary: 只读预览空间根目录、已检出工作树或未检出本地分支下的单个文件
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+        - name: scope
+          in: query
+          required: true
+          description: space 表示已登记根目录，target 表示具体工作树或本地分支目标
+          schema: { $ref: "#/components/schemas/FileScope" }
+        - name: target
+          in: query
+          required: false
+          description: scope 为 target 时必填：分支名或分离头指针目标名
+          schema: { type: string }
+        - name: path
+          in: query
+          required: true
+          description: 以 / 分隔的非空相对文件路径
+          schema: { type: string }
+      responses:
+        "200":
+          description: 文件预览结果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FilePreview" }
+        default: { $ref: "#/components/responses/Error" }
 components:
   securitySchemes:
     bearerAuth:
@@ -456,3 +517,56 @@ components:
       required: [version]
       properties:
         version: { type: integer, format: int64, description: 版本号；与上次不同即表示需要重新获取状态 }
+    FileScope:
+      type: string
+      enum: [space, target]
+      description: space 表示已登记根目录，target 表示仓库内的某个分支或工作树目标
+    FileSourceKind:
+      type: string
+      enum: [disk, git]
+      description: disk 表示磁盘实时读取，git 表示基于分支 HEAD 提交的 Git 快照
+    FileEntryKind:
+      type: string
+      enum: [dir, file, symlink, submodule]
+      description: 目录树条目种类
+    FilePreviewKind:
+      type: string
+      enum: [file, symlink, submodule, missing]
+      description: 单文件预览结果的条目种类
+    FileEntry:
+      type: object
+      required: [name, path, kind, ignored]
+      properties:
+        name: { type: string }
+        path: { type: string }
+        kind: { $ref: "#/components/schemas/FileEntryKind" }
+        size: { type: integer, format: int64, description: 文件字节数（仅 file 提供） }
+        ignored: { type: boolean, description: 是否属于默认折叠的忽略/构建目录条目 }
+    FileTree:
+      type: object
+      required: [scope, source, path, includeIgnored, hiddenIgnoredCount, entries]
+      properties:
+        scope: { $ref: "#/components/schemas/FileScope" }
+        target: { type: string, description: scope 为 target 时的目标名 }
+        source: { $ref: "#/components/schemas/FileSourceKind" }
+        commit: { type: string, description: source 为 git 时对应的提交号 }
+        path: { type: string, description: 当前列举目录的规范相对路径（根目录为空串） }
+        includeIgnored: { type: boolean }
+        hiddenIgnoredCount: { type: integer, description: includeIgnored 为 false 时当前目录被折叠的忽略条目数 }
+        entries:
+          type: array
+          items: { $ref: "#/components/schemas/FileEntry" }
+    FilePreview:
+      type: object
+      required: [scope, source, path, entryKind, content]
+      properties:
+        scope: { $ref: "#/components/schemas/FileScope" }
+        target: { type: string, description: scope 为 target 时的目标名 }
+        source: { $ref: "#/components/schemas/FileSourceKind" }
+        commit: { type: string, description: source 为 git 时对应的提交号 }
+        path: { type: string }
+        entryKind: { $ref: "#/components/schemas/FilePreviewKind" }
+        size: { type: integer, format: int64, description: 文件字节数（entryKind 为 file 时提供） }
+        linkTarget: { type: string, description: entryKind 为 symlink 时的链接目标路径 }
+        submoduleCommit: { type: string, description: entryKind 为 submodule 时的子模块提交号 }
+        content: { $ref: "#/components/schemas/GitContent" }

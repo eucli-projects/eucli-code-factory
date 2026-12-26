@@ -229,6 +229,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/spaces/{id}/files/tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 只读列举空间根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目 */
+        get: operations["spaceFileTree"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/spaces/{id}/files/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 只读预览空间根目录、已检出工作树或未检出本地分支下的单个文件 */
+        get: operations["spaceFileContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -410,6 +444,72 @@ export interface components {
              * @description 版本号；与上次不同即表示需要重新获取状态
              */
             version: number;
+        };
+        /**
+         * @description space 表示已登记根目录，target 表示仓库内的某个分支或工作树目标
+         * @enum {string}
+         */
+        FileScope: "space" | "target";
+        /**
+         * @description disk 表示磁盘实时读取，git 表示基于分支 HEAD 提交的 Git 快照
+         * @enum {string}
+         */
+        FileSourceKind: "disk" | "git";
+        /**
+         * @description 目录树条目种类
+         * @enum {string}
+         */
+        FileEntryKind: "dir" | "file" | "symlink" | "submodule";
+        /**
+         * @description 单文件预览结果的条目种类
+         * @enum {string}
+         */
+        FilePreviewKind: "file" | "symlink" | "submodule" | "missing";
+        FileEntry: {
+            name: string;
+            path: string;
+            kind: components["schemas"]["FileEntryKind"];
+            /**
+             * Format: int64
+             * @description 文件字节数（仅 file 提供）
+             */
+            size?: number;
+            /** @description 是否属于默认折叠的忽略/构建目录条目 */
+            ignored: boolean;
+        };
+        FileTree: {
+            scope: components["schemas"]["FileScope"];
+            /** @description scope 为 target 时的目标名 */
+            target?: string;
+            source: components["schemas"]["FileSourceKind"];
+            /** @description source 为 git 时对应的提交号 */
+            commit?: string;
+            /** @description 当前列举目录的规范相对路径（根目录为空串） */
+            path: string;
+            includeIgnored: boolean;
+            /** @description includeIgnored 为 false 时当前目录被折叠的忽略条目数 */
+            hiddenIgnoredCount: number;
+            entries: components["schemas"]["FileEntry"][];
+        };
+        FilePreview: {
+            scope: components["schemas"]["FileScope"];
+            /** @description scope 为 target 时的目标名 */
+            target?: string;
+            source: components["schemas"]["FileSourceKind"];
+            /** @description source 为 git 时对应的提交号 */
+            commit?: string;
+            path: string;
+            entryKind: components["schemas"]["FilePreviewKind"];
+            /**
+             * Format: int64
+             * @description 文件字节数（entryKind 为 file 时提供）
+             */
+            size?: number;
+            /** @description entryKind 为 symlink 时的链接目标路径 */
+            linkTarget?: string;
+            /** @description entryKind 为 submodule 时的子模块提交号 */
+            submoduleCommit?: string;
+            content: components["schemas"]["GitContent"];
         };
     };
     responses: {
@@ -757,6 +857,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GitChanges"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    spaceFileTree: {
+        parameters: {
+            query: {
+                /** @description space 表示已登记根目录，target 表示具体工作树或本地分支目标 */
+                scope: components["schemas"]["FileScope"];
+                /** @description scope 为 target 时必填：分支名或分离头指针目标名 */
+                target?: string;
+                /** @description 以 / 分隔的相对目录路径；留空表示根目录 */
+                path?: string;
+                /** @description 是否展示默认折叠的常见忽略/构建目录；缺省为 false */
+                includeIgnored?: boolean;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["SpaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前目录的直接子项与折叠计数 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileTree"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    spaceFileContent: {
+        parameters: {
+            query: {
+                /** @description space 表示已登记根目录，target 表示具体工作树或本地分支目标 */
+                scope: components["schemas"]["FileScope"];
+                /** @description scope 为 target 时必填：分支名或分离头指针目标名 */
+                target?: string;
+                /** @description 以 / 分隔的非空相对文件路径 */
+                path: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["SpaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 文件预览结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilePreview"];
                 };
             };
             default: components["responses"]["Error"];

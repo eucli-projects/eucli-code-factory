@@ -12,6 +12,7 @@ mod path;
 mod protocol;
 mod repo;
 mod status;
+mod tree;
 
 use std::io::{BufRead, Write};
 use std::sync::{Arc, Mutex};
@@ -58,6 +59,8 @@ fn dispatch(method: &str, params: Value) -> Result<Value> {
         "status" => to_value(status::run(parse(params)?)?),
         "file" => to_value(file::run(parse(params)?)?),
         "files" => to_value(file::run_batch(parse(params)?)?),
+        "tree" => to_value(tree::run_tree(parse(params)?)?),
+        "blob" => to_value(tree::run_blob(parse(params)?)?),
         other => bail!("未知方法 {other:?}"),
     }
 }

@@ -1,5 +1,8 @@
 import type { ConnectionMode, ConnectionView } from './console.ts'
 import type {
+  FilePreview,
+  FileScope,
+  FileTree,
   GitChanges,
   GitCommitDetail,
   GitFilePair,
@@ -54,6 +57,14 @@ export type Methods = {
     result: GitFilesResult
   }
   'gitview.changes': { params: SpaceArg & { target: string; since?: number }; result: GitChanges }
+  'files.tree': {
+    params: SpaceArg & { scope: FileScope; target?: string; path?: string; includeIgnored?: boolean }
+    result: FileTree
+  }
+  'files.content': {
+    params: SpaceArg & { scope: FileScope; target?: string; path: string }
+    result: FilePreview
+  }
 }
 
 export type MethodName = keyof Methods

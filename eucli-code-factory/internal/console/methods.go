@@ -16,7 +16,7 @@ import (
 type handler func(ctx context.Context, s *Service, params json.RawMessage) (any, error)
 
 // methods 是界面可以调用的方法表，由各模块的方法组拼成；同名方法在启动时即报错。
-var methods = mergeMethods(spaceMethods, gitViewMethods)
+var methods = mergeMethods(spaceMethods, gitViewMethods, fileViewMethods)
 
 func mergeMethods(groups ...map[string]handler) map[string]handler {
 	all := map[string]handler{}

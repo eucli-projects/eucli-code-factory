@@ -79,6 +79,7 @@ const COVERAGE = [
   { id: 'page.space', page: 'space' },
   { id: 'space.branches', page: 'space' },
   { id: 'space.git', page: 'space' },
+  { id: 'space.files', page: 'space' },
   { id: 'git.branch', page: 'space' },
   { id: 'git.changes', page: 'space' },
   { id: 'git.history', page: 'space' },
@@ -160,28 +161,39 @@ const ACTIONS = [
     available: state => state.hasCard && state.tabs.length === 0,
     run: async (page, context) => {
       await page.clickByText('.cc-card__body', context.spaceName)
-      await waitFor(page, `document.querySelectorAll('.cc-tabs__tab').length === 2`, '仓库详情页')
+      await waitFor(page, `document.querySelectorAll('.cc-tabs__tab').length === 3`, '仓库详情页')
     },
   },
   {
     id: 'tab-branches',
     coverage: 'space.branches',
     page: 'space',
-    available: state => state.tabs.length === 2,
+    available: state => state.tabs.length === 3,
     run: async page => {
-      await page.clickByText('.cc-tabs__tab', '分支与工作树')
-      await waitFor(page, `document.querySelector('.cc-tabs__tab--active')?.textContent?.includes('分支与工作树')`, '分支页签')
+      await page.clickByText('.cc-tabs__tab', '分支')
+      await waitFor(page, `document.querySelector('.cc-tabs__tab--active')?.textContent?.includes('分支')`, '分支页签')
     },
   },
   {
     id: 'tab-git',
     coverage: 'space.git',
     page: 'space',
-    available: state => state.tabs.length === 2,
+    available: state => state.tabs.length === 3,
     run: async page => {
-      await page.clickByText('.cc-tabs__tab', 'Git 视图')
-      await waitFor(page, `document.querySelector('.cc-tabs__tab--active')?.textContent?.includes('Git 视图')`, 'Git 页签')
+      await page.clickByText('.cc-tabs__tab', 'Git')
+      await waitFor(page, `document.querySelector('.cc-tabs__tab--active')?.textContent?.includes('Git')`, 'Git 页签')
       await waitFor(page, `Boolean(document.querySelector('.cc-git-tab'))`, 'Git 视图数据')
+    },
+  },
+  {
+    id: 'tab-files',
+    coverage: 'space.files',
+    page: 'space',
+    available: state => state.tabs.length === 3,
+    run: async page => {
+      await page.clickByText('.cc-tabs__tab', '文件')
+      await waitFor(page, `document.querySelector('.cc-tabs__tab--active')?.textContent?.includes('文件')`, '文件页签')
+      await waitFor(page, `Boolean(document.querySelector('.cc-files-tab'))`, '文件视图数据')
     },
   },
   {
@@ -270,7 +282,7 @@ async function readState(page, maskedKey) {
 }
 
 function currentPage(state) {
-  if (state.tabs.length === 2) return 'space'
+  if (state.tabs.length === 3) return 'space'
   if (state.title === '连接设置') return 'connection'
   return 'overview'
 }
@@ -278,6 +290,7 @@ function currentPage(state) {
 const PREREQUISITES = {
   'space.branches': ['tab-branches'],
   'space.git': ['tab-git'],
+  'space.files': ['tab-files'],
   'git.branch': ['tab-git'],
   'git.changes': ['tab-git', 'git-branch'],
   'git.history': ['tab-git'],

@@ -1,0 +1,342 @@
+import * as React from 'react'
+import type { Call } from '../../api/methods.ts'
+import type { FileEntry, FileScope, Status } from '../../api/types.ts'
+import { toBackendError } from '../../backend/errors.ts'
+import { shortCommit } from '../../format.ts'
+import { useGitData } from '../../hooks/useGitData.ts'
+import { Badge } from '../../ui/Badge.tsx'
+import { Button } from '../../ui/Button.tsx'
+import { EmptyState } from '../../ui/EmptyState.tsx'
+import { Mono } from '../../ui/Mono.tsx'
+import { useToast } from '../../ui/Toast.tsx'
+import { FilePreviewPane } from './files/FilePreviewPane.tsx'
+import { FileTreePane } from './files/FileTreePane.tsx'
+import type { DirectoryState, FileViewChoice } from './files/fileTreeModel.ts'
+import {
+  breadcrumbSegments,
+  buildViewOptions,
+  decodeViewChoice,
+  flattenTree,
+  resolveActiveOption,
+} from './files/fileTreeModel.ts'
+
+export type FilesTabProps = {
+  space: string
+  status: Status | undefined
+  call: Call
+  initialTarget?: string
+}
+
+/**
+ * FilesTab 提供严格只读的目录树浏览与文件预览：
+ * 覆盖空间根目录、已检出工作树（实时磁盘）与未检出本地分支（Git 快照）。
+ */
+export function FilesTab(props: FilesTabProps): JSX.Element {
+  const { space, status, call, initialTarget } = props
+  const toast = useToast()
+
+  const [choice, setChoice] = React.useState<FileViewChoice>(() =>
+    initialTarget ? { scope: 'target', target: initialTarget } : { scope: 'space', target: '' },
+  )
+  const [includeIgnored, setIncludeIgnored] = React.useState(false)
+  const [refreshSeq, setRefreshSeq] = React.useState(0)
+  const [selectedPath, setSelectedPath] = React.useState('')
+  const [expanded, setExpanded] = React.useState<Set<string>>(() => new Set())
+  const [subDirs, setSubDirs] = React.useState<Map<string, DirectoryState>>(() => new Map())
+  const genRef = React.useRef(0)
+
+  const options = React.useMemo(() => buildViewOptions(status), [status])
+  const active = resolveActiveOption(options, choice)
+  const targetArg = active.scope === 'target' ? active.target : undefined
+
+  const rootKey = [space, active.value, includeIgnored ? '1' : '0', refreshSeq].join('\u0000')
+  const rootTree = useGitData(
+    () =>
+      call('files.tree', {
+        space,
+        scope: active.scope,
+        target: targetArg,
+        path: '',
+        includeIgnored,
+      }),
+    rootKey,
+    active.viewable,
+  )
+
+  const previewKey = [space, active.value, selectedPath, refreshSeq].join('\u0000')
+  const preview = useGitData(
+    () =>
+      call('files.content', {
+        space,
+        scope: active.scope,
+        target: targetArg,
+        path: selectedPath,
+      }),
+    previewKey,
+    active.viewable && selectedPath !== '',
+  )
+
+  const fetchDir = React.useCallback(
+    (dirPath: string, scope: FileScope, target: string, showIgnored: boolean, gen: number) => {
+      setSubDirs(prev => {
+        const next = new Map(prev)
+        next.set(dirPath, {
+          entries: prev.get(dirPath)?.entries ?? [],
+          hiddenIgnoredCount: prev.get(dirPath)?.hiddenIgnoredCount ?? 0,
+          loading: true,
+        })
+        return next
+      })
+      void (async () => {
+        try {
+          const result = await call('files.tree', {
+            space,
+            scope,
+            target: scope === 'target' ? target : undefined,
+            path: dirPath,
+            includeIgnored: showIgnored,
+          })
+          if (genRef.current !== gen) return
+          setSubDirs(prev => {
+            const next = new Map(prev)
+            next.set(dirPath, {
+              entries: result.entries,
+              hiddenIgnoredCount: result.hiddenIgnoredCount,
+              loading: false,
+            })
+            return next
+          })
+        } catch (failure) {
+          if (genRef.current !== gen) return
+          const err = toBackendError(failure)
+          setSubDirs(prev => {
+            const next = new Map(prev)
+            next.set(dirPath, {
+              entries: [],
+              hiddenIgnoredCount: 0,
+              loading: false,
+              error: err.message,
+            })
+            return next
+          })
+        }
+      })()
+    },
+    [call, space],
+  )
+
+  const handleSelectView = (value: string): void => {
+    genRef.current += 1
+    setChoice(decodeViewChoice(value))
+    setSelectedPath('')
+    setExpanded(new Set())
+    setSubDirs(new Map())
+  }
+
+  const reloadExpanded = (nextIncludeIgnored: boolean, nextGen: number): void => {
+    setSubDirs(new Map())
+    for (const dirPath of expanded) {
+      fetchDir(dirPath, active.scope, active.target, nextIncludeIgnored, nextGen)
+    }
+  }
+
+  const handleToggleIgnored = (nextValue: boolean): void => {
+    const nextGen = ++genRef.current
+    setIncludeIgnored(nextValue)
+    reloadExpanded(nextValue, nextGen)
+  }
+
+  const handleRefresh = (): void => {
+    const nextGen = ++genRef.current
+    setRefreshSeq(n => n + 1)
+    reloadExpanded(includeIgnored, nextGen)
+  }
+
+  const handleSelectEntry = (entry: FileEntry): void => {
+    if (entry.kind !== 'dir') {
+      setSelectedPath(entry.path)
+      return
+    }
+    const isOpen = expanded.has(entry.path)
+    const nextExpanded = new Set(expanded)
+    if (isOpen) {
+      nextExpanded.delete(entry.path)
+      setExpanded(nextExpanded)
+      return
+    }
+    nextExpanded.add(entry.path)
+    setExpanded(nextExpanded)
+    const existing = subDirs.get(entry.path)
+    if (!existing || existing.error) {
+      fetchDir(entry.path, active.scope, active.target, includeIgnored, genRef.current)
+    }
+  }
+
+  const handleCopy = (text: string, label: string): void => {
+    if (!navigator.clipboard?.writeText) {
+      toast.error(new Error('当前环境不支持剪贴板写入'), `复制${label}失败`)
+      return
+    }
+    void navigator.clipboard
+      .writeText(text)
+      .then(() => toast.success(`已复制${label}`))
+      .catch(err => toast.error(err, `复制${label}失败`))
+  }
+
+  const rootEntries = rootTree.data?.entries ?? []
+  const rootHiddenCount = rootTree.data?.hiddenIgnoredCount ?? 0
+  const flatNodes = React.useMemo(
+    () => flattenTree(rootEntries, rootHiddenCount, expanded, subDirs, includeIgnored),
+    [expanded, includeIgnored, rootEntries, rootHiddenCount, subDirs],
+  )
+  const sourceKind = rootTree.data?.source ?? active.source
+  const snapshotCommit = rootTree.data?.commit
+
+  return (
+    <div className="cc-files-tab">
+      <FilesToolbar
+        status={status}
+        options={options}
+        active={active}
+        sourceKind={sourceKind}
+        snapshotCommit={snapshotCommit}
+        includeIgnored={includeIgnored}
+        rootHiddenCount={rootHiddenCount}
+        selectedPath={selectedPath}
+        onSelectView={handleSelectView}
+        onToggleIgnored={handleToggleIgnored}
+        onRefresh={handleRefresh}
+        onCopy={handleCopy}
+      />
+
+      {!active.viewable ? (
+        <div className="cc-files-unavailable">
+          <EmptyState
+            title="当前目标不可查看文件"
+            detail={active.disabledReason ?? '请切换到空间根目录或其他可查看的分支。'}
+          />
+        </div>
+      ) : (
+        <div className="cc-files-split">
+          <aside className="cc-files-split__side">
+            <FileTreePane
+              nodes={flatNodes}
+              loading={rootTree.loading}
+              error={rootTree.error}
+              selectedPath={selectedPath}
+              includeIgnored={includeIgnored}
+              onRetryRoot={rootTree.refresh}
+              onSelectEntry={handleSelectEntry}
+              onRetryDir={dirPath => fetchDir(dirPath, active.scope, active.target, includeIgnored, genRef.current)}
+              onRevealIgnored={() => handleToggleIgnored(true)}
+            />
+          </aside>
+          <section className="cc-files-split__main">
+            <FilePreviewPane
+              selectedPath={selectedPath}
+              preview={preview.data}
+              loading={preview.loading}
+              error={preview.error}
+              onRetry={preview.refresh}
+              onCopy={handleCopy}
+            />
+          </section>
+        </div>
+      )}
+    </div>
+  )
+}
+
+type FilesToolbarProps = {
+  status: Status | undefined
+  options: ReturnType<typeof buildViewOptions>
+  active: ReturnType<typeof resolveActiveOption>
+  sourceKind: 'disk' | 'git'
+  snapshotCommit: string | undefined
+  includeIgnored: boolean
+  rootHiddenCount: number
+  selectedPath: string
+  onSelectView: (value: string) => void
+  onToggleIgnored: (checked: boolean) => void
+  onRefresh: () => void
+  onCopy: (text: string, label: string) => void
+}
+
+function FilesToolbar(props: FilesToolbarProps): JSX.Element {
+  const {
+    status,
+    options,
+    active,
+    sourceKind,
+    snapshotCommit,
+    includeIgnored,
+    rootHiddenCount,
+    selectedPath,
+    onSelectView,
+    onToggleIgnored,
+    onRefresh,
+    onCopy,
+  } = props
+  const crumbs = breadcrumbSegments(selectedPath)
+  const rootLabel = status?.kind === 'dev-space' ? '空间根目录' : '仓库根目录'
+  const sourceLabel =
+    sourceKind === 'disk' ? '磁盘实时' : `Git 快照${snapshotCommit ? ` · ${shortCommit(snapshotCommit)}` : ''}`
+
+  return (
+    <header className="cc-files-bar">
+      <div className="cc-files-bar__row">
+        <label className="cc-git__picker cc-files-bar__picker">
+          <span>视图</span>
+          <select value={active.value} onChange={event => onSelectView(event.target.value)}>
+            {options.map(option => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Badge tone={sourceKind === 'disk' ? 'ok' : 'neutral'}>{sourceLabel}</Badge>
+        <label className="cc-files-toggle">
+          <input
+            type="checkbox"
+            checked={includeIgnored}
+            onChange={event => onToggleIgnored(event.target.checked)}
+          />
+          <span>显示忽略目录</span>
+          {!includeIgnored && rootHiddenCount > 0 ? (
+            <span className="cc-muted">（根目录已折叠 {rootHiddenCount} 项）</span>
+          ) : null}
+        </label>
+        <div className="cc-files-bar__spacer" />
+        <Button variant="secondary" onClick={onRefresh} disabled={!active.viewable}>
+          刷新
+        </Button>
+      </div>
+
+      <div className="cc-files-crumb" aria-label="当前路径">
+        <span className="cc-files-crumb__root">{active.scope === 'space' ? rootLabel : active.target}</span>
+        {crumbs.map(seg => (
+          <React.Fragment key={seg.path}>
+            <span className="cc-files-crumb__sep" aria-hidden="true">
+              /
+            </span>
+            <span className={seg.isLast ? 'cc-files-crumb__current' : 'cc-files-crumb__part'}>{seg.label}</span>
+          </React.Fragment>
+        ))}
+        {selectedPath ? (
+          <button
+            type="button"
+            className="cc-files-tree__link cc-files-crumb__copy"
+            onClick={() => onCopy(selectedPath, '路径')}
+          >
+            复制路径
+          </button>
+        ) : (
+          <span className="cc-files-crumb__hint">
+            <Mono>{status?.root ?? ''}</Mono>
+          </span>
+        )}
+      </div>
+    </header>
+  )
+}

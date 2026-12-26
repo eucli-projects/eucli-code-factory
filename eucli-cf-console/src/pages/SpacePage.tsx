@@ -9,6 +9,7 @@ import { ErrorBanner } from '../ui/ErrorBanner.tsx'
 import { Loading } from '../ui/Loading.tsx'
 import { Tabs } from '../ui/Tabs.tsx'
 import { BranchesTab } from './space/BranchesTab.tsx'
+import { FilesTab } from './space/FilesTab.tsx'
 import { GitTab } from './space/GitTab.tsx'
 
 export type SpacePageProps = {
@@ -53,6 +54,7 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
           items={[
             { id: 'branches', label: `分支（${branchCount}）` },
             { id: 'git', label: 'Git' },
+            { id: 'files', label: '文件' },
           ]}
           value={tab}
           onChange={id => onTabChange(id as SpaceTab)}
@@ -79,9 +81,18 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
           <BranchesTab
             status={status.data}
             onInspectGit={targetName => onTabChange('git', targetName)}
+            onInspectFiles={targetName => onTabChange('files', targetName)}
           />
-        ) : (
+        ) : tab === 'git' ? (
           <GitTab key={initialTarget ?? ''} space={spaceId} call={call} initialTarget={initialTarget} />
+        ) : (
+          <FilesTab
+            key={`${spaceId}:${initialTarget ?? ''}`}
+            space={spaceId}
+            status={status.data}
+            call={call}
+            initialTarget={initialTarget}
+          />
         )}
       </div>
     </section>

@@ -17,16 +17,23 @@ CF 对目标仓库与工作树执行的所有 Git 访问均为**严格只读**�
 | 层次 | 实现 | 职责 |
 |---|---|---|
 | 元数据与布局探测 | `eucli-code-factory/internal/infra/git`（纯 Go） | 直接读取 `.git/HEAD`、`.git/refs/heads/*`、`.git/packed-refs`、`.git/worktrees/*`（含相对路径与绝对路径 `gitdir`），识别 `dev-space` / `repo` 布局与全部目标列表 |
-| 深度 Git 视图 | `eucli-cfd-gitview`（独立 Rust 子进程，基于 `gitoxide`） | 按需计算提交拓扑图（`log`）、单次提交详情与增删行数（`commit`）、已检出工作树的未提交改动（`status`：已暂存 / 未暂存 / 未跟踪）以及文件改动前后两侧内容（`file`） |
+| 深度 Git 视图 | `eucli-cfd-gitview`（独立 Rust 子进程，基于 `gitoxide`） | 按需计算提交拓扑图（`log`）、单次提交详情与增删行数（`commit`）、已检出工作树的未提交改动（`status`：已暂存 / 未暂存 / 未跟踪）、文件改动前后两侧内容（`file` / `files`），以及指定提交树的只读目录列举（`tree`）与文件内容读取（`blob`） |
 
 ## 三、工作树与未检出本地分支的能力边界
 
-| 目标类型 | 提交历史（`log`） | 提交详情（`commit`） | 提交文件 diff（`file --side commit`） | 工作区未提交改动（`status` / `staged` / `unstaged`） |
-|---|---|---|---|---|
-| 主工作树 / 关联工作树（`checkedOut = true`） | 支持 | 支持 | 支持 | 支持 |
-| 未检出本地分支（`checkedOut = false`） | 支持 | 支持 | 支持 | 明确拒绝（无工作树） |
+| 目标类型 | 提交历史（`log`） | 提交详情（`commit`） | 提交文件 diff（`file --side commit`） | 工作区未提交改动（`status` / `staged` / `unstaged`） | 目录树与文件预览 |
+|---|---|---|---|---|---|
+| 空间根目录（`scope = "space"`） | 不适用 | 不适用 | 不适用 | 不适用 | 支持（磁盘实时，覆盖 `dev-space` 外层目录或普通仓库根目录） |
+| 主工作树 / 关联工作树（`checkedOut = true`） | 支持 | 支持 | 支持 | 支持 | 支持（磁盘实时，含未跟踪与未提交文件） |
+| 未检出本地分支（`checkedOut = false`） | 支持 | 支持 | 支持 | 明确拒绝（无工作树） | 支持（基于分支当前 `HEAD` 提交的 Git 快照；尚无提交时明确拒绝） |
 
-## 四、缓存与目录变更通知
+## 四、目录树与文件预览的安全边界与折叠语义
+
+- **路径与符号链接隔离**：目录列举与文件读取仅接受以 `/` 分隔、不含 `..`、`.`、空段、反斜杠、盘符冒号与 NUL 的相对路径；磁盘读取逐段校验并阻止符号链接/挂载点逃逸出授权根目录，目录树中的符号链接仅以 `symlink` 条目返回链接目标，从不跟随进入外部目录。
+- **体积与内容保护**：超过 2 MiB 的文件在读取前通过元信息拦截并返回 `tooLarge`；前 8000 字节含 NUL 字节的文件归类为 `binary`，不回传正文。
+- **常见忽略与构建目录默认折叠**：目录列举默认隐藏 `.git` 及常见构建/依赖缓存目录（如 `node_modules`、`target`、`dist`、`build`、`out`、`.venv`、`__pycache__`、`vendor` 等），并返回当前目录的折叠计数 `hiddenIgnoredCount` 供界面提示；调用方传 `includeIgnored=true` 时全部展示并标记 `ignored=true`。`worktrees` 与 `.worktrees` 属于多分支核心工作树容器，永不默认折叠。
+
+## 五、缓存与目录变更通知
 
 - 某次提交的内容不可变，提交详情按 `(公共 .git 目录, commit)` 缓存。
 - `changes` 长轮询仅监听公共 `.git` 元数据目录的变化，对已检出工作树结合工作区指纹计算版本号，对未检出分支基于当前引用 HEAD 计算版本号。
