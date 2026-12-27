@@ -1,5 +1,3 @@
-import * as React from 'react'
-
 export type SegmentedOption = { value: string; label: string }
 
 /** Segmented 是分段选择，用于状态筛选。 */

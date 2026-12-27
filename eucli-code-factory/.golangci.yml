@@ -1,0 +1,101 @@
+# eucli-code-factory 核心 Go 模块静态检查配置（golangci-lint v2）。
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - bodyclose
+    - depguard
+    - errcheck
+    - errorlint
+    - forbidigo
+    - gocognit
+    - govet
+    - ineffassign
+    - misspell
+    - nestif
+    - nilerr
+    - staticcheck
+    - unconvert
+    - unused
+
+  settings:
+    staticcheck:
+      # ST1005 要求错误信息首字母小写且不以标点结尾，与本仓中文提示的既有风格冲突，故关闭。
+      checks:
+        - all
+        - -ST1005
+    nestif:
+      min-complexity: 6
+    gocognit:
+      min-complexity: 35
+    forbidigo:
+      forbid:
+        - pattern: '^time\.Sleep$'
+          msg: "禁止裸 time.Sleep：请改用基于 context 的超时/取消、time.Timer 或显式事件等待；确需受控等待的底层实现请在该处精准豁免"
+    depguard:
+      rules:
+        # 产品源码与开发治理工具物理隔离：严禁导入 .dev-tools 开发治理包。
+        isolate-product-from-devtools:
+          list-mode: lax
+          files:
+            - "$all"
+          deny:
+            - pkg: eucli-code-factory-devtools
+              desc: 产品源码禁止导入 .dev-tools 开发治理包
+        # 领域层保持纯净：不引用基础设施层，也不直接使用网络与进程技术包。
+        domain-purity:
+          files:
+            - "**/internal/*/domain/**"
+          deny:
+            - pkg: eucli-code-factory/internal/infra
+              desc: 领域层不得导入基础设施层（eucli-code-factory/docs/architecture.md 第二节规则 2）
+            - pkg: net/http
+              desc: 领域层不得直接使用网络技术包（eucli-code-factory/docs/architecture.md 第二节规则 2）
+            - pkg: os/exec
+              desc: 领域层不得直接使用进程技术包（eucli-code-factory/docs/architecture.md 第二节规则 2）
+        # gitview 与 space 互相隔离：只通过使用方定义的 Targets 接口在 cmd/eucli-cfd 组装。
+        gitview-isolation:
+          files:
+            - "**/internal/gitview/**"
+          deny:
+            - pkg: eucli-code-factory/internal/space
+              desc: gitview 不依赖其他业务模块（eucli-code-factory/docs/architecture.md 第二节规则 3）
+        # fileview 与 space、gitview 互相隔离：只通过使用方定义的接口在 cmd/eucli-cfd 组装。
+        fileview-isolation:
+          files:
+            - "**/internal/fileview/**"
+          deny:
+            - pkg: eucli-code-factory/internal/space
+              desc: fileview 不依赖其他业务模块（eucli-code-factory/docs/architecture.md 第二节规则 4）
+            - pkg: eucli-code-factory/internal/gitview
+              desc: fileview 不依赖其他业务模块（eucli-code-factory/docs/architecture.md 第二节规则 4）
+        # 控制台后台不耦合服务器内部业务模块：只经独立 HTTP 接口与内置或外部 eucli-cfd 通信。
+        console-decoupled:
+          files:
+            - "**/internal/console/**"
+          deny:
+            - pkg: eucli-code-factory/internal/space
+              desc: console 必须保持与 eucli-cfd 业务模块解耦，仅经独立进程与 HTTP 协议通信
+            - pkg: eucli-code-factory/internal/gitview
+              desc: console 必须保持与 eucli-cfd 业务模块解耦，仅经独立进程与 HTTP 协议通信
+            - pkg: eucli-code-factory/internal/fileview
+              desc: console 必须保持与 eucli-cfd 业务模块解耦，仅经独立进程与 HTTP 协议通信
+            - pkg: eucli-code-factory/internal/infra/httpapi
+              desc: console 必须保持与 eucli-cfd 服务端实现解耦，不得直接装配 HTTP 处理器
+
+  exclusions:
+    generated: lax
+    paths:
+      - '(^|/)internal/api/api\.gen\.go$'
+    rules:
+      # 测试文件豁免复杂度与裸等待检查；正确性、死代码、资源关闭与分层隔离照常检查。
+      - path: "_test\\.go"
+        linters:
+          - nestif
+          - gocognit
+          - forbidigo
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

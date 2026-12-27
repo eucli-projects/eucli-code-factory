@@ -37,6 +37,8 @@ import (
 // version 是服务器版本，发布时通过 -ldflags 注入。
 var version = "0.1.0-dev"
 
+const gracefulShutdownTimeout = 10 * time.Second
+
 const usage = `用法：
   eucli-cfd setup     [--data 目录] [--listen 127.0.0.1:9371]
                       初始化服务器，生成 Key；数据目录默认是程序目录下的 data
@@ -241,7 +243,7 @@ func serve(args []string) error {
 	case <-stdinClosed:
 		logger.Printf("标准输入已关闭，正在停止")
 	}
-	shutdownCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	shutdownCtx, cancel := context.WithTimeout(ctx, gracefulShutdownTimeout)
 	defer cancel()
 	return server.Shutdown(shutdownCtx)
 }

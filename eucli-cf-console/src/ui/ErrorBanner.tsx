@@ -1,4 +1,3 @@
-import * as React from 'react'
 import type { BackendError } from '../backend/errors.ts'
 import { explainError } from '../backend/errors.ts'
 import { Button } from './Button.tsx'

@@ -1,4 +1,3 @@
-import * as React from 'react'
 import type { GitFileChange } from '../../../api/types.ts'
 
 /** 改动种类对应的单字标记与色调。 */

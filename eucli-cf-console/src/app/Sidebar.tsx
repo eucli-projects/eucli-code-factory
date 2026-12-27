@@ -1,4 +1,3 @@
-import * as React from 'react'
 import type { Route } from './route.ts'
 
 type SidebarItem = { page: 'overview' | 'connection'; label: string }

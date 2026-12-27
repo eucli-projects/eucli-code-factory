@@ -1,4 +1,3 @@
-import * as React from 'react'
 import type { BranchStatus, Status } from '../../api/types.ts'
 import { shortCommit } from '../../format.ts'
 import { Badge } from '../../ui/Badge.tsx'

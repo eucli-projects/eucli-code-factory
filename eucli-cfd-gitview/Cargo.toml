@@ -25,7 +25,10 @@ strip = true
 
 [lints.clippy]
 cognitive_complexity = "warn"
+dbg_macro = "deny"
 disallowed_methods = "deny"
+todo = "deny"
+unimplemented = "deny"
 
 [dev-dependencies]
 proptest = "1"

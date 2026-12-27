@@ -3,6 +3,7 @@
 // 服务端鉴权、CLI 工作流与 GitView 实机验证，最后核验端口、租约与工作区。
 import path from 'node:path'
 import process from 'node:process'
+import { pathToFileURL } from 'node:url'
 
 import { executeManagedAtom } from '../lib/atom.mjs'
 import { binaryPaths, ensureBinaries } from '../lib/binaries.mjs'
@@ -20,7 +21,7 @@ const usage = `用法：node .dev-tools/general-verification-tools/verify-inst-s
   --skip-build  跳过按需构建，直接使用已有产物
   -h, --help    显示本帮助`
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   let skipBuild = false
   for (const arg of argv) {
     if (arg === '--skip-build') skipBuild = true
@@ -49,7 +50,13 @@ async function main() {
   })
 }
 
-main().catch(error => {
-  process.stderr.write(`\nFAIL: ${error.stack || error.message}\n`)
-  process.exitCode = 1
-})
+const isDirectRun =
+  process.argv[1] !== undefined &&
+  pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url
+
+if (isDirectRun) {
+  main().catch(error => {
+    process.stderr.write(`\nFAIL: ${error.stack || error.message}\n`)
+    process.exitCode = 1
+  })
+}

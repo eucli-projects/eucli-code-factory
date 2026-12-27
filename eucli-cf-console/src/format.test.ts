@@ -2,32 +2,32 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { formatTime, shortCommit, spaceKindLabel, spaceName } from './format.ts'
 
-test('formatTime 把合法时间格式化成本地 MM-DD HH:mm:ss', () => {
+void test('formatTime 把合法时间格式化成本地 MM-DD HH:mm:ss', () => {
   const iso = new Date(2026, 10, 19, 9, 5, 7).toISOString()
   assert.equal(formatTime(iso), '11-19 09:05:07')
 })
 
-test('formatTime 对缺失与非法输入返回破折号', () => {
+void test('formatTime 对缺失与非法输入返回破折号', () => {
   assert.equal(formatTime(undefined), '—')
   assert.equal(formatTime(''), '—')
   assert.equal(formatTime('not-a-time'), '—')
 })
 
-test('shortCommit 取前 7 位', () => {
+void test('shortCommit 取前 7 位', () => {
   assert.equal(shortCommit('0123456789abcdef'), '0123456')
   assert.equal(shortCommit('abc'), 'abc')
   assert.equal(shortCommit(undefined), '—')
   assert.equal(shortCommit(''), '—')
 })
 
-test('spaceName 取路径最后一段，兼容两种分隔符与末尾分隔符', () => {
+void test('spaceName 取路径最后一段，兼容两种分隔符与末尾分隔符', () => {
   assert.equal(spaceName('E:\\a\\b-dev-space'), 'b-dev-space')
   assert.equal(spaceName('/x/y/'), 'y')
   assert.equal(spaceName('C:\\z\\'), 'z')
   assert.equal(spaceName(''), '')
 })
 
-test('spaceKindLabel 覆盖全部形态与缺省值', () => {
+void test('spaceKindLabel 覆盖全部形态与缺省值', () => {
   assert.equal(spaceKindLabel('dev-space'), '开发空间')
   assert.equal(spaceKindLabel('repo'), 'Git 仓库')
   assert.equal(spaceKindLabel(undefined), '未探测')

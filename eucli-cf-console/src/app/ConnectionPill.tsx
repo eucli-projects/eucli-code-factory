@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { useCall } from '../backend/BackendProvider.tsx'
 import { POLL, usePolling } from '../hooks/usePolling.ts'
 import { Badge } from '../ui/Badge.tsx'

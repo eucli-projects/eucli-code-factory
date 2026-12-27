@@ -34,11 +34,19 @@ export default tseslint.config(
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     plugins: { governance: governancePlugin },
     languageOptions: {
-      parserOptions: { ecmaVersion: 'latest', sourceType: 'module' },
+      parserOptions: {
+        ecmaVersion: 'latest',
+        sourceType: 'module',
+        projectService: {
+          allowDefaultProject: ['src/*/__governance_probe__.ts', 'src/*/__governance_probe__.tsx'],
+        },
+        tsconfigRootDir: appDir,
+      },
     },
     rules: {
-      // 推荐规则基线：空块与未使用变量按仓库约定收紧，允许 _ 前缀显式忽略。
-      'no-empty': ['error', { allowEmptyCatch: true }],
+      // 推荐规则基线：空块、悬空 Promise 与未使用变量按仓库约定收紧，允许 _ 前缀显式忽略。
+      'no-empty': ['error', { allowEmptyCatch: false }],
+      '@typescript-eslint/no-floating-promises': 'error',
       '@typescript-eslint/no-unused-vars': [
         'error',
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' },

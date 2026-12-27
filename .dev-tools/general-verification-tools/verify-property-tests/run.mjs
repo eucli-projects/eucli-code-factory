@@ -4,6 +4,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
+import { pathToFileURL } from 'node:url'
 
 import { assertRepoRoot, repoRootFrom, runProcess, sanitizedEnv } from '../lib/runtime.mjs'
 
@@ -31,7 +32,7 @@ const FUZZ_TARGETS = [
 const FUZZ_TIME = '2s'
 
 // pnpm 在 Windows 上只有 .cmd 垫片，经 cmd.exe 调用；其余工具直接执行。
-function toolCommand(command, args) {
+export function toolCommand(command, args) {
   if (process.platform === 'win32' && command === 'pnpm') {
     return {
       command: process.env.ComSpec || 'cmd.exe',
@@ -52,11 +53,11 @@ async function runTool(command, args, { cwd, label, timeoutMs = 120_000 }) {
   return `${result.stdout}\n${result.stderr}`
 }
 
-function countMatches(text, pattern) {
+export function countMatches(text, pattern) {
   return [...text.matchAll(pattern)].length
 }
 
-function findForbiddenArtifacts(root) {
+export function findForbiddenArtifacts(root) {
   const forbidden = []
   const skip = new Set(['.git', 'node_modules', 'target', 'dist', 'dist-app', '.dev-workspace', '.tmp'])
   const walk = dir => {
@@ -138,7 +139,13 @@ async function main() {
   process.stdout.write(`[verify-property-tests] ALL PASS（${summary.durationMs}ms）\n`)
 }
 
-main().catch(error => {
-  process.stderr.write(`\nFAIL: ${error.stack || error.message}\n`)
-  process.exitCode = 1
-})
+const isDirectRun =
+  process.argv[1] !== undefined &&
+  pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url
+
+if (isDirectRun) {
+  main().catch(error => {
+    process.stderr.write(`\nFAIL: ${error.stack || error.message}\n`)
+    process.exitCode = 1
+  })
+}

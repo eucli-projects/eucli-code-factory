@@ -1,0 +1,57 @@
+# .dev-tools/release/eucli-cfd 发布工具模块静态检查配置（golangci-lint v2）。
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - bodyclose
+    - depguard
+    - errcheck
+    - errorlint
+    - forbidigo
+    - gocognit
+    - govet
+    - ineffassign
+    - misspell
+    - nestif
+    - nilerr
+    - staticcheck
+    - unconvert
+    - unused
+
+  settings:
+    staticcheck:
+      checks:
+        - all
+        - -ST1005
+    nestif:
+      min-complexity: 6
+    gocognit:
+      min-complexity: 35
+    forbidigo:
+      forbid:
+        - pattern: '^time\.Sleep$'
+          msg: "禁止裸 time.Sleep：请改用基于 context 的超时/取消、time.Timer 或显式事件等待"
+    depguard:
+      rules:
+        release-tools-isolation:
+          list-mode: lax
+          files:
+            - "$all"
+          deny:
+            - pkg: eucli-code-factory/internal
+              desc: 发布工具禁止导入宿主产品私有 internal 包
+            - pkg: eucli-code-factory-devtools/cmd
+              desc: 发布工具禁止直接导入同级 .dev-tools/cmd 验证原子
+
+  exclusions:
+    rules:
+      - path: "_test\\.go"
+        linters:
+          - nestif
+          - gocognit
+          - forbidigo
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

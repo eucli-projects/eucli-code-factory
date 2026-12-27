@@ -1,5 +1,3 @@
-import * as React from 'react'
-
 export type TabItem = { id: string; label: string }
 
 /** Tabs 是横向标签页。 */

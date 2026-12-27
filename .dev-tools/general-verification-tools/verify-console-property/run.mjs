@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
+import { pathToFileURL } from 'node:url'
 
 import { executeManagedAtom } from '../lib/atom.mjs'
 import { binaryPaths, ensureBinaries } from '../lib/binaries.mjs'
@@ -26,7 +27,7 @@ const usage = `用法：node .dev-tools/general-verification-tools/verify-consol
   --skip-build   跳过按需构建，直接使用已有产物
   -h, --help     显示本帮助`
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   let seed = 20261212
   let steps = 30
   let skipBuild = false
@@ -105,7 +106,13 @@ async function main() {
   process.stdout.write('[verify-console-property] ALL PASS\n')
 }
 
-main().catch(error => {
-  process.stderr.write(`\nFAIL: ${error.stack || error.message}\n`)
-  process.exitCode = 1
-})
+const isDirectRun =
+  process.argv[1] !== undefined &&
+  pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url
+
+if (isDirectRun) {
+  main().catch(error => {
+    process.stderr.write(`\nFAIL: ${error.stack || error.message}\n`)
+    process.exitCode = 1
+  })
+}

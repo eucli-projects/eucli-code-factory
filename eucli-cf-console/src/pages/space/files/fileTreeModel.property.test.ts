@@ -13,7 +13,7 @@ import {
 const SEED = 20261212
 const OPTIONS = { seed: SEED, numRuns: 200 }
 
-test('encodeViewChoice 与 decodeViewChoice 对任意目标名保持无损往返', () => {
+void test('encodeViewChoice 与 decodeViewChoice 对任意目标名保持无损往返', () => {
   fc.assert(
     fc.property(fc.constantFrom('space' as const, 'target' as const), fc.string(), (scope, target) => {
       const normalizedTarget = scope === 'space' ? '' : target
@@ -24,7 +24,7 @@ test('encodeViewChoice 与 decodeViewChoice 对任意目标名保持无损往返
   )
 })
 
-test('breadcrumbSegments 的最后一段始终还原原始规范路径', () => {
+void test('breadcrumbSegments 的最后一段始终还原原始规范路径', () => {
   const seg = fc.stringMatching(/^[A-Za-z0-9._-]{1,12}$/)
   fc.assert(
     fc.property(fc.array(seg, { minLength: 1, maxLength: 6 }), parts => {
@@ -41,7 +41,7 @@ test('breadcrumbSegments 的最后一段始终还原原始规范路径', () => {
   )
 })
 
-test('flattenTree 在无展开目录时条目数恒等于根目录条目数加可选折叠提示', () => {
+void test('flattenTree 在无展开目录时条目数恒等于根目录条目数加可选折叠提示', () => {
   const entryArb: fc.Arbitrary<FileEntry> = fc.record({
     name: fc.stringMatching(/^[A-Za-z0-9._-]{1,10}$/),
     path: fc.stringMatching(/^[A-Za-z0-9._-]{1,10}$/),
@@ -58,7 +58,7 @@ test('flattenTree 在无展开目录时条目数恒等于根目录条目数加�
   )
 })
 
-test('formatBytes 与 splitTextLines 对非负输入永不抛错且保持不变量', () => {
+void test('formatBytes 与 splitTextLines 对非负输入永不抛错且保持不变量', () => {
   fc.assert(
     fc.property(fc.integer({ min: 0, max: 100_000_000 }), n => {
       const text = formatBytes(n)
