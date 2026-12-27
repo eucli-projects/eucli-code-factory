@@ -4,7 +4,7 @@ import { createWindowActiveStore, evaluateWindowActive } from './windowActiveSto
 
 const flushMicrotasks = () => new Promise<void>(resolve => setImmediate(resolve))
 
-test('evaluateWindowActive 要求可见、未最小化且聚焦同时成立', async () => {
+void test('evaluateWindowActive 要求可见、未最小化且聚焦同时成立', async () => {
   const base = {
     visibilityState: () => 'visible',
     isVisible: async () => true,
@@ -18,7 +18,7 @@ test('evaluateWindowActive 要求可见、未最小化且聚焦同时成立', as
   assert.equal(await evaluateWindowActive({ ...base, isFocused: async () => false }), false)
 })
 
-test('createWindowActiveStore 多订阅者共享同一份监听与定时源，全部退订后清理', async () => {
+void test('createWindowActiveStore 多订阅者共享同一份监听与定时源，全部退订后清理', async () => {
   let attachCount = 0
   let detachCount = 0
   let probeCount = 0
@@ -77,7 +77,7 @@ test('createWindowActiveStore 多订阅者共享同一份监听与定时源，�
   assert.equal(detachCount, 1)
 })
 
-test('createWindowActiveStore 在途期间多次触发只补跑一次，避免并发堆积', async () => {
+void test('createWindowActiveStore 在途期间多次触发只补跑一次，避免并发堆积', async () => {
   const triggerRef: { current: (() => void) | null } = { current: null }
   let probeCount = 0
   let current = true
@@ -122,7 +122,7 @@ test('createWindowActiveStore 在途期间多次触发只补跑一次，避免�
   unsub()
 })
 
-test('createWindowActiveStore 探测失败回退为活跃并只告警一次', async () => {
+void test('createWindowActiveStore 探测失败回退为活跃并只告警一次', async () => {
   const triggerRef: { current: (() => void) | null } = { current: null }
   let shouldThrow = false
   let warnCount = 0

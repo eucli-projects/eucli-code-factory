@@ -43,13 +43,18 @@ export async function waitForConsoleReady(logPath, { timeoutMs = 20_000 } = {}) 
   throw new Error(`控制台后台在 ${timeoutMs}ms 内没有写出就绪信息\n${tailFile(logPath, 40)}`)
 }
 
+const HTTP_PROBE_TIMEOUT_MS = 3000
+
 /** 轮询一个返回 2xx 的地址。 */
-export async function waitForHttp(url, { timeoutMs = 60_000 } = {}) {
+export async function waitForHttp(
+  url,
+  { timeoutMs = 60_000, probeTimeoutMs = HTTP_PROBE_TIMEOUT_MS } = {},
+) {
   const deadline = Date.now() + timeoutMs
   let lastError = ''
   while (Date.now() < deadline) {
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(3000) })
+      const response = await fetch(url, { signal: AbortSignal.timeout(probeTimeoutMs) })
       if (response.ok) return response
       lastError = `HTTP ${response.status}`
     } catch (error) {

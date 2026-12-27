@@ -14,14 +14,14 @@ import {
 } from './fileTreeModel.ts'
 import type { DirectoryState } from './fileTreeModel.ts'
 
-test('encodeViewChoice 与 decodeViewChoice 往返一致', () => {
+void test('encodeViewChoice 与 decodeViewChoice 往返一致', () => {
   assert.equal(encodeViewChoice('space', ''), 'space')
   assert.deepEqual(decodeViewChoice('space'), { scope: 'space', target: '' })
   assert.equal(encodeViewChoice('target', 'feat/demo'), 'target:feat/demo')
   assert.deepEqual(decodeViewChoice('target:feat/demo'), { scope: 'target', target: 'feat/demo' })
 })
 
-test('buildViewOptions 区分 dev-space 与 repo，并标注磁盘实时/Git 快照与不可查看原因', () => {
+void test('buildViewOptions 区分 dev-space 与 repo，并标注磁盘实时/Git 快照与不可查看原因', () => {
   const status: Status = {
     id: 'sp1',
     root: 'E:/demo-dev-space',
@@ -54,7 +54,7 @@ test('buildViewOptions 区分 dev-space 与 repo，并标注磁盘实时/Git 快
   assert.equal(fallback.scope, 'space')
 })
 
-test('branchFilesViewable 允许无提交的已检出工作树，拒绝无提交的未检出分支', () => {
+void test('branchFilesViewable 允许无提交的已检出工作树，拒绝无提交的未检出分支', () => {
   assert.equal(
     branchFilesViewable({ name: 'main', main: true, checkedOut: true, worktree: '/repo' }).viewable,
     true,
@@ -62,7 +62,7 @@ test('branchFilesViewable 允许无提交的已检出工作树，拒绝无提交
   assert.equal(branchFilesViewable({ name: 'orphan', main: false, checkedOut: false }).viewable, false)
 })
 
-test('flattenTree 按层级展开子目录、折叠计数、加载态与错误态', () => {
+void test('flattenTree 按层级展开子目录、折叠计数、加载态与错误态', () => {
   const rootEntries: FileEntry[] = [
     { name: 'src', path: 'src', kind: 'dir', ignored: false },
     { name: 'README.md', path: 'README.md', kind: 'file', size: 12, ignored: false },
@@ -93,7 +93,7 @@ test('flattenTree 按层级展开子目录、折叠计数、加载态与错误�
   )
 })
 
-test('breadcrumbSegments、formatBytes 与 splitTextLines 处理边界值', () => {
+void test('breadcrumbSegments、formatBytes 与 splitTextLines 处理边界值', () => {
   assert.deepEqual(breadcrumbSegments(''), [])
   assert.deepEqual(breadcrumbSegments('src/pages/App.tsx'), [
     { label: 'src', path: 'src', isLast: false },

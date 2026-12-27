@@ -410,13 +410,18 @@ export async function launchHeadlessBrowser({
   }
 }
 
+const DEFAULT_JSON_PROBE_TIMEOUT_MS = 2000
+
 /** 轮询一个返回 JSON 的 URL。 */
-export async function waitForJson(url, { timeoutMs = 15_000, intervalMs = 150 } = {}) {
+export async function waitForJson(
+  url,
+  { timeoutMs = 15_000, intervalMs = 150, probeTimeoutMs = DEFAULT_JSON_PROBE_TIMEOUT_MS } = {},
+) {
   const deadline = Date.now() + timeoutMs
   let lastError = null
   while (Date.now() < deadline) {
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(2000) })
+      const response = await fetch(url, { signal: AbortSignal.timeout(probeTimeoutMs) })
       if (response.ok) return await response.json()
       lastError = new Error(`HTTP ${response.status}`)
     } catch (error) {

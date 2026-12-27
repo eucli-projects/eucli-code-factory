@@ -8,7 +8,7 @@ import { formatTime, shortCommit, spaceKindLabel, spaceName } from './format.ts'
 const SEED = 20261212
 const OPTIONS = { seed: SEED, numRuns: 200 }
 
-test('formatTime 与本地时间分量一致', () => {
+void test('formatTime 与本地时间分量一致', () => {
   fc.assert(
     fc.property(fc.integer({ min: 946684800000, max: 1893456000000 }), timestamp => {
       const date = new Date(timestamp)
@@ -20,7 +20,7 @@ test('formatTime 与本地时间分量一致', () => {
   )
 })
 
-test('formatTime 对任意字符串只会给出格式化时间或破折号', () => {
+void test('formatTime 对任意字符串只会给出格式化时间或破折号', () => {
   fc.assert(
     fc.property(fc.string(), iso => {
       const formatted = formatTime(iso)
@@ -31,7 +31,7 @@ test('formatTime 对任意字符串只会给出格式化时间或破折号', () 
   )
 })
 
-test('shortCommit 取去空白后的前 7 位', () => {
+void test('shortCommit 取去空白后的前 7 位', () => {
   fc.assert(
     fc.property(fc.string(), sha => {
       const trimmed = sha.trim()
@@ -42,7 +42,7 @@ test('shortCommit 取去空白后的前 7 位', () => {
   )
 })
 
-test('shortCommit 对任意输入长度不超过 7 或为破折号', () => {
+void test('shortCommit 对任意输入长度不超过 7 或为破折号', () => {
   fc.assert(
     fc.property(fc.string(), sha => {
       const value = shortCommit(sha)
@@ -52,7 +52,7 @@ test('shortCommit 对任意输入长度不超过 7 或为破折号', () => {
   )
 })
 
-test('spaceName 取路径最后一段且不残留分隔符', () => {
+void test('spaceName 取路径最后一段且不残留分隔符', () => {
   fc.assert(
     fc.property(fc.string(), root => {
       const parts = root.split(/[\\/]+/).filter(part => part !== '')
@@ -64,7 +64,7 @@ test('spaceName 取路径最后一段且不残留分隔符', () => {
   )
 })
 
-test('spaceKindLabel 对已知形态与任意字符串都有确定结果', () => {
+void test('spaceKindLabel 对已知形态与任意字符串都有确定结果', () => {
   const kinds = ['dev-space', 'repo'] as const
   const labels: Record<SpaceKind, string> = { 'dev-space': '开发空间', repo: 'Git 仓库' }
   for (const kind of kinds) assert.notEqual(spaceKindLabel(kind), '')

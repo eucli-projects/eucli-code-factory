@@ -22,4 +22,7 @@ custom-protocol = ["tauri/custom-protocol"]
 
 [lints.clippy]
 cognitive_complexity = "warn"
+dbg_macro = "deny"
 disallowed_methods = "deny"
+todo = "deny"
+unimplemented = "deny"

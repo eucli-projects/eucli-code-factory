@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './app/App.tsx'
 import { BackendProvider } from './backend/BackendProvider.tsx'

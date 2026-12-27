@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import process from 'node:process'
+import { pathToFileURL } from 'node:url'
 
 import { executeManagedAtom } from '../lib/atom.mjs'
 import { defaultConsoleAppDir, ensureConsoleApp } from '../lib/binaries.mjs'
@@ -22,7 +23,7 @@ const usage = `用法：node .dev-tools/general-verification-tools/verify-consol
   --app-dir <目录>       使用指定装配包目录（默认 eucli-cf-console/dist-app/v5-windows-dev/package）
   -h, --help             显示本帮助`
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const options = { skipBuild: false, appDir: '', help: false }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
@@ -67,7 +68,13 @@ async function main() {
   assert.equal(staged.appDir, appDir, '装配包目录与清单变量必须一致')
 }
 
-main().catch(error => {
-  process.stderr.write(`\nFAIL: ${error.stack || error.message}\n`)
-  process.exitCode = 1
-})
+const isDirectRun =
+  process.argv[1] !== undefined &&
+  pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url
+
+if (isDirectRun) {
+  main().catch(error => {
+    process.stderr.write(`\nFAIL: ${error.stack || error.message}\n`)
+    process.exitCode = 1
+  })
+}

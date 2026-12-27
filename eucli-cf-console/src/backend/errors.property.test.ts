@@ -18,7 +18,7 @@ const CODES: readonly ErrorCode[] = [
   'transport',
 ]
 
-test('toBackendError 永远返回 BackendError，非 BackendError 一律归为 transport', () => {
+void test('toBackendError 永远返回 BackendError，非 BackendError 一律归为 transport', () => {
   fc.assert(
     fc.property(fc.anything(), value => {
       const converted = toBackendError(value)
@@ -32,7 +32,7 @@ test('toBackendError 永远返回 BackendError，非 BackendError 一律归为 t
   )
 })
 
-test('isErrorCode 只认识协议定义的八个错误码', () => {
+void test('isErrorCode 只认识协议定义的八个错误码', () => {
   for (const code of CODES) assert.equal(isErrorCode(code), true, code)
   fc.assert(
     fc.property(fc.string(), value => isErrorCode(value) === (CODES as readonly string[]).includes(value)),
@@ -40,7 +40,7 @@ test('isErrorCode 只认识协议定义的八个错误码', () => {
   )
 })
 
-test('explainError 对每个错误码都有非空标题并保留原文', () => {
+void test('explainError 对每个错误码都有非空标题并保留原文', () => {
   fc.assert(
     fc.property(fc.constantFrom(...CODES), fc.string(), (code, message) => {
       const explained = explainError(new BackendError(code, message))

@@ -10,7 +10,7 @@ const padding = fc
   .array(fc.constantFrom(' ', '\t', '\n', '\r'), { maxLength: 4 })
   .map(parts => parts.join(''))
 
-test('routeForCommand 只认识两个命令，且忽略首尾空白', () => {
+void test('routeForCommand 只认识两个命令，且忽略首尾空白', () => {
   fc.assert(
     fc.property(fc.string(), command => {
       const route = routeForCommand(command)
@@ -23,7 +23,7 @@ test('routeForCommand 只认识两个命令，且忽略首尾空白', () => {
   )
 })
 
-test('两个命令加上任意空白仍然映射到同一页面', () => {
+void test('两个命令加上任意空白仍然映射到同一页面', () => {
   const commands = ['open-console', 'open-connection'] as const
   fc.assert(
     fc.property(fc.constantFrom(...commands), padding, padding, (command, before, after) => {

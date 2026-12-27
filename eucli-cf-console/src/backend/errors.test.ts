@@ -3,12 +3,12 @@ import test from 'node:test'
 import type { ErrorCode } from './errors.ts'
 import { BackendError, explainError, toBackendError } from './errors.ts'
 
-test('toBackendError 对 BackendError 原样返回', () => {
+void test('toBackendError 对 BackendError 原样返回', () => {
   const original = new BackendError('unauthorized', 'Key 不正确')
   assert.equal(toBackendError(original), original)
 })
 
-test('toBackendError 把普通 Error 与字符串转为 transport', () => {
+void test('toBackendError 把普通 Error 与字符串转为 transport', () => {
   const fromError = toBackendError(new Error('后台连接已关闭'))
   assert.equal(fromError.code, 'transport')
   assert.equal(fromError.message, '后台连接已关闭')
@@ -20,7 +20,7 @@ test('toBackendError 把普通 Error 与字符串转为 transport', () => {
   assert.equal(toBackendError(undefined).code, 'transport')
 })
 
-test('explainError 的八种 code 标题', () => {
+void test('explainError 的八种 code 标题', () => {
   const titles: Record<ErrorCode, string> = {
     'not-configured': '还没有配置服务器连接',
     unreachable: '连不上 eucli-cfd',
@@ -36,7 +36,7 @@ test('explainError 的八种 code 标题', () => {
   }
 })
 
-test('explainError 给 unreachable 与 unauthorized 追加说明', () => {
+void test('explainError 给 unreachable 与 unauthorized 追加说明', () => {
   const unreachable = explainError(new BackendError('unreachable', '连不上'))
   assert.equal(
     unreachable.detail,
@@ -50,7 +50,7 @@ test('explainError 给 unreachable 与 unauthorized 追加说明', () => {
   )
 })
 
-test('explainError 其余说明就是原文', () => {
+void test('explainError 其余说明就是原文', () => {
   assert.equal(explainError(new BackendError('server-error', '分支不存在')).detail, '分支不存在')
   assert.equal(explainError(new BackendError('transport', '后台连接超时')).detail, '后台连接超时')
 })

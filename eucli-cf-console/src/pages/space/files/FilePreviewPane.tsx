@@ -1,4 +1,3 @@
-import * as React from 'react'
 import type { FilePreview } from '../../../api/types.ts'
 import type { BackendError } from '../../../backend/errors.ts'
 import { shortCommit } from '../../../format.ts'

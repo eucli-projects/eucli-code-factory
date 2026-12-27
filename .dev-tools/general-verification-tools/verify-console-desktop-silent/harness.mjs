@@ -166,7 +166,9 @@ async function supervise() {
 // verify
 // ---------------------------------------------------------------------------
 
-async function postControl(control, action) {
+const CONTROL_REQUEST_TIMEOUT_MS = 10_000
+
+async function postControl(control, action, { timeoutMs = CONTROL_REQUEST_TIMEOUT_MS } = {}) {
   const body = JSON.stringify({ action })
   const response = await fetch(`${control.url}/control`, {
     method: 'POST',
@@ -176,7 +178,7 @@ async function postControl(control, action) {
       'Content-Length': String(Buffer.byteLength(body)),
     },
     body,
-    signal: AbortSignal.timeout(10_000),
+    signal: AbortSignal.timeout(timeoutMs),
   })
   const text = await response.text()
   let json

@@ -75,8 +75,16 @@ export function serveServer({ cfd, serverData, logsDir, repoRoot, logName = 'euc
   return { child, logPath }
 }
 
+const PING_PROBE_TIMEOUT_MS = 2000
+
 /** 用真实 Key 轮询 /v1/ping，直到服务器可用。 */
-export async function waitForServer({ apiPort, key, timeoutMs = 30_000, logPath = '' }) {
+export async function waitForServer({
+  apiPort,
+  key,
+  timeoutMs = 30_000,
+  probeTimeoutMs = PING_PROBE_TIMEOUT_MS,
+  logPath = '',
+}) {
   const base = `http://127.0.0.1:${apiPort}`
   const deadline = Date.now() + timeoutMs
   let lastError = ''
@@ -84,7 +92,7 @@ export async function waitForServer({ apiPort, key, timeoutMs = 30_000, logPath 
     try {
       const response = await fetch(`${base}/v1/ping`, {
         headers: { Authorization: `Bearer ${key}`, [VERSION_HEADER]: API_VERSION },
-        signal: AbortSignal.timeout(2000),
+        signal: AbortSignal.timeout(probeTimeoutMs),
       })
       if (response.ok) return await response.json()
       lastError = `HTTP ${response.status}`

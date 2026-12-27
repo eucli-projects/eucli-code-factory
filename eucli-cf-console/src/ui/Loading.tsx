@@ -1,5 +1,3 @@
-import * as React from 'react'
-
 /** Loading 是居中的转圈与文案。 */
 export function Loading(props: { text?: string }): JSX.Element {
   return (

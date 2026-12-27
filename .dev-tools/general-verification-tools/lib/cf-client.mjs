@@ -33,16 +33,18 @@ export function createCfCli({ cf, configPath, cwd }) {
   }
 }
 
+const DEFAULT_API_TIMEOUT_MS = 30_000
+
 /** 创建带鉴权头的 HTTP 调用器；version 可传错误值以验证版本门禁。 */
-export function createApi({ base, key, version = API_VERSION }) {
-  return async (pathname, { method = 'GET', body } = {}) => {
+export function createApi({ base, key, version = API_VERSION, timeoutMs = DEFAULT_API_TIMEOUT_MS }) {
+  return async (pathname, { method = 'GET', body, timeoutMs: requestTimeoutMs = timeoutMs } = {}) => {
     const headers = { Authorization: `Bearer ${key}`, [VERSION_HEADER]: version }
     if (body !== undefined) headers['Content-Type'] = 'application/json'
     const response = await fetch(`${base}${pathname}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(requestTimeoutMs),
     })
     const text = await response.text()
     let json

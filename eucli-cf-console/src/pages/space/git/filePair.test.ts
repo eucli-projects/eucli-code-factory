@@ -10,7 +10,7 @@ function pair(before: GitContent, after: GitContent): GitFilePair {
   return { before, after }
 }
 
-test('filePairOf 对两侧都是文本时给出两个文件', () => {
+void test('filePairOf 对两侧都是文本时给出两个文件', () => {
   const files = filePairOf(change, pair({ kind: 'text', text: 'a\n' }, { kind: 'text', text: 'b\n' }))
   assert.equal(files.kind, 'both')
   if (files.kind !== 'both') return
@@ -19,14 +19,14 @@ test('filePairOf 对两侧都是文本时给出两个文件', () => {
   assert.equal(files.newFile.contents, 'b\n')
 })
 
-test('filePairOf 把不存在的一侧表达为新增或删除', () => {
+void test('filePairOf 把不存在的一侧表达为新增或删除', () => {
   const added = filePairOf(change, pair({ kind: 'absent' }, { kind: 'text', text: 'new\n' }))
   assert.equal(added.kind, 'added')
   const deleted = filePairOf(change, pair({ kind: 'text', text: 'old\n' }, { kind: 'absent' }))
   assert.equal(deleted.kind, 'deleted')
 })
 
-test('filePairOf 对二进制、过大和两侧都缺失给出说明', () => {
+void test('filePairOf 对二进制、过大和两侧都缺失给出说明', () => {
   assert.deepEqual(filePairOf(change, pair({ kind: 'binary', size: 10 }, { kind: 'binary', size: 10 })), {
     kind: 'note',
     note: '二进制文件，不显示内容',
@@ -35,7 +35,7 @@ test('filePairOf 对二进制、过大和两侧都缺失给出说明', () => {
   assert.equal(filePairOf(change, pair({ kind: 'absent' }, { kind: 'absent' })).kind, 'note')
 })
 
-test('filePairOf 改名时两侧各用自己的路径', () => {
+void test('filePairOf 改名时两侧各用自己的路径', () => {
   const renamed: GitFileChange = { path: 'src/new.ts', oldPath: 'src/old.ts', kind: 'renamed', binary: false }
   const files = filePairOf(renamed, pair({ kind: 'text', text: 'x' }, { kind: 'text', text: 'x' }))
   assert.equal(files.kind, 'both')
@@ -44,7 +44,7 @@ test('filePairOf 改名时两侧各用自己的路径', () => {
   assert.equal(files.newFile.name, 'src/new.ts')
 })
 
-test('formatCommitTime 把秒转成本地 MM-DD HH:mm', () => {
+void test('formatCommitTime 把秒转成本地 MM-DD HH:mm', () => {
   const local = new Date(2026, 10, 19, 9, 5)
   assert.equal(formatCommitTime(Math.floor(local.getTime() / 1000)), '11-19 09:05')
   assert.equal(formatCommitTime(0), '—')
