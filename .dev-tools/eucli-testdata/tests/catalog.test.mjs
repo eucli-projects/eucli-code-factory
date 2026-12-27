@@ -18,7 +18,7 @@ import {
   SCHEMA,
 } from '../lib/catalog.mjs'
 import { UsageError } from '../lib/errors.mjs'
-import { findRepoRoot, isWithin, resolveSafeOutput } from '../lib/paths.mjs'
+import { findRepoRoot, isWithin, realPathOf, resolveSafeOutput } from '../lib/paths.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = findRepoRoot(here)
@@ -131,7 +131,7 @@ test('路径防线：与宿主机数据目录、系统目录重叠一律拒绝',
       assert.throws(() => resolveSafeOutput(path.join(systemRoot, 'eucli-testdata'), options), UsageError)
     }
     const ok = resolveSafeOutput(path.join(temp, 'fine'), options)
-    assert.ok(isWithin(temp, ok))
+    assert.ok(isWithin(realPathOf(temp), ok))
   } finally {
     fs.rmSync(temp, { recursive: true, force: true })
   }
