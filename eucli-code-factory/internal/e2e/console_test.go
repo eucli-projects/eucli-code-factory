@@ -203,7 +203,7 @@ func TestConsoleBackendBuiltinAndExternalSwitch(t *testing.T) {
 	}
 	var extSpaces []api.Registration
 	if err := json.Unmarshal(extSpacesRaw, &extSpaces); err != nil || len(extSpaces) != 1 ||
-		!strings.EqualFold(filepath.Clean(extSpaces[0].Root), filepath.Clean(wsRoot)) {
+		!sameCanonicalPath(extSpaces[0].Root, wsRoot) {
 		t.Fatalf("外部服务器应返回外部登记的 dev-space：%s", extSpacesRaw)
 	}
 
@@ -217,7 +217,7 @@ func TestConsoleBackendBuiltinAndExternalSwitch(t *testing.T) {
 	}
 	var builtinSpaces []api.Registration
 	if err := json.Unmarshal(builtinSpacesRaw, &builtinSpaces); err != nil || len(builtinSpaces) != 1 ||
-		!strings.EqualFold(filepath.Clean(builtinSpaces[0].Root), filepath.Clean(plainRepo)) {
+		!sameCanonicalPath(builtinSpaces[0].Root, plainRepo) {
 		t.Fatalf("切回内置服务器应保留先前登记的仓库：%s", builtinSpacesRaw)
 	}
 
@@ -231,4 +231,14 @@ func TestConsoleBackendBuiltinAndExternalSwitch(t *testing.T) {
 	if _, code := call("spaces.list", nil); code != "unauthorized" {
 		t.Fatalf("Key 错误应返回 unauthorized，实际 %q", code)
 	}
+}
+
+func sameCanonicalPath(a, b string) bool {
+	canon := func(p string) string {
+		if resolved, err := filepath.EvalSymlinks(p); err == nil {
+			return filepath.Clean(resolved)
+		}
+		return filepath.Clean(p)
+	}
+	return strings.EqualFold(canon(a), canon(b))
 }
