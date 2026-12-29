@@ -1,5 +1,6 @@
 import * as React from 'react'
 import type { Call } from '../api/methods.ts'
+import type { FileScope } from '../api/types.ts'
 import { toBackendError } from '../backend/errors.ts'
 import type { BackendError } from '../backend/errors.ts'
 import { useWindowActive } from '../shell/useWindowActive.ts'
@@ -12,18 +13,23 @@ export type GitData<T> = {
 }
 
 /**
- * useGitVersion 按版本号长轮询一个目标。
- *
- * 服务器只在目标的 HEAD 或未提交改动真的变了时才推进版本号，因此这里返回的值一变，
- * 依赖它的数据就重新获取；没有变化时请求停在服务器上（最多 25 秒），既不空转也不延迟。
- * 目标为空、窗口不在前台或调用方禁用时完全不发请求，回到前台立即续上。
+ * useChangeVersion 通用的按需长轮询版本号钩子：
+ * 仅在 enabled 且窗口处于前台时向服务端挂起长轮询；离开页面或窗口失焦立即停止，零闲置请求。
  */
-export function useGitVersion(call: Call, space: string, target: string, enabled: boolean): number {
+function useChangeVersion(
+  poll: (since: number) => Promise<{ version: number }>,
+  key: string,
+  enabled: boolean,
+  onChanged?: (version: number) => void,
+): number {
   const active = useWindowActive()
   const [version, setVersion] = React.useState(0)
-  const key = space + '\u0000' + target
+  const pollRef = React.useRef(poll)
+  pollRef.current = poll
+  const onChangedRef = React.useRef(onChanged)
+  onChangedRef.current = onChanged
 
-  // 换了目标就从 0 重新开始，避免把别的目标的版本号带过来。
+  // 换了监听目标就从 0 重新开始，避免把别的目标的版本号带过来。
   React.useEffect(() => {
     setVersion(0)
   }, [key])
@@ -34,17 +40,18 @@ export function useGitVersion(call: Call, space: string, target: string, enabled
     let since = 0
     let timer: ReturnType<typeof setTimeout> | null = null
 
-    // tick 带一个短延迟，把一串密集的变化合并成一次重新获取。
     const tick = (delay: number) => {
       if (timer) clearTimeout(timer)
       timer = setTimeout(async () => {
         timer = null
         try {
-          const result = await call('gitview.changes', { space, target, since })
+          const result = await pollRef.current(since)
           if (cancelled) return
           if (result.version !== since) {
+            const hadBaseline = since > 0
             since = result.version
             setVersion(result.version)
+            if (hadBaseline) onChangedRef.current?.(result.version)
           }
           tick(0)
         } catch {
@@ -59,9 +66,39 @@ export function useGitVersion(call: Call, space: string, target: string, enabled
       cancelled = true
       if (timer) clearTimeout(timer)
     }
-  }, [active, call, enabled, key, space, target])
+  }, [active, enabled, key])
 
   return version
+}
+
+/**
+ * useGitVersion 按版本号长轮询一个 Git 目标（HEAD 或未提交改动变化时推进版本号）。
+ */
+export function useGitVersion(call: Call, space: string, target: string, enabled: boolean): number {
+  return useChangeVersion(
+    since => call('gitview.changes', { space, target, since }),
+    `git:${space}\u0000${target}`,
+    enabled,
+  )
+}
+
+/**
+ * useFileVersion 按需监听当前正在浏览的实时磁盘目录；文件增删改时推进版本号并触发原地刷新回调。
+ */
+export function useFileVersion(
+  call: Call,
+  space: string,
+  scope: FileScope,
+  target: string | undefined,
+  enabled: boolean,
+  onChanged?: (version: number) => void,
+): number {
+  return useChangeVersion(
+    since => call('files.changes', { space, scope, target, since }),
+    `files:${space}\u0000${scope}\u0000${target ?? ''}`,
+    enabled,
+    onChanged,
+  )
 }
 
 /**

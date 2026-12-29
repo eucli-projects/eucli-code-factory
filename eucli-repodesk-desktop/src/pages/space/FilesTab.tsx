@@ -3,7 +3,7 @@ import type { Call } from '../../api/methods.ts'
 import type { FileEntry, FileScope, Status } from '../../api/types.ts'
 import { toBackendError } from '../../backend/errors.ts'
 import { shortCommit, spaceRootLabel } from '../../format.ts'
-import { useGitData } from '../../hooks/useGitData.ts'
+import { useFileVersion, useGitData } from '../../hooks/useGitData.ts'
 import { Badge } from '../../ui/Badge.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { EmptyState } from '../../ui/EmptyState.tsx'
@@ -25,14 +25,15 @@ export type FilesTabProps = {
   status: Status | undefined
   call: Call
   initialTarget?: string
+  onDirectoryChanged?: () => void
 }
 
 /**
  * FilesTab 提供严格只读的目录树浏览与文件预览：
- * 覆盖空间根目录、已检出工作树（实时磁盘）与未检出本地分支（Git 快照）。
+ * 覆盖空间根目录、已检出工作树（实时磁盘，按需监听原地刷新）与未检出本地分支（Git 快照）。
  */
 export function FilesTab(props: FilesTabProps): JSX.Element {
-  const { space, status, call, initialTarget } = props
+  const { space, status, call, initialTarget, onDirectoryChanged } = props
   const toast = useToast()
 
   const [choice, setChoice] = React.useState<FileViewChoice>(() =>
@@ -49,44 +50,19 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
   const active = resolveActiveOption(options, choice)
   const targetArg = active.scope === 'target' ? active.target : undefined
 
-  const rootKey = [space, active.value, includeIgnored ? '1' : '0', refreshSeq].join('\u0000')
-  const rootTree = useGitData(
-    () =>
-      call('files.tree', {
-        space,
-        scope: active.scope,
-        target: targetArg,
-        path: '',
-        includeIgnored,
-      }),
-    rootKey,
-    active.viewable,
-  )
-
-  const previewKey = [space, active.value, selectedPath, refreshSeq].join('\u0000')
-  const preview = useGitData(
-    () =>
-      call('files.content', {
-        space,
-        scope: active.scope,
-        target: targetArg,
-        path: selectedPath,
-      }),
-    previewKey,
-    active.viewable && selectedPath !== '',
-  )
-
   const fetchDir = React.useCallback(
-    (dirPath: string, scope: FileScope, target: string, showIgnored: boolean, gen: number) => {
-      setSubDirs(prev => {
-        const next = new Map(prev)
-        next.set(dirPath, {
-          entries: prev.get(dirPath)?.entries ?? [],
-          hiddenIgnoredCount: prev.get(dirPath)?.hiddenIgnoredCount ?? 0,
-          loading: true,
+    (dirPath: string, scope: FileScope, target: string, showIgnored: boolean, gen: number, silent = false) => {
+      if (!silent) {
+        setSubDirs(prev => {
+          const next = new Map(prev)
+          next.set(dirPath, {
+            entries: prev.get(dirPath)?.entries ?? [],
+            hiddenIgnoredCount: prev.get(dirPath)?.hiddenIgnoredCount ?? 0,
+            loading: true,
+          })
+          return next
         })
-        return next
-      })
+      }
       void (async () => {
         try {
           const result = await call('files.tree', {
@@ -125,19 +101,64 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
     [call, space],
   )
 
+  const reloadExpanded = React.useCallback(
+    (nextIncludeIgnored: boolean, nextGen: number, silent = false): void => {
+      if (!silent) setSubDirs(new Map())
+      for (const dirPath of expanded) {
+        fetchDir(dirPath, active.scope, active.target, nextIncludeIgnored, nextGen, silent)
+      }
+    },
+    [active.scope, active.target, expanded, fetchDir],
+  )
+
+  const handleLiveChange = React.useCallback(() => {
+    const nextGen = ++genRef.current
+    reloadExpanded(includeIgnored, nextGen, true)
+    onDirectoryChanged?.()
+  }, [includeIgnored, onDirectoryChanged, reloadExpanded])
+
+  const fileVersion = useFileVersion(
+    call,
+    space,
+    active.scope,
+    targetArg,
+    active.viewable && active.source === 'disk',
+    handleLiveChange,
+  )
+
+  const rootKey = [space, active.value, includeIgnored ? '1' : '0', refreshSeq, fileVersion].join('\u0000')
+  const rootTree = useGitData(
+    () =>
+      call('files.tree', {
+        space,
+        scope: active.scope,
+        target: targetArg,
+        path: '',
+        includeIgnored,
+      }),
+    rootKey,
+    active.viewable,
+  )
+
+  const previewKey = [space, active.value, selectedPath, refreshSeq, fileVersion].join('\u0000')
+  const preview = useGitData(
+    () =>
+      call('files.content', {
+        space,
+        scope: active.scope,
+        target: targetArg,
+        path: selectedPath,
+      }),
+    previewKey,
+    active.viewable && selectedPath !== '',
+  )
+
   const handleSelectView = (value: string): void => {
     genRef.current += 1
     setChoice(decodeViewChoice(value))
     setSelectedPath('')
     setExpanded(new Set())
     setSubDirs(new Map())
-  }
-
-  const reloadExpanded = (nextIncludeIgnored: boolean, nextGen: number): void => {
-    setSubDirs(new Map())
-    for (const dirPath of expanded) {
-      fetchDir(dirPath, active.scope, active.target, nextIncludeIgnored, nextGen)
-    }
   }
 
   const handleToggleIgnored = (nextValue: boolean): void => {
@@ -149,7 +170,8 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
   const handleRefresh = (): void => {
     const nextGen = ++genRef.current
     setRefreshSeq(n => n + 1)
-    reloadExpanded(includeIgnored, nextGen)
+    reloadExpanded(includeIgnored, nextGen, true)
+    onDirectoryChanged?.()
   }
 
   const handleSelectEntry = (entry: FileEntry): void => {

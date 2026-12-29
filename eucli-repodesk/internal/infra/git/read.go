@@ -19,6 +19,9 @@ const (
 	reftableSentinel = "refs/heads/.invalid"
 )
 
+// errUnbornRef 标记合法符号分支引用尚未产生任何提交（刚 git init 或 orphan 分支），不属于工作树异常。
+var errUnbornRef = errors.New("分支尚未有提交")
+
 // Head 直接读取并解析 dir 的 .git 文件返回当前提交的完整提交号，不启动 git 进程。
 // 支持主仓库与工作树（绝对/相对 gitdir）、符号引用链、松散引用、packed-refs 与分离头指针；
 // 遇到不支持的引用存储格式（如 reftable）或损坏结构时直接报错。
@@ -202,7 +205,11 @@ func inspectWorktreeEntry(wtRoot, adminDir, commonDir string, isMain bool) (spac
 	if info.Exists {
 		head, herr := resolveHeadAt(wtRoot, adminDir, commonDir)
 		if herr != nil {
-			info.Problem = herr.Error()
+			if !detached && branch != "" && errors.Is(herr, errUnbornRef) {
+				// 刚初始化尚无提交的正常分支（unborn branch）不计入异常，Head 保持空串。
+			} else {
+				info.Problem = herr.Error()
+			}
 		} else {
 			info.Head = head
 		}
@@ -404,7 +411,7 @@ func readRef(dir, gitDir, commonDir, ref string) (string, error) {
 			return oid, nil
 		}
 	}
-	return "", fmt.Errorf("%s 中无法解析引用 %q（分支可能尚未有提交）", dir, ref)
+	return "", fmt.Errorf("%s 中无法解析引用 %q（%w）", dir, ref, errUnbornRef)
 }
 
 // lookupPackedRef 在 packed-refs 中精确查找 ref 对应的提交号。

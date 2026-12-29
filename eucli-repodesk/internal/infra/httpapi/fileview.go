@@ -86,6 +86,22 @@ func (s *Server) SpaceFileContent(ctx context.Context, req api.SpaceFileContentR
 	}), nil
 }
 
+func (s *Server) SpaceFileChanges(ctx context.Context, req api.SpaceFileChangesRequestObject) (api.SpaceFileChangesResponseObject, error) {
+	svc, id, err := s.fileViewFor(req.Id)
+	if err != nil {
+		return nil, err
+	}
+	var since uint64
+	if req.Params.Since != nil && *req.Params.Since > 0 {
+		since = uint64(*req.Params.Since)
+	}
+	version, err := svc.Changes(ctx, id, fileview.Scope(req.Params.Scope), deref(req.Params.Target), since)
+	if err != nil {
+		return nil, err
+	}
+	return api.SpaceFileChanges200JSONResponse(api.GitChanges{Version: int64(version)}), nil
+}
+
 func fileContent(c fileview.Content) api.GitContent {
 	out := api.GitContent{Kind: api.GitContentKind(c.Kind)}
 	switch c.Kind {

@@ -97,6 +97,7 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
             status={status.data}
             call={call}
             initialTarget={isFolder ? undefined : initialTarget}
+            onDirectoryChanged={status.refresh}
           />
         )}
       </div>

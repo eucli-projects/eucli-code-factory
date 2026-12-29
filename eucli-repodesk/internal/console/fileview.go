@@ -66,6 +66,32 @@ var fileViewMethods = map[string]handler{
 		}
 		return rddclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
 	},
+	"files.changes": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
+		p, err := decode[filesChangesParams](raw)
+		if err != nil {
+			return nil, err
+		}
+		if err := required("space", p.Space); err != nil {
+			return nil, err
+		}
+		if err := required("scope", p.Scope); err != nil {
+			return nil, err
+		}
+		c, server, err := s.connected(ctx)
+		if err != nil {
+			return nil, err
+		}
+		params := &api.SpaceFileChangesParams{
+			Scope:  api.FileScope(p.Scope),
+			Target: optionalString(p.Target),
+			Since:  p.Since,
+		}
+		resp, err := c.SpaceFileChangesWithResponse(ctx, p.Space, params)
+		if err != nil {
+			return nil, rddclient.Unreachable(server, err)
+		}
+		return rddclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
+	},
 }
 
 type filesTreeParams struct {
@@ -81,4 +107,11 @@ type filesContentParams struct {
 	Scope  string `json:"scope"`
 	Target string `json:"target"`
 	Path   string `json:"path"`
+}
+
+type filesChangesParams struct {
+	Space  string `json:"space"`
+	Scope  string `json:"scope"`
+	Target string `json:"target"`
+	Since  *int64 `json:"since"`
 }
