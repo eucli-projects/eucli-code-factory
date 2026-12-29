@@ -14,6 +14,8 @@ export type GitTabProps = {
   space: string
   call: Call
   initialTarget?: string
+  /** 由 SpacePage 传入的分支快照指纹：分支新增/移除或提交号变化时自动同步目标列表。 */
+  targetsHint?: string
 }
 
 type Mode = 'changes' | 'history'
@@ -36,8 +38,8 @@ function resolveCurrentTarget(list: GitTarget[], selected: string): GitTarget | 
  * 全部只读，不提供任何提交、暂存、切换分支操作。
  */
 export function GitTab(props: GitTabProps): JSX.Element {
-  const { space, call, initialTarget } = props
-  const targets = useGitData(() => call('gitview.targets', { space }), 'targets:' + space)
+  const { space, call, initialTarget, targetsHint = '' } = props
+  const targets = useGitData(() => call('gitview.targets', { space }), `targets:${space}:${targetsHint}`)
   const [target, setTarget] = React.useState(initialTarget ?? '')
   const [mode, setMode] = React.useState<Mode>('changes')
   const [selection, setSelection] = React.useState<Selection>({ commit: '', file: '' })

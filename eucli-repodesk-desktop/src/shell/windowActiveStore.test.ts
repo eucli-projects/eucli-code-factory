@@ -4,7 +4,7 @@ import { createWindowActiveStore, evaluateWindowActive } from './windowActiveSto
 
 const flushMicrotasks = () => new Promise<void>(resolve => setImmediate(resolve))
 
-void test('evaluateWindowActive 要求可见、未最小化且聚焦同时成立', async () => {
+void test('evaluateWindowActive 在可见且未最小化时保持活跃（支持并排分屏失焦实时查看）', async () => {
   const base = {
     visibilityState: () => 'visible',
     isVisible: async () => true,
@@ -12,10 +12,11 @@ void test('evaluateWindowActive 要求可见、未最小化且聚焦同时成立
     isFocused: async () => true,
   }
   assert.equal(await evaluateWindowActive(base), true)
+  // 并排分屏时焦点在别的软件/游戏里，只要窗口可见未最小化就必须保持实时活跃。
+  assert.equal(await evaluateWindowActive({ ...base, isFocused: async () => false }), true)
   assert.equal(await evaluateWindowActive({ ...base, visibilityState: () => 'hidden' }), false)
   assert.equal(await evaluateWindowActive({ ...base, isVisible: async () => false }), false)
   assert.equal(await evaluateWindowActive({ ...base, isMinimized: async () => true }), false)
-  assert.equal(await evaluateWindowActive({ ...base, isFocused: async () => false }), false)
 })
 
 void test('createWindowActiveStore 多订阅者共享同一份监听与定时源，全部退订后清理', async () => {

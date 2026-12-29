@@ -11,7 +11,6 @@ function probeCurrentWindow(): Promise<boolean> {
     visibilityState: () => document.visibilityState,
     isVisible: () => win.isVisible(),
     isMinimized: () => win.isMinimized(),
-    isFocused: () => win.isFocused(),
   })
 }
 
@@ -68,8 +67,8 @@ const windowActiveStore = createWindowActiveStore({
 })
 
 /**
- * useWindowActive 返回窗口当前是否在前台活跃：
- * document 可见、窗口可见、窗口未最小化且窗口处于聚焦状态四者同时成立。
+ * useWindowActive 返回窗口当前是否对用户可见（未隐藏且未最小化）：
+ * 支持并排分屏查看时保持实时监听与刷新，最小化或被宿主隐藏时自动暂停。
  * 所有调用方共享同一份窗口事件监听与定时器。
  */
 export function useWindowActive(): boolean {

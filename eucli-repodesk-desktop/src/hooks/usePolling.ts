@@ -3,15 +3,7 @@ import type { BackendError } from '../backend/errors.ts'
 import { toBackendError } from '../backend/errors.ts'
 import { useWindowActive } from '../shell/useWindowActive.ts'
 
-/** 各页面的低频轮询间隔（毫秒）：总览与详情页不再高频扫盘，实时更新交由按需文件监听驱动。 */
-export const POLL = {
-  connection: 15_000,
-  overview: 60_000,
-  space: 30_000,
-  tasks: 10_000,
-  feedback: 15_000,
-  gitStatus: 15_000,
-} as const
+export { POLL } from './pollIntervals.ts'
 
 export type Polled<T> = {
   data: T | undefined // 最近一次成功的数据

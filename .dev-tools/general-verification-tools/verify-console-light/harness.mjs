@@ -575,6 +575,24 @@ async function verify() {
         'Boolean(document.querySelector(".cc-git__main .cc-git-codeview, .cc-git__main .cc-git-diff"))',
         { timeoutMs: 30_000, label: '选中文件的 diff 渲染' },
       )
+      // 在保持选中同一个未暂存文件且不点击任何按钮的前提下继续写入磁盘，验证单仓内 diff 自动实时刷新。
+      fs.appendFileSync(path.join(state.worktree, 'dirty', 'modify-unstaged.txt'), '\nLIVE_DIFF_REALTIME_LINE\n', 'utf8')
+      await page.waitForFunction(
+        `(() => {
+          const host = document.querySelector('.cc-git__main');
+          if (!host) return false;
+          const collect = node => {
+            let text = node.textContent || '';
+            if (node.shadowRoot) text += collect(node.shadowRoot);
+            for (const el of node.querySelectorAll ? node.querySelectorAll('*') : []) {
+              if (el.shadowRoot) text += collect(el.shadowRoot);
+            }
+            return text;
+          };
+          return collect(host).includes('LIVE_DIFF_REALTIME_LINE');
+        })()`,
+        { timeoutMs: 12_000, label: '正在查看的未暂存文件 diff 随磁盘改动自动实时更新' },
+      )
 
       await page.clickByText('.cc-segmented__item', '提交历史')
       await page.waitForFunction('Boolean(document.querySelector(".cc-git-history__list li"))', {

@@ -4,6 +4,7 @@ import type { GitFileChange } from '../../../api/types.ts'
 import { toBackendError } from '../../../backend/errors.ts'
 import type { BackendError } from '../../../backend/errors.ts'
 import { Badge } from '../../../ui/Badge.tsx'
+import { areFileEntriesEqual } from './diffItems.ts'
 
 export type { FilePairFiles } from './filePair.ts'
 export { filePairOf, formatCommitTime } from './filePair.ts'
@@ -50,15 +51,21 @@ export function useFileContents(
   target: string,
   commit: string,
   changes: GitFileChange[],
+  refreshKey: string | number = '',
 ): FileContents {
   const call = useCall()
   const [state, setState] = React.useState<FileContents>({ entries: new Map(), error: undefined, loading: true })
-  // 依赖用键表达：文件清单与范围一变就重新取。
-  const key = [space, kind, target, commit, changes.map(fileKey).join('|')].join('\u0000')
+  const scopeKey = [space, kind, target, commit, changes.map(fileKey).join('|')].join('\u0000')
+  const key = `${scopeKey}\u0000${String(refreshKey)}`
+  const lastScopeRef = React.useRef<string | null>(null)
 
   React.useEffect(() => {
     let cancelled = false
-    setState(prev => ({ entries: prev.entries, error: undefined, loading: true }))
+    const sameScope = lastScopeRef.current === scopeKey
+    lastScopeRef.current = scopeKey
+    if (!sameScope) {
+      setState({ entries: new Map(), error: undefined, loading: true })
+    }
     void (async () => {
       const entries = new Map<string, FileEntry>()
       // 分批并发送出，不是一批等一批：串行时每批都要付一次固定开销，
@@ -85,11 +92,19 @@ export function useFileContents(
                 error: file.error,
               })
             }
-            // 哪个先回来就先显示哪一批，不必等全部到齐。
-            setState({ entries: new Map(entries), error: undefined, loading: true })
+            // 多批时哪个先回来就先显示哪一批，不必等全部到齐；单批原地刷新时直接由收尾统一比较提交。
+            if (slices.length > 1) {
+              setState({ entries: new Map(entries), error: undefined, loading: true })
+            }
           }),
         )
-        if (!cancelled) setState({ entries, error: undefined, loading: false })
+        if (!cancelled) {
+          setState(prev => {
+            const unchanged = sameScope && areFileEntriesEqual(prev.entries, entries)
+            if (unchanged && !prev.loading && prev.error === undefined) return prev
+            return { entries: unchanged ? prev.entries : entries, error: undefined, loading: false }
+          })
+        }
       } catch (failure) {
         if (!cancelled) setState({ entries, error: toBackendError(failure), loading: false })
       }
@@ -97,7 +112,7 @@ export function useFileContents(
     return () => {
       cancelled = true
     }
-    // changes 的内容由 key 覆盖，这里只按 key 变化重取。
+    // changes 与 scopeKey 已编码进 key，这里仅按 key 变化重取。
   }, [key])
 
   return state
