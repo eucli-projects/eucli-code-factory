@@ -237,7 +237,7 @@ function BuiltinModeSection(props: {
   return (
     <>
       <p className="cc-muted">
-        应用随包内置独立 eucli-rdd 与只读 Git 视图引擎，启动即自动托管并直连，无需手工配置地址与 Key。
+        应用随包内置独立 eucli-rdd 与只读 Git 视图引擎，启动即按服务画像固定端口（默认 9371）自动托管并直连，本机 eucli-rd 命令行也可直接连接。
       </p>
       <div className="cc-form__actions">
         {!active ? (

@@ -44,9 +44,10 @@ func run() error {
 	}
 	file := console.NewConnectionFile(filepath.Join(dir, "connection.toml"))
 
+	builtinListen := strings.TrimSpace(os.Getenv("EUCLI_REPODESK_BUILTIN_LISTEN"))
 	var builtin console.BuiltinServer
 	if bundled := console.LocateBundledServer(); bundled != "" {
-		builtin = console.NewBuiltinManager(bundled, filepath.Join(dir, "server"), log.New(os.Stderr, "eucli-repodesk-backend ", log.LstdFlags))
+		builtin = console.NewBuiltinManagerWithListen(bundled, filepath.Join(dir, "server"), builtinListen, log.New(os.Stderr, "eucli-repodesk-backend ", log.LstdFlags))
 	}
 	svc := console.NewServiceWithBuiltin(file, requestTimeout, builtin)
 	defer func() {

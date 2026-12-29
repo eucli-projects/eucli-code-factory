@@ -3,6 +3,8 @@ package e2e
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +16,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"eucli-repodesk/internal/api"
+	"eucli-repodesk/internal/infra/serviceprofile"
 )
 
 // TestConsoleBackendBuiltinAndExternalSwitch 验证控制台后台：
@@ -29,9 +32,12 @@ func TestConsoleBackendBuiltinAndExternalSwitch(t *testing.T) {
 	h.commitFile(plainWT, "hello.txt", "hello builtin\n")
 
 	consoleData := t.TempDir()
+	overrideListen := fmt.Sprintf("127.0.0.1:%d", freePort(t))
 	cmd := exec.Command(filepath.Join(h.bin, exe("eucli-repodesk-backend")))
 	cmd.Env = append(append([]string{}, h.env...),
-		"FW_APP_SESSION_TOKEN=e2e-token", "FW_APP_DATA_DIR="+consoleData)
+		"FW_APP_SESSION_TOKEN=e2e-token",
+		"FW_APP_DATA_DIR="+consoleData,
+		"EUCLI_REPODESK_BUILTIN_LISTEN="+overrideListen)
 	consoleLog := filepath.Join(h.base, "console.log")
 	logFile, err := os.Create(consoleLog)
 	if err != nil {
@@ -136,8 +142,12 @@ func TestConsoleBackendBuiltinAndExternalSwitch(t *testing.T) {
 		t.Fatal(err)
 	}
 	if connView.Mode != "builtin" || !connView.Configured || !connView.BuiltinAvailable ||
-		!strings.HasPrefix(connView.Server, "http://127.0.0.1:") || !strings.HasSuffix(connView.KeyMasked, "********") {
-		t.Fatalf("默认内置连接状态不对：%s", connRaw)
+		connView.Server != "http://"+overrideListen || !strings.HasSuffix(connView.KeyMasked, "********") {
+		t.Fatalf("显式覆写监听地址的内置连接状态不对（期望 %s）：%s", "http://"+overrideListen, connRaw)
+	}
+	profile, err := serviceprofile.Load(filepath.Join(consoleData, "server"))
+	if err != nil || profile.Port != 9371 {
+		t.Fatalf("首次自动初始化应在 service-profile.json 写入默认固定端口 9371：%+v, %v", profile, err)
 	}
 
 	pingRaw, code := call("server.ping", nil)
@@ -241,4 +251,199 @@ func sameCanonicalPath(a, b string) bool {
 		return filepath.Clean(p)
 	}
 	return strings.EqualFold(canon(a), canon(b))
+}
+
+// TestConsoleBackendBuiltinFixedPortAndCLIInterop 验证桌面内置侧车默认按服务画像固定端口监听：
+// 1. 不设置 EUCLI_REPODESK_BUILTIN_LISTEN 时，内置 eucli-rdd 直接绑定 service-profile.json 里的固定端口；
+// 2. 独立 eucli-rd 命令行可用该固定端口与 Key 直连桌面托管的侧车，双方实时共享同一份已登记列表；
+// 3. 固定端口已被占用时快速失败报错，绝不静默回退到随机端口。
+func TestConsoleBackendBuiltinFixedPortAndCLIInterop(t *testing.T) {
+	if testing.Short() {
+		t.Skip("端到端测试需要编译程序并运行真实的服务器")
+	}
+	base := t.TempDir()
+	bin := binaries(t)
+	env := append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	h := &harness{
+		t:          t,
+		bin:        bin,
+		base:       base,
+		clientConf: filepath.Join(base, "cli.toml"),
+		env:        env,
+	}
+
+	consoleData := filepath.Join(base, "console-data")
+	serverData := filepath.Join(consoleData, "server")
+	fixedPort := freePort(t)
+	fixedListen := fmt.Sprintf("127.0.0.1:%d", fixedPort)
+	fixedServerURL := "http://" + fixedListen
+
+	setup := exec.Command(filepath.Join(bin, exe("eucli-rdd")), "setup", "--data", serverData, "--listen", fixedListen)
+	setupOut, err := setup.CombinedOutput()
+	if err != nil {
+		t.Fatalf("预初始化服务画像失败：%v\n%s", err, setupOut)
+	}
+	profile, err := serviceprofile.Load(serverData)
+	if err != nil || profile.Port != fixedPort {
+		t.Fatalf("服务画像端口应为 %d：%+v, %v", fixedPort, profile, err)
+	}
+
+	startBackend := func(logName string) (*websocket.Conn, func(string, any) (json.RawMessage, string), func()) {
+		t.Helper()
+		cmd := exec.Command(filepath.Join(bin, exe("eucli-repodesk-backend")))
+		// 显式确保未设置 EUCLI_REPODESK_BUILTIN_LISTEN，验证默认正式行为。
+		cleanEnv := make([]string, 0, len(env)+2)
+		for _, kv := range env {
+			if strings.HasPrefix(strings.ToUpper(kv), "EUCLI_REPODESK_BUILTIN_LISTEN=") {
+				continue
+			}
+			cleanEnv = append(cleanEnv, kv)
+		}
+		cmd.Env = append(cleanEnv, "FW_APP_SESSION_TOKEN=fixed-token", "FW_APP_DATA_DIR="+consoleData)
+		logPath := filepath.Join(base, logName)
+		logFile, err := os.Create(logPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd.Stderr = logFile
+		stdout, err := cmd.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		stop := func() {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+			_ = logFile.Close()
+		}
+
+		readyCh := make(chan string, 1)
+		go func() {
+			line, rerr := bufio.NewReader(stdout).ReadString('\n')
+			if rerr == nil {
+				readyCh <- line
+			}
+			close(readyCh)
+		}()
+		var ready string
+		select {
+		case line, ok := <-readyCh:
+			if !ok {
+				stop()
+				t.Fatal("控制台后台没有输出就绪信息")
+			}
+			ready = line
+		case <-time.After(10 * time.Second):
+			stop()
+			t.Fatal("等待控制台后台就绪信息超时")
+		}
+		var readyInfo struct {
+			IPC struct {
+				URL string `json:"url"`
+			} `json:"ipc"`
+		}
+		if err := json.Unmarshal([]byte(ready), &readyInfo); err != nil || readyInfo.IPC.URL == "" {
+			stop()
+			t.Fatalf("就绪信息不对：%s", ready)
+		}
+		conn, _, err := websocket.DefaultDialer.Dial(readyInfo.IPC.URL+"?token=fixed-token", nil)
+		if err != nil {
+			stop()
+			t.Fatalf("连接控制台后台失败：%v", err)
+		}
+		type respMsg struct {
+			OK     bool            `json:"ok"`
+			Result json.RawMessage `json:"result"`
+			Error  *struct {
+				Code    string `json:"code"`
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		seq := 0
+		call := func(method string, params any) (json.RawMessage, string) {
+			t.Helper()
+			seq++
+			if err := conn.WriteJSON(map[string]any{"id": strconv.Itoa(seq), "type": "request", "method": method, "params": params}); err != nil {
+				t.Fatalf("发送 %s 失败：%v", method, err)
+			}
+			if err := conn.SetReadDeadline(time.Now().Add(20 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			var resp respMsg
+			if err := conn.ReadJSON(&resp); err != nil {
+				t.Fatalf("读取 %s 响应失败：%v", method, err)
+			}
+			if resp.OK {
+				return resp.Result, ""
+			}
+			return nil, resp.Error.Code
+		}
+		return conn, call, func() {
+			_ = conn.Close()
+			stop()
+		}
+	}
+
+	// 1. 默认启动：侧车直接绑定 service-profile.json 的固定端口。
+	_, call, stop := startBackend("console-fixed.log")
+	connRaw, code := call("connection.get", nil)
+	if code != "" {
+		stop()
+		t.Fatalf("connection.get 失败：%s", code)
+	}
+	var connView struct {
+		Mode   string `json:"mode"`
+		Server string `json:"server"`
+	}
+	if err := json.Unmarshal(connRaw, &connView); err != nil {
+		stop()
+		t.Fatal(err)
+	}
+	if connView.Mode != "builtin" || connView.Server != fixedServerURL {
+		stop()
+		t.Fatalf("内置侧车必须按 service-profile.json 固定端口监听（期望 %s），实际：%s", fixedServerURL, connRaw)
+	}
+
+	// 2. 独立 eucli-rd CLI 直连该固定端口并登记仓库，桌面端即时可见同一条记录。
+	plainRepo, _ := h.createOrdinaryRepo("cli-shared")
+	h.succeeded(base, "client", "set", "server", fixedServerURL)
+	h.succeeded(base, "client", "set", "key", profile.Key)
+	h.succeeded(base, "ping")
+	h.succeeded(base, "space", "register", plainRepo)
+
+	spacesRaw, code := call("spaces.list", nil)
+	if code != "" {
+		stop()
+		t.Fatalf("spaces.list 失败：%s", code)
+	}
+	var spaces []api.Registration
+	if err := json.Unmarshal(spacesRaw, &spaces); err != nil || len(spaces) != 1 || !sameCanonicalPath(spaces[0].Root, plainRepo) {
+		stop()
+		t.Fatalf("桌面端应直接看到 eucli-rd 登记的仓库：%s", spacesRaw)
+	}
+	stop()
+
+	// 3. 固定端口被占用时快速失败，绝不静默回退到随机端口。
+	conflictData := filepath.Join(base, "console-conflict-data")
+	conflictServerData := filepath.Join(conflictData, "server")
+	conflictPort := freePort(t)
+	conflictListen := fmt.Sprintf("127.0.0.1:%d", conflictPort)
+	conflictSetup := exec.Command(filepath.Join(bin, exe("eucli-rdd")), "setup", "--data", conflictServerData, "--listen", conflictListen)
+	if out, err := conflictSetup.CombinedOutput(); err != nil {
+		t.Fatalf("预初始化冲突场景服务画像失败：%v\n%s", err, out)
+	}
+	blocker, err := net.Listen("tcp", conflictListen)
+	if err != nil {
+		t.Fatalf("模拟占用端口 %s 失败：%v", conflictListen, err)
+	}
+	defer func() { _ = blocker.Close() }()
+
+	consoleData = conflictData
+	_, callConflict, stopConflict := startBackend("console-conflict.log")
+	defer stopConflict()
+	if raw, conflictCode := callConflict("connection.get", nil); conflictCode == "" {
+		t.Fatalf("固定端口已被占用时应快速失败，不得静默回退随机端口：%s", raw)
+	}
 }
