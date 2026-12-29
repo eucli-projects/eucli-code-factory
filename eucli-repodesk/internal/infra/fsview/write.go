@@ -55,12 +55,12 @@ func (l *pathLocker) lock(canonicalPath string) func() {
 // WriteFile 在授权根目录边界内原子保存文本文件，并通过 expectedHash 检测外部并发改动。
 //
 // 安全防线与并发契约：
-// 1. 路径经 ValidateWritablePath 校验，拒绝越界与任何 .git 内部路径；
-// 2. 父目录与目标文件经 Lstat + EvalSymlinks 校验，拒绝符号链接、目录与非规则文件；
-// 3. 按规范路径加锁串行化同文件写入，避免检查与落盘之间竞态；
-// 4. 非强制模式下校验磁盘最新哈希：若磁盘已被外部改动、删除或变为二进制/过大，返回结构化 Conflict；
-//    若磁盘当前字节恰好与待写入字节一致，幂等返回 Saved；
-// 5. 同目录临时文件写入、Sync 后原子替换，保留既有文件权限位。
+//  1. 路径经 ValidateWritablePath 校验，拒绝越界与任何 .git 内部路径；
+//  2. 父目录与目标文件经 Lstat + EvalSymlinks 校验，拒绝符号链接、目录与非规则文件；
+//  3. 按规范路径加锁串行化同文件写入，避免检查与落盘之间竞态；
+//  4. 非强制模式下校验磁盘最新哈希：若磁盘已被外部改动、删除或变为二进制/过大，返回结构化 Conflict；
+//     若磁盘当前字节恰好与待写入字节一致，幂等返回 Saved；
+//  5. 同目录临时文件写入、Sync 后原子替换，保留既有文件权限位。
 func (Reader) WriteFile(
 	ctx context.Context,
 	rootDir, relPath string,
@@ -105,40 +105,12 @@ func writeLockedFile(
 	force bool,
 ) (fileview.SaveOutcome, error) {
 	newHash := fileview.HashBytes(data)
-	perm := os.FileMode(0o644)
-
-	info, err := os.Lstat(full)
+	perm, earlyOutcome, err := prepareWriteTarget(ctx, evalRoot, full, cleaned, expectedHash, newHash, force)
 	if err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
-			return fileview.SaveOutcome{}, fmt.Errorf("检查文件 %q 状态失败：%w", cleaned, err)
-		}
-		if !force {
-			return fileview.SaveOutcome{
-				Status: fileview.SaveStatusConflict,
-				Conflict: &fileview.SaveConflict{
-					DiskState: fileview.ConflictDiskDeleted,
-				},
-			}, nil
-		}
-	} else {
-		if err := ensureWritableRegular(info, full, evalRoot, cleaned); err != nil {
-			return fileview.SaveOutcome{}, err
-		}
-		if p := info.Mode().Perm(); p != 0 {
-			perm = p
-		}
-		if !force {
-			conflict, alreadyEqual, err := checkDiskPrecondition(ctx, full, cleaned, info.Size(), expectedHash, newHash)
-			if err != nil {
-				return fileview.SaveOutcome{}, err
-			}
-			if alreadyEqual != nil {
-				return fileview.SaveOutcome{Status: fileview.SaveStatusSaved, File: alreadyEqual}, nil
-			}
-			if conflict != nil {
-				return fileview.SaveOutcome{Status: fileview.SaveStatusConflict, Conflict: conflict}, nil
-			}
-		}
+		return fileview.SaveOutcome{}, err
+	}
+	if earlyOutcome != nil {
+		return *earlyOutcome, nil
 	}
 
 	if err := atomicReplaceFile(parentDir, full, data, perm); err != nil {
@@ -153,6 +125,50 @@ func writeLockedFile(
 		Content:     fileview.ClassifyContent(data),
 	}
 	return fileview.SaveOutcome{Status: fileview.SaveStatusSaved, File: preview}, nil
+}
+
+func prepareWriteTarget(
+	ctx context.Context,
+	evalRoot, full, cleaned, expectedHash, newHash string,
+	force bool,
+) (os.FileMode, *fileview.SaveOutcome, error) {
+	info, err := os.Lstat(full)
+	if errors.Is(err, os.ErrNotExist) {
+		if force {
+			return 0o644, nil, nil
+		}
+		outcome := fileview.SaveOutcome{
+			Status:   fileview.SaveStatusConflict,
+			Conflict: &fileview.SaveConflict{DiskState: fileview.ConflictDiskDeleted},
+		}
+		return 0, &outcome, nil
+	}
+	if err != nil {
+		return 0, nil, fmt.Errorf("检查文件 %q 状态失败：%w", cleaned, err)
+	}
+	if err := ensureWritableRegular(info, full, evalRoot, cleaned); err != nil {
+		return 0, nil, err
+	}
+	perm := info.Mode().Perm()
+	if perm == 0 {
+		perm = 0o644
+	}
+	if force {
+		return perm, nil, nil
+	}
+	conflict, alreadyEqual, err := checkDiskPrecondition(ctx, full, cleaned, info.Size(), expectedHash, newHash)
+	if err != nil {
+		return 0, nil, err
+	}
+	if alreadyEqual != nil {
+		outcome := fileview.SaveOutcome{Status: fileview.SaveStatusSaved, File: alreadyEqual}
+		return 0, &outcome, nil
+	}
+	if conflict != nil {
+		outcome := fileview.SaveOutcome{Status: fileview.SaveStatusConflict, Conflict: conflict}
+		return 0, &outcome, nil
+	}
+	return perm, nil, nil
 }
 
 func ensureWritableRegular(info os.FileInfo, full, evalRoot, cleaned string) error {
