@@ -75,7 +75,13 @@ export function ChangesPanel(props: ChangesPanelProps): JSX.Element {
       </aside>
       <div className="cc-git__main">
         {chosen ? (
-          <SingleChange space={space} target={target} kind={chosen.kind} change={chosen.change} />
+          <SingleChange
+            space={space}
+            target={target}
+            kind={chosen.kind}
+            change={chosen.change}
+            refreshKey={`${version}:${tick}:${chosen.change.stats?.added ?? ''}:${chosen.change.stats?.removed ?? ''}`}
+          />
         ) : (
           <p className="cc-muted">左侧选一个文件，这里显示它的改动。</p>
         )}
@@ -144,15 +150,31 @@ function FileGroup(props: {
   )
 }
 
-/** SingleChange 只取并渲染选中的那一个文件。 */
+/** SingleChange 只取并渲染选中的那一个文件，并在工作区持续改动时原地刷新 diff 内容。 */
 function SingleChange(props: {
   space: string
   target: string
   kind: 'staged' | 'unstaged'
   change: GitFileChange
+  refreshKey: string
 }): JSX.Element {
-  const { space, target, kind, change } = props
-  const files = React.useMemo(() => [change], [change])
-  const contents = useFileContents(space, kind, target, '', files)
+  const { space, target, kind, change, refreshKey } = props
+  const { path, oldPath, kind: changeKind, binary, stats } = change
+  const added = stats?.added
+  const removed = stats?.removed
+  // 按值稳定单文件引用：2s 状态轮询返回新对象但文件元信息未变时，避免无意义重算 diff。
+  const files = React.useMemo<GitFileChange[]>(
+    () => [
+      {
+        path,
+        oldPath,
+        kind: changeKind,
+        binary,
+        stats: added !== undefined && removed !== undefined ? { added, removed } : undefined,
+      },
+    ],
+    [path, oldPath, changeKind, binary, added, removed],
+  )
+  const contents = useFileContents(space, kind, target, '', files, refreshKey)
   return <FileDiffList changes={files} contents={contents.entries} loading={contents.loading} />
 }

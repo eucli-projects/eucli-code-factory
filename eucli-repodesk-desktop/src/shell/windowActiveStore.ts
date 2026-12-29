@@ -2,7 +2,7 @@ export type WindowActiveProbes = {
   visibilityState: () => string
   isVisible: () => Promise<boolean>
   isMinimized: () => Promise<boolean>
-  isFocused: () => Promise<boolean>
+  isFocused?: () => Promise<boolean>
 }
 
 export type WindowActiveDriver = {
@@ -20,14 +20,15 @@ export type WindowActiveStore = {
 }
 
 /**
- * evaluateWindowActive 判断窗口当前是否在前台活跃：
- * document 可见、窗口可见、窗口未最小化、窗口处于聚焦状态四者同时成立。
+ * evaluateWindowActive 判断窗口当前是否对用户可见：
+ * document 可见、窗口可见、窗口未最小化三者同时成立即视为活跃（并排分屏失焦时照常保持实时更新；
+ * 仅在最小化或被宿主隐藏到后台时暂停监听与轮询）。
  */
 export async function evaluateWindowActive(probes: WindowActiveProbes): Promise<boolean> {
   if (probes.visibilityState() !== 'visible') return false
   if (!(await probes.isVisible())) return false
   if (await probes.isMinimized()) return false
-  return await probes.isFocused()
+  return true
 }
 
 /**

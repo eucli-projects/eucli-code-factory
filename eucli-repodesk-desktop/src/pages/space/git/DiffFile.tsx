@@ -1,11 +1,9 @@
 import * as React from 'react'
 import { CodeView } from '@pierre/diffs/react'
-import type { FileDiffMetadata } from '@pierre/diffs/react'
-import { parseDiffFromFile } from '@pierre/diffs'
 import type { GitFileChange } from '../../../api/types.ts'
+import { buildCodeViewDiffItems } from './diffItems.ts'
 import { FileRow } from './FileDiffView.tsx'
 import type { FileEntry } from './FileDiffView.tsx'
-import { filePairOf } from './filePair.ts'
 
 /**
  * diff 渲染选项：左右对照、跟随系统主题、未改动的行可折叠展开。
@@ -22,19 +20,11 @@ const DIFF_OPTIONS = {
   disableFileHeader: true,
 } as const
 
-/** 可用 diff 渲染的一个文件：两份内容已转成库要的元数据。 */
-type ReadyItem = {
-  id: string
-  fileDiff: FileDiffMetadata
-  change: GitFileChange
-}
-
 /**
  * FileDiffList 把一组文件放进一个虚拟化列表里渲染。
  *
  * 关键在「虚拟化」：无论一次改动是一百个文件还是一千个，实际被渲染的只有看得到的那几屏。
- * 早先每个文件各用一个独立组件直接渲染，全部展开时一千个 diff 同时解析与高亮，
- * 全部渲染完之后依然卡——现在是按需渲染，规模不影响手感。
+ * 每个条目附带内容版本指纹，确保同名未提交文件在磁盘继续改动时能原地触发重绘。
  */
 export function FileDiffList(props: {
   changes: GitFileChange[]
@@ -43,21 +33,8 @@ export function FileDiffList(props: {
 }): JSX.Element {
   const { changes, contents, loading } = props
 
-  // 把已取到内容的文件转成库要的元数据。解析本身不便宜，按内容缓存。
-  const items = React.useMemo<ReadyItem[]>(() => {
-    const ready: ReadyItem[] = []
-    for (const change of changes) {
-      const entry = contents.get(change.path)
-      if (!entry || entry.error || !entry.before || !entry.after) continue
-      const files = filePairOf(change, { before: entry.before, after: entry.after })
-      if (files.kind === 'note') continue
-      const oldFile = files.kind === 'deleted' || files.kind === 'both' ? files.oldFile : null
-      const newFile = files.kind === 'added' || files.kind === 'both' ? files.newFile : null
-      if (!oldFile && !newFile) continue
-      ready.push({ id: change.path, fileDiff: parseDiffFromFile(oldFile, newFile, { context: 4 }), change })
-    }
-    return ready
-  }, [changes, contents])
+  // 把已取到内容的文件转成 CodeView 需要的带版本条目；解析本身不便宜，按输入缓存。
+  const items = React.useMemo(() => buildCodeViewDiffItems(changes, contents), [changes, contents])
 
   // 没法显示 diff 的文件（二进制、过大、读取失败）单独列出说明，不占列表里的渲染。
   const notes = changes.filter(change => {
@@ -74,7 +51,7 @@ export function FileDiffList(props: {
     <div className="cc-git-filelist-body">
       {items.length > 0 ? (
         <CodeView
-          items={items.map(item => ({ id: item.id, type: 'diff' as const, fileDiff: item.fileDiff }))}
+          items={items}
           options={DIFF_OPTIONS}
           className="cc-git-codeview"
           // 不再画文件表头：右侧一次只显示一个被选中的文件，

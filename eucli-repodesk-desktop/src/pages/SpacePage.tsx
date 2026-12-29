@@ -1,4 +1,5 @@
 import * as React from 'react'
+import type { BranchStatus } from '../api/types.ts'
 import type { SpaceTab } from '../app/route.ts'
 import { useCall } from '../backend/BackendProvider.tsx'
 import { spaceKindLabel, spaceName } from '../format.ts'
@@ -37,18 +38,13 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
     if (status.data) onTitle(spaceName(status.data.root))
   }, [onTitle, status.data])
 
-  const branchCount = status.data?.branches.length ?? 0
+  const branches = status.data?.branches ?? []
   const problems = status.data?.problems ?? []
   const kind = status.data?.kind
   const isFolder = kind === 'folder'
   const effectiveTab: SpaceTab = isFolder ? 'files' : tab
-  const tabItems = isFolder
-    ? [{ id: 'files', label: '文件' }]
-    : [
-        { id: 'files', label: '文件' },
-        { id: 'git', label: 'Git' },
-        { id: 'branches', label: `分支（${branchCount}）` },
-      ]
+  const targetsHint = buildTargetsHint(branches)
+  const tabItems = buildSpaceTabs(isFolder, branches.length)
 
   return (
     <section className="cc-page cc-page--wide">
@@ -89,7 +85,13 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
             onInspectFiles={targetName => onTabChange('files', targetName)}
           />
         ) : effectiveTab === 'git' ? (
-          <GitTab key={initialTarget ?? ''} space={spaceId} call={call} initialTarget={initialTarget} />
+          <GitTab
+            key={initialTarget ?? ''}
+            space={spaceId}
+            call={call}
+            initialTarget={initialTarget}
+            targetsHint={targetsHint}
+          />
         ) : (
           <FilesTab
             key={`${spaceId}:${initialTarget ?? ''}`}
@@ -103,4 +105,17 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
       </div>
     </section>
   )
+}
+
+function buildTargetsHint(branches: BranchStatus[]): string {
+  return branches.map(b => `${b.name}:${b.head ?? ''}:${b.checkedOut ? 1 : 0}`).join('|')
+}
+
+function buildSpaceTabs(isFolder: boolean, branchCount: number): { id: SpaceTab; label: string }[] {
+  if (isFolder) return [{ id: 'files', label: '文件' }]
+  return [
+    { id: 'files', label: '文件' },
+    { id: 'git', label: 'Git' },
+    { id: 'branches', label: `分支（${branchCount}）` },
+  ]
 }
