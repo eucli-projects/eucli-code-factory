@@ -73,8 +73,9 @@ func (d ServerData) SaveServerConfig(ServerConfig) error {
 }
 
 type spaceJSON struct {
-	ID   string `json:"id"`
-	Root string `json:"root"`
+	ID      string `json:"id"`
+	Root    string `json:"root"`
+	IconSVG string `json:"iconSvg,omitempty"`
 }
 
 // LoadSpaces 读取已登记的开发空间与 Git 仓库；尚无登记时返回空列表。
@@ -95,7 +96,7 @@ func (d ServerData) LoadSpaces() ([]space.Registration, error) {
 		if s.Root == "" {
 			return nil, fmt.Errorf("%s 损坏：条目 %s 缺少 root", d.spacesPath(), id)
 		}
-		out = append(out, space.Registration{ID: id, Root: s.Root})
+		out = append(out, space.Registration{ID: id, Root: s.Root, IconSVG: s.IconSVG})
 	}
 	return out, nil
 }
@@ -104,7 +105,7 @@ func (d ServerData) LoadSpaces() ([]space.Registration, error) {
 func (d ServerData) SaveSpaces(list []space.Registration) error {
 	out := make([]spaceJSON, 0, len(list))
 	for _, s := range list {
-		out = append(out, spaceJSON{ID: s.ID.String(), Root: s.Root})
+		out = append(out, spaceJSON{ID: s.ID.String(), Root: s.Root, IconSVG: s.IconSVG})
 	}
 	return writeJSON(d.spacesPath(), out)
 }

@@ -140,6 +140,45 @@ var spaceMethods = map[string]handler{
 		}
 		return rddclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
 	},
+	"spaces.setIcon": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
+		p, err := decode[setIconParams](raw)
+		if err != nil {
+			return nil, err
+		}
+		if err := required("space", p.Space); err != nil {
+			return nil, err
+		}
+		if err := required("iconSvg", p.IconSVG); err != nil {
+			return nil, err
+		}
+		c, server, err := s.connected(ctx)
+		if err != nil {
+			return nil, err
+		}
+		resp, err := c.SetSpaceIconWithResponse(ctx, p.Space, api.SetSpaceIconRequest{IconSvg: p.IconSVG})
+		if err != nil {
+			return nil, rddclient.Unreachable(server, err)
+		}
+		return rddclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
+	},
+	"spaces.clearIcon": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
+		p, err := decode[spaceParams](raw)
+		if err != nil {
+			return nil, err
+		}
+		if err := required("space", p.Space); err != nil {
+			return nil, err
+		}
+		c, server, err := s.connected(ctx)
+		if err != nil {
+			return nil, err
+		}
+		resp, err := c.ClearSpaceIconWithResponse(ctx, p.Space)
+		if err != nil {
+			return nil, rddclient.Unreachable(server, err)
+		}
+		return rddclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
+	},
 	"spaces.unregister": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
 		p, err := decode[spaceParams](raw)
 		if err != nil {
@@ -201,6 +240,12 @@ type spaceParams struct {
 // reorderParams 是 spaces.reorder 的参数。
 type reorderParams struct {
 	IDs []string `json:"ids"`
+}
+
+// setIconParams 是 spaces.setIcon 的参数。
+type setIconParams struct {
+	Space   string `json:"space"`
+	IconSVG string `json:"iconSvg"`
 }
 
 func decode[T any](raw json.RawMessage) (T, error) {

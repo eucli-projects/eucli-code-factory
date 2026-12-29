@@ -41,6 +41,10 @@ const usage = `用法：eucli-rd [--config 客户端配置文件] <命令>
   space list                        列出已登记的开发空间与 Git 仓库
   space register <路径>             登记 xxx-dev-space 目录或普通本地 Git 仓库
   space unregister [--space ID]     取消登记（不删除磁盘文件）
+  space icon set [--space ID] (--svg '<svg...>' | --file <SVG文件> | --stdin)
+                                    设置已登记仓库/开发空间的自定义 SVG 图标
+  space icon get [--space ID]       查看当前自定义 SVG 图标
+  space icon clear [--space ID]     清除自定义图标，恢复默认占位
   status [--space ID]               查看已登记仓库/开发空间的主分支、全部工作树与本地分支
 只读 Git 查询（不指定 --space 时由当前目录推断）：
   git targets [--space ID]          列出可查看的目标（主工作树、关联工作树与本地分支）
@@ -63,7 +67,11 @@ const (
 
 // Run 执行一条命令并返回退出码。
 func Run(args []string, stdout io.Writer) int {
-	r := &runner{out: stdout}
+	return runWithStdin(args, os.Stdin, stdout)
+}
+
+func runWithStdin(args []string, stdin io.Reader, stdout io.Writer) int {
+	r := &runner{in: stdin, out: stdout}
 	code, err := r.run(args)
 	if err != nil {
 		r.print(map[string]string{"status": "failed", "reason": err.Error()})
@@ -73,6 +81,7 @@ func Run(args []string, stdout io.Writer) int {
 }
 
 type runner struct {
+	in         io.Reader
 	out        io.Writer
 	configPath string
 }
@@ -275,9 +284,125 @@ func (r *runner) space(args []string) error {
 		}
 		r.print(map[string]string{"status": "ok", "unregistered": id})
 		return nil
+	case "icon":
+		return r.spaceIcon(ctx, c, cfg, rest)
 	default:
 		return fmt.Errorf("未知的 space 子命令 %q\n%s", sub, usage)
 	}
+}
+
+func (r *runner) spaceIcon(ctx context.Context, c *api.ClientWithResponses, cfg ClientConfig, args []string) error {
+	if len(args) == 0 {
+		return fmt.Errorf("space icon 需要子命令（set / get / clear）\n%s", usage)
+	}
+	switch sub, rest := args[0], args[1:]; sub {
+	case "set":
+		var spaceID, inlineSVG, filePath string
+		var useStdin bool
+		if _, err := flags("space icon set", rest, 0, 0, func(fs *flag.FlagSet) {
+			fs.StringVar(&spaceID, "space", "", "已登记仓库或开发空间 ID")
+			fs.StringVar(&inlineSVG, "svg", "", "内联 SVG 代码字符串")
+			fs.StringVar(&filePath, "file", "", "从本地 SVG 文件读取")
+			fs.BoolVar(&useStdin, "stdin", false, "从标准输入读取 SVG 代码")
+		}); err != nil {
+			return err
+		}
+		svg, err := readIconSource(inlineSVG, filePath, useStdin, r.in)
+		if err != nil {
+			return err
+		}
+		id, err := r.locateSpace(c, cfg, spaceID)
+		if err != nil {
+			return err
+		}
+		resp, err := c.SetSpaceIconWithResponse(ctx, id, api.SetSpaceIconRequest{IconSvg: svg})
+		if err != nil {
+			return rddclient.Unreachable(cfg.Server, err)
+		}
+		return printResult(r, resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
+	case "get":
+		var spaceID string
+		if _, err := flags("space icon get", rest, 0, 0, func(fs *flag.FlagSet) {
+			fs.StringVar(&spaceID, "space", "", "已登记仓库或开发空间 ID")
+		}); err != nil {
+			return err
+		}
+		id, err := r.locateSpace(c, cfg, spaceID)
+		if err != nil {
+			return err
+		}
+		resp, err := c.ListSpacesWithResponse(ctx)
+		if err != nil {
+			return rddclient.Unreachable(cfg.Server, err)
+		}
+		list, err := rddclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
+		if err != nil {
+			return err
+		}
+		for _, item := range *list {
+			if item.Id == id {
+				svg := ""
+				if item.IconSvg != nil {
+					svg = *item.IconSvg
+				}
+				r.print(map[string]any{"id": item.Id, "root": item.Root, "hasIcon": svg != "", "iconSvg": svg})
+				return nil
+			}
+		}
+		return fmt.Errorf("仓库或开发空间 %s 未登记", id)
+	case "clear":
+		var spaceID string
+		if _, err := flags("space icon clear", rest, 0, 0, func(fs *flag.FlagSet) {
+			fs.StringVar(&spaceID, "space", "", "已登记仓库或开发空间 ID")
+		}); err != nil {
+			return err
+		}
+		id, err := r.locateSpace(c, cfg, spaceID)
+		if err != nil {
+			return err
+		}
+		resp, err := c.ClearSpaceIconWithResponse(ctx, id)
+		if err != nil {
+			return rddclient.Unreachable(cfg.Server, err)
+		}
+		return printResult(r, resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
+	default:
+		return fmt.Errorf("未知的 space icon 子命令 %q（应为 set / get / clear）\n%s", sub, usage)
+	}
+}
+
+func readIconSource(inlineSVG, filePath string, useStdin bool, stdin io.Reader) (string, error) {
+	sources := 0
+	if inlineSVG != "" {
+		sources++
+	}
+	if filePath != "" {
+		sources++
+	}
+	if useStdin {
+		sources++
+	}
+	if sources != 1 {
+		return "", errors.New("space icon set 必须且只能指定 --svg、--file、--stdin 三者之一")
+	}
+	if inlineSVG != "" {
+		return inlineSVG, nil
+	}
+	if filePath != "" {
+		data, err := os.ReadFile(filePath)
+		if err != nil {
+			return "", fmt.Errorf("读取 SVG 文件 %s 失败：%w", filePath, err)
+		}
+		return string(data), nil
+	}
+	if stdin == nil {
+		return "", errors.New("标准输入不可用")
+	}
+	data, err := io.ReadAll(io.LimitReader(stdin, 128*1024))
+	if err != nil {
+		return "", fmt.Errorf("读取标准输入失败：%w", err)
+	}
+	return string(data), nil
 }
 
 func (r *runner) locateSpace(c *api.ClientWithResponses, cfg ClientConfig, spaceID string) (string, error) {

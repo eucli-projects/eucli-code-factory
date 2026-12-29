@@ -362,3 +362,45 @@ func TestSpacesReorderForwardsRequestAndRejectsEmpty(t *testing.T) {
 		t.Fatalf("结果应原样返回重排列表：%s", data)
 	}
 }
+
+func TestSpacesSetAndClearIconForwardRequests(t *testing.T) {
+	f := newFakeServer(t)
+	const setBody = `{"id":"abc","root":"E:/s/a","kind":"repo","iconSvg":"<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>"}`
+	const clearBody = `{"id":"abc","root":"E:/s/a","kind":"repo"}`
+	f.mux.HandleFunc("/v1/spaces/abc/icon", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPut {
+			_, _ = w.Write([]byte(setBody))
+			return
+		}
+		_, _ = w.Write([]byte(clearBody))
+	})
+	s := newTestService(t)
+	saveConn(t, s, f.srv.URL, "abcdef123456")
+
+	if _, err := callJSON(t, s, "spaces.setIcon", setIconParams{Space: "abc"}); ErrorCode(err) != "bad-params" {
+		t.Fatalf("空 iconSvg 应返回 bad-params：%v", err)
+	}
+
+	gotSet, err := callJSON(t, s, "spaces.setIcon", setIconParams{Space: "abc", IconSVG: "<svg></svg>"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := f.last(t); rec.Method != http.MethodPut || rec.Path != "/v1/spaces/abc/icon" {
+		t.Fatalf("setIcon 请求不对：%s %s", rec.Method, rec.Path)
+	}
+	if !sameJSON(t, gotSet, setBody) {
+		t.Fatalf("setIcon 响应不对：%s", gotSet)
+	}
+
+	gotClear, err := callJSON(t, s, "spaces.clearIcon", spaceParams{Space: "abc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := f.last(t); rec.Method != http.MethodDelete || rec.Path != "/v1/spaces/abc/icon" {
+		t.Fatalf("clearIcon 请求不对：%s %s", rec.Method, rec.Path)
+	}
+	if !sameJSON(t, gotClear, clearBody) {
+		t.Fatalf("clearIcon 响应不对：%s", gotClear)
+	}
+}

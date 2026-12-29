@@ -256,3 +256,50 @@ func TestListIncludesModTimeAndReorderPersistsOrder(t *testing.T) {
 		t.Fatalf("List 持久化顺序不对：%+v, %v", after, err)
 	}
 }
+
+func TestSetAndClearSpaceIcon(t *testing.T) {
+	svc, layout, _, _ := newTestService(t)
+	root := filepath.Join(t.TempDir(), "icon-repo")
+	layout.layouts[space.PathKey(root)] = struct {
+		kind     space.Kind
+		repoRoot string
+	}{kind: space.KindRepo, repoRoot: root}
+
+	reg, err := svc.Register(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	raw := `<svg viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#0f766e"/></svg>`
+	updated, err := svc.SetIcon(reg.ID, raw)
+	if err != nil {
+		t.Fatalf("SetIcon 失败：%v", err)
+	}
+	if !strings.Contains(updated.IconSVG, `xmlns="http://www.w3.org/2000/svg"`) {
+		t.Fatalf("SetIcon 应保存规范化后的 SVG：%q", updated.IconSVG)
+	}
+
+	// 幂等重复登记不得抹掉已有自定义图标。
+	again, err := svc.Register(root)
+	if err != nil || again.IconSVG != updated.IconSVG {
+		t.Fatalf("幂等 Register 不得丢失已有 IconSVG：%+v, %v", again, err)
+	}
+
+	// 非法 SVG 必须被拒且保留原有图标。
+	if _, err := svc.SetIcon(reg.ID, `<svg><script>alert(1)</script></svg>`); err == nil {
+		t.Fatal("带 script 的 SVG 应当被拒绝")
+	}
+	list, err := svc.List()
+	if err != nil || len(list) != 1 || list[0].IconSVG != updated.IconSVG {
+		t.Fatalf("非法 SetIcon 不得破坏原有图标：%+v, %v", list, err)
+	}
+
+	// 清除图标。
+	cleared, err := svc.ClearIcon(reg.ID)
+	if err != nil || cleared.IconSVG != "" {
+		t.Fatalf("ClearIcon 失败：%+v, %v", cleared, err)
+	}
+	if _, err := svc.ClearIcon(space.ID("0000000000000099")); err == nil {
+		t.Fatal("未登记 ID 清除图标应当报错")
+	}
+}

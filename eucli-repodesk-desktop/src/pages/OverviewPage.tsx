@@ -25,6 +25,7 @@ import { Loading } from '../ui/Loading.tsx'
 import { Segmented } from '../ui/Segmented.tsx'
 import { useToast } from '../ui/Toast.tsx'
 import { RegisterSpaceDialog } from './dialogs/RegisterSpaceDialog.tsx'
+import { SpaceIconDialog } from './dialogs/SpaceIconDialog.tsx'
 import {
   type OverviewPrefs,
   type OverviewSortBy,
@@ -68,6 +69,7 @@ export function OverviewPage(props: OverviewPageProps): JSX.Element {
 
   const spaces = usePolling(() => call('spaces.list', {}), POLL.overview, 'spaces')
   const [registerOpen, setRegisterOpen] = React.useState(false)
+  const [editingIconSpace, setEditingIconSpace] = React.useState<Registration | undefined>(undefined)
   const [prefs, setPrefs] = React.useState<OverviewPrefs>(() => loadOverviewPrefs())
   const [pendingOrder, setPendingOrder] = React.useState<PendingOrder | undefined>(undefined)
   const lastDragEndAtRef = React.useRef(0)
@@ -221,6 +223,7 @@ export function OverviewPage(props: OverviewPageProps): JSX.Element {
                       draggable={draggable}
                       onOpen={() => openSpace(space.id)}
                       onChanged={onRegistered}
+                      onEditIcon={() => setEditingIconSpace(space)}
                     />
                   ))}
                 </div>
@@ -233,6 +236,7 @@ export function OverviewPage(props: OverviewPageProps): JSX.Element {
                       draggable={draggable}
                       onOpen={() => openSpace(space.id)}
                       onChanged={onRegistered}
+                      onEditIcon={() => setEditingIconSpace(space)}
                     />
                   ))}
                 </div>
@@ -244,6 +248,14 @@ export function OverviewPage(props: OverviewPageProps): JSX.Element {
 
       {registerOpen ? (
         <RegisterSpaceDialog onClose={() => setRegisterOpen(false)} onRegistered={onRegistered} />
+      ) : null}
+      {editingIconSpace ? (
+        <SpaceIconDialog
+          key={editingIconSpace.id}
+          space={editingIconSpace}
+          onClose={() => setEditingIconSpace(undefined)}
+          onSaved={onRegistered}
+        />
       ) : null}
     </section>
   )

@@ -90,7 +90,7 @@ eucli-repodesk/
 | 方法与路径 | 用途 |
 |---|---|
 | `GET /v1/ping` | 检查连接、Key 与接口版本（返回 `{ version, apiVersion }`） |
-| `GET /v1/spaces`、`POST /v1/spaces/register`、`PUT /v1/spaces/order`、`DELETE /v1/spaces/{id}` | 列出（含根目录修改时间）、登记、自定义重排、取消登记仓库/开发空间 |
+| `GET /v1/spaces`、`POST /v1/spaces/register`、`PUT /v1/spaces/order`、`PUT`/`DELETE /v1/spaces/{id}/icon`、`DELETE /v1/spaces/{id}` | 列出（含根目录修改时间与图标）、登记、自定义重排、自定义 SVG 图标管理、取消登记仓库/开发空间 |
 | `POST /v1/spaces/resolve` | 按当前本地路径定位登记项与目标分支 |
 | `GET /v1/spaces/{id}/status` | 查询形态、主分支、全部目标（工作树与本地分支）与问题列表 |
 | `GET /v1/spaces/{id}/gitview/targets`、`.../log`、`.../commits/{commit}`、`.../status`、`.../file`、`.../changes`、`POST .../files` | 只读 Git 视图 |

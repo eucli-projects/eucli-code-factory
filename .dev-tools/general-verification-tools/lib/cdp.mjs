@@ -356,6 +356,19 @@ export class CdpPage {
     await this.waitForFunction(expression, { timeoutMs, label: `设置 ${selector} = ${value}` })
   }
 
+  /** 设置 <textarea> 的值并派发 input，兼容 React 受控组件。 */
+  async setTextareaValue(selector, value, { timeoutMs = 15_000 } = {}) {
+    const expression = `(() => {
+      const target = document.querySelector(${JSON.stringify(selector)});
+      if (!target) return false;
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+      setter.call(target, ${JSON.stringify(value)});
+      target.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    })()`
+    await this.waitForFunction(expression, { timeoutMs, label: `输入文本域 ${selector}` })
+  }
+
   close() {
     this.detach()
     this.connection.close()

@@ -28,7 +28,7 @@
 |---|---|
 | `service-profile.json` | 监听端口与 64 位十六进制访问 Key |
 | `server.toml` | 服务器配置与数据格式版本号（当前为 `format = 3`） |
-| `spaces.json` | 已登记的本地开发空间与 Git 仓库清单（每项仅含 `id` 与规范化 `root` 路径） |
+| `spaces.json` | 已登记的本地开发空间与 Git 仓库清单（每项含 `id`、规范化 `root` 路径与可选自定义 `iconSvg`） |
 | `backups/` | 格式升级前自动留存的只读备份快照 |
 
 RepoDesk 不向任何已登记的目标开发空间或 Git 仓库写入配置文件。
@@ -38,6 +38,7 @@ RepoDesk 不向任何已登记的目标开发空间或 Git 仓库写入配置文
 - `eucli-rd space register <路径>`（或桌面端「登记仓库」）：识别 `<路径>` 为 `dev-space` 或 `repo` 并写入 `spaces.json`。相同规范路径重复登记幂等返回原 ID；绝不修改磁盘目录，也不创建 `.eucli-dev-space/`。
 - `eucli-rd space list`：列出全部已登记条目，附带实时探测的形态（`dev-space` / `repo`）与根目录修改时间（`modifiedAt`）。
 - `PUT /v1/spaces/order`（桌面端拖拽排序）：按指定 ID 顺序重排并持久化 `spaces.json`，拒绝重复或未登记 ID，并保留并发新增的既有条目。
+- `eucli-rd space icon set|get|clear`（`PUT`/`DELETE /v1/spaces/{id}/icon`）：为已登记仓库/开发空间设置、查看或清除自定义 SVG 图标（支持 `--svg` / `--file` / `--stdin`，服务端严格校验 XML 结构与安全边界并补齐标准命名空间）。
 - `eucli-rd space unregister [--space <ID>]`：仅从 `spaces.json` 移除登记记录，不删除磁盘上的任何目录与文件。
 - 已登记路径在磁盘上被移走或不再合法时，查询接口明确返回错误，不自动猜测或纠正。
 
@@ -63,6 +64,7 @@ RepoDesk 不向任何已登记的目标开发空间或 Git 仓库写入配置文
 - 连接与登记：
   - `eucli-rd ping`
   - `eucli-rd space list` / `eucli-rd space register <路径>` / `eucli-rd space unregister [--space <ID>]`
+  - `eucli-rd space icon set [--space <ID>] (--svg <SVG> | --file <文件> | --stdin)` / `get` / `clear`
   - `eucli-rd status [--space <ID>]`
 - 只读 Git 查询：
   - `eucli-rd git targets [--space <ID>]`

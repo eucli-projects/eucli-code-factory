@@ -8,6 +8,7 @@ import { Button } from '../ui/Button.tsx'
 import { ErrorBanner } from '../ui/ErrorBanner.tsx'
 import { Loading } from '../ui/Loading.tsx'
 import { Tabs } from '../ui/Tabs.tsx'
+import { SpaceIcon } from './overview/SpaceIcon.tsx'
 import { BranchesTab } from './space/BranchesTab.tsx'
 import { FilesTab } from './space/FilesTab.tsx'
 import { GitTab } from './space/GitTab.tsx'
@@ -47,6 +48,9 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
           ← 总览
         </Button>
         <span className="cc-inline">
+          {status.data ? (
+            <SpaceIcon iconSvg={status.data.iconSvg} root={status.data.root} size="compact" />
+          ) : null}
           <h1 className="cc-page__title">{status.data ? spaceName(status.data.root) : '仓库详情'}</h1>
           {kind ? <Badge tone={kind === 'dev-space' ? 'ok' : 'neutral'}>{spaceKindLabel(kind)}</Badge> : null}
         </span>
