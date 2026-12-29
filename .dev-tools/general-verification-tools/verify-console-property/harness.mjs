@@ -160,7 +160,7 @@ const ACTIONS = [
     page: 'space',
     available: state => state.hasCard && state.tabs.length === 0,
     run: async (page, context) => {
-      await page.clickByText('.cc-card__body', context.spaceName)
+      await page.clickByText('.cc-card', context.spaceName)
       await waitFor(page, `document.querySelectorAll('.cc-tabs__tab').length === 3`, '仓库详情页')
     },
   },

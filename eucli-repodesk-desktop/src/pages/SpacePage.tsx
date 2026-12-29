@@ -52,9 +52,9 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
         </span>
         <Tabs
           items={[
-            { id: 'branches', label: `分支（${branchCount}）` },
-            { id: 'git', label: 'Git' },
             { id: 'files', label: '文件' },
+            { id: 'git', label: 'Git' },
+            { id: 'branches', label: `分支（${branchCount}）` },
           ]}
           value={tab}
           onChange={id => onTabChange(id as SpaceTab)}

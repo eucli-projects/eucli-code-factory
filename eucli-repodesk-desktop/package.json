@@ -1,7 +1,7 @@
 {
   "name": "@fast-window/app-eucli-repodesk",
   "private": true,
-  "version": "0.9.0",
+  "version": "0.9.1",
   "type": "module",
   "scripts": {
     "build:backend": "node scripts/build-backend.mjs",
@@ -28,6 +28,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
     "@pierre/diffs": "^1.7.2",
     "@tauri-apps/api": "~2.13.0",
     "react": "^18.2.0",

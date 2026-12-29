@@ -366,10 +366,15 @@ async function verifyConsole(ctx, reporter, state, fixture) {
       { timeoutMs: 30_000, label: '总览页出现两张登记卡片' },
     )
 
-    await page.clickByText('.cc-card__body', spaceName)
+    await page.clickByText('.cc-card', spaceName)
     await page.waitForFunction(
-      'document.querySelectorAll(".cc-tabs__tab").length === 2',
+      'document.querySelectorAll(".cc-tabs__tab").length === 3',
       { timeoutMs: 30_000, label: '空间页签加载完成' },
+    )
+    await page.clickByText('.cc-tabs__tab', '分支')
+    await page.waitForFunction(
+      `Boolean(document.querySelector('.cc-table'))`,
+      { timeoutMs: 30_000, label: '分支表加载完成' },
     )
 
     const branchTable = await page.textContent('.cc-table')
@@ -378,7 +383,7 @@ async function verifyConsole(ctx, reporter, state, fixture) {
 
     const dirty = fixture.marker.dirtyWorktree
     assert.ok(dirty, 'showcase 必须包含 dirtyWorktree')
-    await page.clickByText('.cc-tabs__tab', 'Git 视图')
+    await page.clickByText('.cc-tabs__tab', 'Git')
     await page.waitForFunction('Boolean(document.querySelector(".cc-git-tab"))', { timeoutMs: 30_000, label: 'Git 标签页' })
     await page.setSelectValue('.cc-git__picker select', dirty.branch)
     await page.waitForFunction(

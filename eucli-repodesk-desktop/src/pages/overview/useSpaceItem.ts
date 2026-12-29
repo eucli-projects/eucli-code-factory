@@ -1,4 +1,6 @@
 import * as React from 'react'
+import { useSortable } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 import type { Registration, SpaceKind, Status } from '../../api/types.ts'
 import { useCall } from '../../backend/BackendProvider.tsx'
 import type { BackendError } from '../../backend/errors.ts'
@@ -6,21 +8,11 @@ import { POLL, usePolling } from '../../hooks/usePolling.ts'
 import { useConfirm } from '../../ui/Confirm.tsx'
 import { useToast } from '../../ui/Toast.tsx'
 
-export type SpaceItemDragProps = {
-  draggable: boolean
-  dragging: boolean
-  dragOver: boolean
-  onDragStart: () => void
-  onDragOver: (event: React.DragEvent) => void
-  onDrop: (event: React.DragEvent) => void
-  onDragEnd: () => void
-}
-
 export type SpaceItemProps = {
   space: Registration
+  draggable: boolean
   onOpen: () => void
   onChanged: () => void
-  drag: SpaceItemDragProps
 }
 
 export type SpaceItemState = {
@@ -32,6 +24,13 @@ export type SpaceItemState = {
   branchCount: number
   problemCount: number
   unregister: () => Promise<void>
+}
+
+export type SortableItemBinding = {
+  setNodeRef: (node: HTMLElement | null) => void
+  style: React.CSSProperties | undefined
+  isDragging: boolean
+  interactionProps: React.HTMLAttributes<HTMLElement>
 }
 
 /** 卡片与列表行共用的单条目状态轮询与取消登记动作，消除双视图逻辑重复。 */
@@ -72,23 +71,63 @@ export function useSpaceItemState(space: Registration, onChanged: () => void): S
   }
 }
 
-/** 构造拖拽所需的 DOM 属性对象；不可拖拽时返回空绑定。 */
-export function dragBindings(drag: SpaceItemDragProps): Partial<React.HTMLAttributes<HTMLElement>> {
-  if (!drag.draggable) return {}
+/** 封装 @dnd-kit/sortable 与整卡/整行点击、键盘回车打开的统一交互绑定。 */
+export function useSortableSpaceItem(
+  id: string,
+  draggable: boolean,
+  onOpen: () => void,
+): SortableItemBinding {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id,
+    disabled: !draggable,
+  })
+
+  const style: React.CSSProperties | undefined =
+    transform || transition
+      ? {
+          transform: CSS.Transform.toString(transform),
+          transition,
+        }
+      : undefined
+
+  const dndKeyDown = listeners?.onKeyDown as React.KeyboardEventHandler<HTMLElement> | undefined
+  const onKeyDown: React.KeyboardEventHandler<HTMLElement> = event => {
+    dndKeyDown?.(event)
+    if (event.defaultPrevented) return
+    if (event.target !== event.currentTarget) return
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      onOpen()
+    }
+  }
+
   return {
-    draggable: true,
-    onDragStart: drag.onDragStart,
-    onDragOver: drag.onDragOver,
-    onDrop: drag.onDrop,
-    onDragEnd: drag.onDragEnd,
+    setNodeRef,
+    style,
+    isDragging,
+    interactionProps: {
+      role: 'button',
+      tabIndex: 0,
+      ...(draggable ? attributes : {}),
+      ...(draggable ? listeners : {}),
+      onClick: onOpen,
+      onKeyDown,
+    },
   }
 }
 
+/** 阻断内部菜单、报错按钮等子控件向整卡/整行冒泡，避免误触打开或触发拖拽。 */
+export const STOP_ITEM_BUBBLE: Pick<React.HTMLAttributes<HTMLElement>, 'onClick' | 'onPointerDown' | 'onKeyDown'> = {
+  onClick: event => event.stopPropagation(),
+  onPointerDown: event => event.stopPropagation(),
+  onKeyDown: event => event.stopPropagation(),
+}
+
 /** 拼接卡片/列表行通用状态类名。 */
-export function itemClassName(base: string, bad: boolean, drag: SpaceItemDragProps): string {
+export function itemClassName(base: string, bad: boolean, draggable: boolean, isDragging: boolean): string {
   const parts = [base]
   if (bad) parts.push(`${base}--bad`)
-  if (drag.dragging) parts.push('cc-space-item--dragging')
-  if (drag.dragOver) parts.push('cc-space-item--drag-over')
+  if (draggable) parts.push('cc-space-item--draggable')
+  if (isDragging) parts.push('cc-space-item--dragging')
   return parts.join(' ')
 }

@@ -1,6 +1,7 @@
-/* 顶栏 */
+/* 顶栏：三列网格确保中间搜索框严格水平居中 */
 .cc-topbar {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   height: var(--cc-topbar-h);
@@ -11,9 +12,25 @@
   user-select: none;
 }
 
+.cc-topbar__left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  justify-self: start;
+}
+
+.cc-topbar__right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: end;
+}
+
 .cc-topbar__app {
   font-weight: 600;
   color: var(--cc-primary-strong);
+  white-space: nowrap;
 }
 
 .cc-topbar__sep {
@@ -22,17 +39,17 @@
 
 .cc-topbar__location {
   color: var(--cc-text-muted);
-}
-
-.cc-topbar__spacer {
-  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cc-topbar__search {
   position: relative;
   display: flex;
   align-items: center;
-  width: clamp(180px, 24vw, 300px);
+  justify-self: center;
+  width: clamp(220px, 30vw, 360px);
 }
 
 .cc-topbar__search-input {

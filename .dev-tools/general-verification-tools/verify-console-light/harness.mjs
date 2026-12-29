@@ -194,7 +194,7 @@ async function verify() {
   let finished = false
 
   try {
-    await reporter.step('1/4 无头浏览器与总览页（双形态卡片）', async () => {
+    await reporter.step('1/6 顶栏居中搜索、双视图拖拽排序与持久化', async () => {
       browser = await launchHeadlessBrowser({
         userDataDir: path.join(ctx.tempDir, 'browser-profile'),
         logPath: path.join(ctx.logsDir, 'browser.log'),
@@ -222,34 +222,124 @@ async function verify() {
       assert.ok(overview.includes(state.ordinaryName), '总览应包含普通仓库名')
       assert.match(overview, /开发空间/)
       assert.match(overview, /Git 仓库/)
-      reporter.fact('overview', { devSpace: state.spaceName, ordinaryRepo: state.ordinaryName, url: baseUrl })
+
+      // 校验顶栏搜索框严格水平居中。
+      const centerDelta = await page.evaluate(`(() => {
+        const bar = document.querySelector('.cc-topbar')?.getBoundingClientRect();
+        const search = document.querySelector('.cc-topbar__search')?.getBoundingClientRect();
+        if (!bar || !search) return 9999;
+        return Math.abs((bar.left + bar.width / 2) - (search.left + search.width / 2));
+      })()`)
+      assert.ok(centerDelta <= 4, `顶栏搜索框应居中对齐，实际中心偏差 ${centerDelta}px`)
+
+      // 卡片视图真实鼠标拖拽排序：将第 2 张拖到第 1 张位置并核验刷新后持久化。
+      const cardOrderExpr = `[...document.querySelectorAll('.cc-card')].map(n => n.getAttribute('data-space-id'))`
+      assert.deepEqual(await page.evaluate(cardOrderExpr), [state.spaceId, state.ordinaryId])
+      await page.dragBetween(
+        `.cc-card[data-space-id="${state.ordinaryId}"]`,
+        `.cc-card[data-space-id="${state.spaceId}"]`,
+      )
+      await page.waitForFunction(
+        `JSON.stringify(${cardOrderExpr}) === ${JSON.stringify(JSON.stringify([state.ordinaryId, state.spaceId]))}`,
+        { timeoutMs: 15_000, label: '卡片拖拽后顺序翻转' },
+      )
+      await page.navigate(`${baseUrl}/`, { timeoutMs: 45_000 })
+      await page.waitForFunction(
+        `JSON.stringify(${cardOrderExpr}) === ${JSON.stringify(JSON.stringify([state.ordinaryId, state.spaceId]))}`,
+        { timeoutMs: 30_000, label: '刷新后卡片拖拽顺序保持持久化' },
+      )
+
+      // 切换到列表视图：验证行高约 1.4x（>=54px）并用真实鼠标拖拽把顺序拖回并持久化。
+      await page.clickByText('.cc-segmented__item', '列表')
+      const rowOrderExpr = `[...document.querySelectorAll('.cc-space-row')].map(n => n.getAttribute('data-space-id'))`
+      await page.waitForFunction(
+        `JSON.stringify(${rowOrderExpr}) === ${JSON.stringify(JSON.stringify([state.ordinaryId, state.spaceId]))}`,
+        { timeoutMs: 15_000, label: '列表视图渲染 2 条仓库行' },
+      )
+      const rowHeight = await page.evaluate(`document.querySelector('.cc-space-row')?.getBoundingClientRect().height ?? 0`)
+      assert.ok(rowHeight >= 54, `列表行高应达到约 1.4 倍（>=54px），实际 ${rowHeight}px`)
+      await page.dragBetween(
+        `.cc-space-row[data-space-id="${state.spaceId}"]`,
+        `.cc-space-row[data-space-id="${state.ordinaryId}"]`,
+      )
+      await page.waitForFunction(
+        `JSON.stringify(${rowOrderExpr}) === ${JSON.stringify(JSON.stringify([state.spaceId, state.ordinaryId]))}`,
+        { timeoutMs: 15_000, label: '列表拖拽后顺序恢复' },
+      )
+      await page.navigate(`${baseUrl}/`, { timeoutMs: 45_000 })
+      await page.waitForFunction(
+        `JSON.stringify(${rowOrderExpr}) === ${JSON.stringify(JSON.stringify([state.spaceId, state.ordinaryId]))}`,
+        { timeoutMs: 30_000, label: '刷新后列表视图偏好与拖拽顺序均保持持久化' },
+      )
+
+      // 切回卡片视图以供后续整卡点击校验。
+      await page.clickByText('.cc-segmented__item', '卡片')
+      await page.waitForFunction(`document.querySelectorAll('.cc-card').length === 2`, {
+        timeoutMs: 15_000,
+        label: '切回卡片视图',
+      })
+
+      reporter.fact('overview', {
+        devSpace: state.spaceName,
+        ordinaryRepo: state.ordinaryName,
+        url: baseUrl,
+        topbarSearchCenterDeltaPx: centerDelta,
+        listRowHeightPx: rowHeight,
+      })
     })
 
-    await reporter.step('2/5 空间详情与分支/工作树表', async () => {
-      await page.clickByText('.cc-card__body', state.spaceName)
+    await reporter.step('2/6 整卡点击进入详情、默认停在文件页签且页签顺序为 文件/Git/分支', async () => {
+      // 刻意点击卡片顶部标题区（.cc-card__header），验证整张卡片均可点击。
+      await page.clickByText('.cc-card__header', state.spaceName)
       await page.waitForFunction(
         'document.querySelectorAll(".cc-tabs__tab").length === 3',
-        { timeoutMs: 30_000, label: '空间详情含分支、Git 与文件三个页签' },
+        { timeoutMs: 30_000, label: '空间详情含文件、Git 与分支三个页签' },
       )
-      const tabs = await page.textContent('.cc-tabs')
-      assert.match(tabs, /分支/)
-      assert.match(tabs, /Git/)
-      assert.match(tabs, /文件/)
-
-      await page.waitForFunction(
-        `document.querySelector('.cc-table')?.textContent?.includes(${JSON.stringify(state.branch)})`,
-        { timeoutMs: 30_000, label: '分支表出现工作树分支' },
+      const tabLabels = await page.evaluate(
+        `[...document.querySelectorAll('.cc-tabs__tab')].map(n => (n.textContent || '').trim())`,
       )
-      const branches = await page.textContent('.cc-table')
-      assert.ok(branches.includes(state.branch))
-      assert.ok(branches.includes(state.uncheckedBranch))
-      assert.match(branches, /已检出/)
-      assert.match(branches, /仅本地分支/)
-      assert.match(branches, /查看文件/)
-      reporter.fact('branches', { branch: state.branch, uncheckedBranch: state.uncheckedBranch })
+      assert.equal(tabLabels[0], '文件', `最左页签应为文件：${JSON.stringify(tabLabels)}`)
+      assert.equal(tabLabels[1], 'Git', `中间页签应为 Git：${JSON.stringify(tabLabels)}`)
+      assert.match(tabLabels[2], /^分支/, `最右页签应为分支：${JSON.stringify(tabLabels)}`)
+      const activeTab = await page.textContent('.cc-tabs__tab--active')
+      assert.equal(activeTab?.trim(), '文件', '刚进入仓库详情应默认停留在文件页签')
+      await page.waitForFunction('Boolean(document.querySelector(".cc-files-tab"))', {
+        timeoutMs: 30_000,
+        label: '默认展示文件标签页',
+      })
+      reporter.fact('tabs', { tabLabels, activeTab: activeTab?.trim() })
     })
 
-    await reporter.step('3/5 只读 Git 视图（改动、提交历史与未检出分支）', async () => {
+    await reporter.step('3/6 只读文件目录树与预览（空间根目录、工作树与未检出分支快照）', async () => {
+      await page.waitForFunction(
+        '[...document.querySelectorAll(".cc-files-tree__name")].some(node => node.textContent === "worktrees")',
+        { timeoutMs: 30_000, label: '空间根目录列出 worktrees' },
+      )
+      await page.setSelectValue('.cc-files-bar__picker select', `target:${state.branch}`)
+      await page.waitForFunction(
+        '[...document.querySelectorAll(".cc-files-tree__name")].some(node => node.textContent === "notes")',
+        { timeoutMs: 30_000, label: '工作树目录列出 notes' },
+      )
+      await page.clickByText('.cc-files-tree__row', 'notes')
+      await page.waitForFunction(
+        '[...document.querySelectorAll(".cc-files-tree__name")].some(node => node.textContent === "feature.md")',
+        { timeoutMs: 30_000, label: '展开 notes 看到 feature.md' },
+      )
+      await page.clickByText('.cc-files-tree__row', 'feature.md')
+      await page.waitForFunction(
+        'document.querySelector(".cc-files-code")?.textContent?.includes("演示分支")',
+        { timeoutMs: 30_000, label: '预览工作树实时文本文件' },
+      )
+      // 切到未检出本地分支：应切换为 Git 快照模式。
+      await page.setSelectValue('.cc-files-bar__picker select', `target:${state.uncheckedBranch}`)
+      await page.waitForFunction(
+        'document.querySelector(".cc-files-bar")?.textContent?.includes("Git 快照")',
+        { timeoutMs: 30_000, label: '未检出分支显示 Git 快照标记' },
+      )
+      reporter.fact('files', { branch: state.branch, uncheckedBranch: state.uncheckedBranch })
+    })
+
+    await reporter.step('4/6 只读 Git 视图（改动、提交历史与未检出分支）', async () => {
       await page.clickByText('.cc-tabs__tab', 'Git')
       await page.waitForFunction('Boolean(document.querySelector(".cc-git-tab"))', { timeoutMs: 30_000, label: 'Git 标签页' })
       await page.setSelectValue('.cc-git__picker select', state.branch)
@@ -294,41 +384,22 @@ async function verify() {
       reporter.fact('git', { branch: state.branch, uncheckedBranch: state.uncheckedBranch })
     })
 
-    await reporter.step('4/5 只读文件目录树与预览（空间根目录、工作树与未检出分支快照）', async () => {
-      await page.clickByText('.cc-tabs__tab', '文件')
-      await page.waitForFunction('Boolean(document.querySelector(".cc-files-tab"))', {
-        timeoutMs: 30_000,
-        label: '文件标签页',
-      })
+    await reporter.step('5/6 分支/工作树表', async () => {
+      await page.clickByText('.cc-tabs__tab', '分支')
       await page.waitForFunction(
-        '[...document.querySelectorAll(".cc-files-tree__name")].some(node => node.textContent === "worktrees")',
-        { timeoutMs: 30_000, label: '空间根目录列出 worktrees' },
+        `document.querySelector('.cc-table')?.textContent?.includes(${JSON.stringify(state.branch)})`,
+        { timeoutMs: 30_000, label: '分支表出现工作树分支' },
       )
-      await page.setSelectValue('.cc-files-bar__picker select', `target:${state.branch}`)
-      await page.waitForFunction(
-        '[...document.querySelectorAll(".cc-files-tree__name")].some(node => node.textContent === "notes")',
-        { timeoutMs: 30_000, label: '工作树目录列出 notes' },
-      )
-      await page.clickByText('.cc-files-tree__row', 'notes')
-      await page.waitForFunction(
-        '[...document.querySelectorAll(".cc-files-tree__name")].some(node => node.textContent === "feature.md")',
-        { timeoutMs: 30_000, label: '展开 notes 看到 feature.md' },
-      )
-      await page.clickByText('.cc-files-tree__row', 'feature.md')
-      await page.waitForFunction(
-        'document.querySelector(".cc-files-code")?.textContent?.includes("演示分支")',
-        { timeoutMs: 30_000, label: '预览工作树实时文本文件' },
-      )
-      // 切到未检出本地分支：应切换为 Git 快照模式。
-      await page.setSelectValue('.cc-files-bar__picker select', `target:${state.uncheckedBranch}`)
-      await page.waitForFunction(
-        'document.querySelector(".cc-files-bar")?.textContent?.includes("Git 快照")',
-        { timeoutMs: 30_000, label: '未检出分支显示 Git 快照标记' },
-      )
-      reporter.fact('files', { branch: state.branch, uncheckedBranch: state.uncheckedBranch })
+      const branches = await page.textContent('.cc-table')
+      assert.ok(branches.includes(state.branch))
+      assert.ok(branches.includes(state.uncheckedBranch))
+      assert.match(branches, /已检出/)
+      assert.match(branches, /仅本地分支/)
+      assert.match(branches, /查看文件/)
+      reporter.fact('branches', { branch: state.branch, uncheckedBranch: state.uncheckedBranch })
     })
 
-    await reporter.step('5/5 连接设置只显示打码 Key 与最终诊断', async () => {
+    await reporter.step('6/6 连接设置只显示打码 Key 与最终诊断', async () => {
       await page.clickByText('.cc-sidebar__item', '连接设置')
       await page.waitForFunction('document.querySelector(".cc-page__title")?.textContent === "连接设置"', {
         timeoutMs: 30_000,
@@ -349,7 +420,7 @@ async function verify() {
       const expectedConsole = path.join(
         ctx.tempDir,
         'bin',
-        `eucli-repodesk-desktop${process.platform === 'win32' ? '.exe' : ''}`,
+        `eucli-repodesk-backend${process.platform === 'win32' ? '.exe' : ''}`,
       )
       assert.equal(
         consoleProcess.path.toLowerCase(),

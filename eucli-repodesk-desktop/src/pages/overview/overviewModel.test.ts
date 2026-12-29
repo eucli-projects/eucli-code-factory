@@ -8,6 +8,7 @@ import {
   filterAndSortSpaces,
   parseOverviewPrefs,
   serializeOverviewPrefs,
+  shouldSuppressClickAfterDrag,
 } from './overviewModel.ts'
 
 const SPACES: Registration[] = [
@@ -89,4 +90,12 @@ void test('parseOverviewPrefs 兼容缺失、损坏与部分非法字段并保�
   )
   const sample = { viewMode: 'list' as const, sortBy: 'modified' as const, sortOrder: 'desc' as const }
   assert.deepEqual(parseOverviewPrefs(serializeOverviewPrefs(sample)), sample)
+})
+
+void test('shouldSuppressClickAfterDrag 屏蔽拖拽结束瞬间残留的误点击并放行正常点击', () => {
+  assert.equal(shouldSuppressClickAfterDrag(1000, 0), false)
+  assert.equal(shouldSuppressClickAfterDrag(1100, 1000), true)
+  assert.equal(shouldSuppressClickAfterDrag(1249, 1000), true)
+  assert.equal(shouldSuppressClickAfterDrag(1250, 1000), false)
+  assert.equal(shouldSuppressClickAfterDrag(2000, 1000), false)
 })
