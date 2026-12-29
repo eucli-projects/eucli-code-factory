@@ -335,3 +335,30 @@ func TestUnregisterReturnsEmptyObject(t *testing.T) {
 		t.Fatalf("204 时应返回空对象，实际 %s", data)
 	}
 }
+
+func TestSpacesReorderForwardsRequestAndRejectsEmpty(t *testing.T) {
+	f := newFakeServer(t)
+	const body = `[{"id":"0000000000000002","root":"E:/s/b","kind":"repo","modifiedAt":1700000002000},{"id":"0000000000000001","root":"E:/s/a","kind":"dev-space","modifiedAt":1700000001000}]`
+	f.handle("/v1/spaces/order", http.StatusOK, body)
+	s := newTestService(t)
+	saveConn(t, s, f.srv.URL, "abcdef123456")
+
+	if _, err := callJSON(t, s, "spaces.reorder", reorderParams{}); ErrorCode(err) != "bad-params" {
+		t.Fatalf("空 ids 应返回 bad-params：%v", err)
+	}
+
+	data, err := callJSON(t, s, "spaces.reorder", reorderParams{IDs: []string{"0000000000000002", "0000000000000001"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := f.last(t)
+	if got.Method != http.MethodPut || got.Path != "/v1/spaces/order" {
+		t.Fatalf("请求不对：%s %s", got.Method, got.Path)
+	}
+	if !strings.Contains(got.Body, `"0000000000000002"`) {
+		t.Fatalf("请求体应包含目标顺序：%s", got.Body)
+	}
+	if !sameJSON(t, data, body) {
+		t.Fatalf("结果应原样返回重排列表：%s", data)
+	}
+}

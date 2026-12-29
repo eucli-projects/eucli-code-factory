@@ -36,7 +36,8 @@ RepoDesk 不向任何已登记的目标开发空间或 Git 仓库写入配置文
 ### 2.3 登记制
 
 - `eucli-rd space register <路径>`（或桌面端「登记仓库」）：识别 `<路径>` 为 `dev-space` 或 `repo` 并写入 `spaces.json`。相同规范路径重复登记幂等返回原 ID；绝不修改磁盘目录，也不创建 `.eucli-dev-space/`。
-- `eucli-rd space list`：列出全部已登记条目，附带实时探测的形态（`dev-space` / `repo`）。
+- `eucli-rd space list`：列出全部已登记条目，附带实时探测的形态（`dev-space` / `repo`）与根目录修改时间（`modifiedAt`）。
+- `PUT /v1/spaces/order`（桌面端拖拽排序）：按指定 ID 顺序重排并持久化 `spaces.json`，拒绝重复或未登记 ID，并保留并发新增的既有条目。
 - `eucli-rd space unregister [--space <ID>]`：仅从 `spaces.json` 移除登记记录，不删除磁盘上的任何目录与文件。
 - 已登记路径在磁盘上被移走或不再合法时，查询接口明确返回错误，不自动猜测或纠正。
 

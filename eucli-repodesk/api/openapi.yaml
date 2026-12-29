@@ -52,6 +52,24 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Registration" }
         default: { $ref: "#/components/responses/Error" }
+  /v1/spaces/order:
+    put:
+      operationId: reorderSpaces
+      summary: 按指定顺序重排已登记的开发空间与 Git 仓库列表
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReorderSpacesRequest" }
+      responses:
+        "200":
+          description: 重排后的已登记列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Registration" }
+        default: { $ref: "#/components/responses/Error" }
   /v1/spaces/{id}:
     delete:
       operationId: unregisterSpace
@@ -348,6 +366,17 @@ components:
         id: { type: string }
         root: { type: string }
         kind: { $ref: "#/components/schemas/SpaceKind" }
+        modifiedAt:
+          type: integer
+          format: int64
+          description: 已登记根目录文件夹的最后修改时间（Unix 毫秒）；目录暂不可读时省略
+    ReorderSpacesRequest:
+      type: object
+      required: [ids]
+      properties:
+        ids:
+          type: array
+          items: { type: string }
     PathRequest:
       type: object
       required: [path]

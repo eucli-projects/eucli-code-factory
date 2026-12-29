@@ -2,44 +2,164 @@ import * as React from 'react'
 import type { SpaceTab } from '../app/route.ts'
 import type { Registration } from '../api/types.ts'
 import { useCall } from '../backend/BackendProvider.tsx'
-import type { BackendError } from '../backend/errors.ts'
-import { shortCommit, spaceKindLabel, spaceName } from '../format.ts'
 import { POLL, usePolling } from '../hooks/usePolling.ts'
-import { Badge } from '../ui/Badge.tsx'
 import { Button } from '../ui/Button.tsx'
 import { EmptyState } from '../ui/EmptyState.tsx'
 import { ErrorBanner } from '../ui/ErrorBanner.tsx'
 import { Loading } from '../ui/Loading.tsx'
-import { Menu } from '../ui/Menu.tsx'
-import { Mono } from '../ui/Mono.tsx'
-import { useConfirm } from '../ui/Confirm.tsx'
+import { Segmented } from '../ui/Segmented.tsx'
 import { useToast } from '../ui/Toast.tsx'
 import { RegisterSpaceDialog } from './dialogs/RegisterSpaceDialog.tsx'
+import {
+  type OverviewPrefs,
+  type OverviewSortBy,
+  type OverviewViewMode,
+  canDragReorder,
+  computeReorderedIds,
+  filterAndSortSpaces,
+} from './overview/overviewModel.ts'
+import { loadOverviewPrefs, saveOverviewPrefs } from './overview/overviewPrefs.ts'
+import { SpaceCard, type SpaceItemDragProps } from './overview/SpaceCard.tsx'
+import { SpaceRow } from './overview/SpaceRow.tsx'
 
 export type OverviewPageProps = {
   onOpenSpace: (spaceId: string, tab: SpaceTab, target?: string) => void
+  searchQuery: string
+  onClearSearch: () => void
 }
 
-/** OverviewPage 列出全部已登记的开发空间与普通本地 Git 仓库。 */
+type PendingOrder = {
+  list: Registration[]
+  baseRef: Registration[] | undefined
+}
+
+const VIEW_OPTIONS: { value: OverviewViewMode; label: string }[] = [
+  { value: 'card', label: '卡片' },
+  { value: 'list', label: '列表' },
+]
+
+const SORT_OPTIONS: { value: OverviewSortBy; label: string }[] = [
+  { value: 'custom', label: '自定义' },
+  { value: 'modified', label: '修改日期' },
+  { value: 'name', label: '名称' },
+]
+
+/** OverviewPage 列出全部已登记的开发空间与普通本地 Git 仓库：支持搜索过滤、卡片/列表切换、正交排序与拖拽重排。 */
 export function OverviewPage(props: OverviewPageProps): JSX.Element {
-  const { onOpenSpace } = props
+  const { onOpenSpace, searchQuery, onClearSearch } = props
   const call = useCall()
+  const toast = useToast()
 
   const spaces = usePolling(() => call('spaces.list', {}), POLL.overview, 'spaces')
-
   const [registerOpen, setRegisterOpen] = React.useState(false)
+  const [prefs, setPrefs] = React.useState<OverviewPrefs>(() => loadOverviewPrefs())
+  const [pendingOrder, setPendingOrder] = React.useState<PendingOrder | undefined>(undefined)
+  const [draggingId, setDraggingId] = React.useState<string | undefined>(undefined)
+  const [dragOverId, setDragOverId] = React.useState<string | undefined>(undefined)
+
+  const updatePrefs = React.useCallback((patch: Partial<OverviewPrefs>) => {
+    setPrefs(current => {
+      const next = { ...current, ...patch }
+      saveOverviewPrefs(next)
+      return next
+    })
+  }, [])
 
   const onRegistered = React.useCallback(() => {
+    setPendingOrder(undefined)
     spaces.refresh()
   }, [spaces])
 
-  const list = spaces.data ?? []
+  // 仅在轮询尚未拿到最新数组引用前短暂展示乐观顺序，一旦服务端新快照到达立刻交还唯一事实源。
+  const activeOptimistic = pendingOrder && pendingOrder.baseRef === spaces.data ? pendingOrder.list : undefined
+  const sourceList = activeOptimistic ?? spaces.data ?? []
+  const visibleList = React.useMemo(
+    () => filterAndSortSpaces(sourceList, searchQuery, prefs.sortBy, prefs.sortOrder),
+    [prefs.sortBy, prefs.sortOrder, searchQuery, sourceList],
+  )
+  const draggable = canDragReorder(searchQuery, prefs.sortBy)
+
+  const reorder = React.useCallback(
+    async (fromId: string, toId: string) => {
+      const nextServerIds = computeReorderedIds(
+        visibleList.map(item => item.id),
+        fromId,
+        toId,
+        prefs.sortOrder,
+      )
+      if (!nextServerIds) return
+      const byId = new Map<string, Registration>(sourceList.map(item => [item.id, item]))
+      const nextList = nextServerIds.map(id => byId.get(id)).filter((item): item is Registration => Boolean(item))
+      const snapshotRef = spaces.data
+      setPendingOrder({ list: nextList, baseRef: snapshotRef })
+      try {
+        const persisted = await call('spaces.reorder', { ids: nextServerIds })
+        setPendingOrder({ list: persisted, baseRef: snapshotRef })
+        spaces.refresh()
+      } catch (error) {
+        setPendingOrder(undefined)
+        toast.error(error, '保存排序失败')
+      }
+    },
+    [call, prefs.sortOrder, sourceList, spaces, toast, visibleList],
+  )
+
+  const makeDragProps = (spaceId: string): SpaceItemDragProps => ({
+    draggable,
+    dragging: draggingId === spaceId,
+    dragOver: dragOverId === spaceId && draggingId !== spaceId,
+    onDragStart: () => setDraggingId(spaceId),
+    onDragOver: event => {
+      event.preventDefault()
+      if (dragOverId !== spaceId) setDragOverId(spaceId)
+    },
+    onDrop: event => {
+      event.preventDefault()
+      const from = draggingId
+      setDraggingId(undefined)
+      setDragOverId(undefined)
+      if (from) void reorder(from, spaceId)
+    },
+    onDragEnd: () => {
+      setDraggingId(undefined)
+      setDragOverId(undefined)
+    },
+  })
+
+  const isFiltering = searchQuery.trim() !== ''
 
   return (
-    <section className="cc-page">
+    <section className="cc-page cc-page--wide">
       <header className="cc-page__header">
-        <h1 className="cc-page__title">仓库与开发空间</h1>
-        <div className="cc-page__actions">
+        <div className="cc-overview__heading">
+          <h1 className="cc-page__title">仓库与开发空间</h1>
+          {sourceList.length > 0 ? (
+            <span className="cc-toolbar__meta">
+              {isFiltering ? `${visibleList.length} / ${sourceList.length}` : `${sourceList.length} 项`}
+            </span>
+          ) : null}
+        </div>
+        <div className="cc-page__actions cc-overview__actions">
+          <Segmented
+            ariaLabel="视图模式"
+            options={VIEW_OPTIONS}
+            value={prefs.viewMode}
+            onChange={value => updatePrefs({ viewMode: value as OverviewViewMode })}
+          />
+          <Segmented
+            ariaLabel="排序依据"
+            options={SORT_OPTIONS}
+            value={prefs.sortBy}
+            onChange={value => updatePrefs({ sortBy: value as OverviewSortBy })}
+          />
+          <Button
+            className="cc-sort-dir-btn"
+            aria-label={prefs.sortOrder === 'asc' ? '当前正序，点击切换倒序' : '当前倒序，点击切换正序'}
+            title={prefs.sortOrder === 'asc' ? '切换为倒序' : '切换为正序'}
+            onClick={() => updatePrefs({ sortOrder: prefs.sortOrder === 'asc' ? 'desc' : 'asc' })}
+          >
+            {prefs.sortOrder === 'asc' ? '正序 ↑' : '倒序 ↓'}
+          </Button>
           <Button variant="primary" onClick={() => setRegisterOpen(true)}>
             登记仓库 / 空间
           </Button>
@@ -48,121 +168,55 @@ export function OverviewPage(props: OverviewPageProps): JSX.Element {
 
       {spaces.error ? <ErrorBanner error={spaces.error} onRetry={spaces.refresh} /> : null}
 
-      {spaces.loading ? (
-        <Loading />
-      ) : list.length === 0 ? (
-        <EmptyState
-          title="还没有登记的仓库或开发空间"
-          detail="登记一个 xxx-dev-space 多分支目录或任意本地 Git 仓库，即可只读查看其全部工作树、分支历史与未提交改动"
-          action={
-            <Button variant="primary" onClick={() => setRegisterOpen(true)}>
-              登记仓库 / 空间
-            </Button>
-          }
-        />
-      ) : (
-        <div className="cc-cards">
-          {list.map(space => (
-            <SpaceCard
-              key={space.id}
-              space={space}
-              onOpen={() => onOpenSpace(space.id, 'branches')}
-              onChanged={onRegistered}
-            />
-          ))}
-        </div>
-      )}
+      <div className="cc-overview__body">
+        {spaces.loading && !activeOptimistic ? (
+          <Loading />
+        ) : sourceList.length === 0 ? (
+          <EmptyState
+            title="还没有登记的仓库或开发空间"
+            detail="登记一个 xxx-dev-space 多分支目录或任意本地 Git 仓库，即可只读查看其全部工作树、分支历史与未提交改动"
+            action={
+              <Button variant="primary" onClick={() => setRegisterOpen(true)}>
+                登记仓库 / 空间
+              </Button>
+            }
+          />
+        ) : visibleList.length === 0 ? (
+          <EmptyState
+            title="没有匹配的仓库或开发空间"
+            detail={`未找到包含「${searchQuery.trim()}」的仓库名称或路径`}
+            action={<Button onClick={onClearSearch}>清空搜索</Button>}
+          />
+        ) : prefs.viewMode === 'list' ? (
+          <div className="cc-space-list">
+            {visibleList.map(space => (
+              <SpaceRow
+                key={space.id}
+                space={space}
+                onOpen={() => onOpenSpace(space.id, 'branches')}
+                onChanged={onRegistered}
+                drag={makeDragProps(space.id)}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="cc-cards">
+            {visibleList.map(space => (
+              <SpaceCard
+                key={space.id}
+                space={space}
+                onOpen={() => onOpenSpace(space.id, 'branches')}
+                onChanged={onRegistered}
+                drag={makeDragProps(space.id)}
+              />
+            ))}
+          </div>
+        )}
+      </div>
 
       {registerOpen ? (
         <RegisterSpaceDialog onClose={() => setRegisterOpen(false)} onRegistered={onRegistered} />
       ) : null}
     </section>
-  )
-}
-
-type SpaceCardProps = {
-  space: Registration
-  onOpen: () => void
-  onChanged: () => void
-}
-
-/** SpaceCard 是一张仓库/开发空间卡片：轮询其工作树与分支状态。 */
-function SpaceCard(props: SpaceCardProps): JSX.Element {
-  const { space, onOpen, onChanged } = props
-  const call = useCall()
-  const toast = useToast()
-  const confirm = useConfirm()
-
-  const status = usePolling(
-    () => call('spaces.status', { space: space.id }),
-    POLL.overview,
-    'status:' + space.id,
-  )
-
-  const unregister = React.useCallback(async () => {
-    const ok = await confirm({
-      title: '取消登记',
-      message: `只从登记列表中移除，不删除磁盘上的任何目录与文件：${space.root}`,
-      confirmLabel: '取消登记',
-      danger: true,
-    })
-    if (!ok) return
-    await call('spaces.unregister', { space: space.id })
-    toast.success('已取消登记')
-    onChanged()
-  }, [call, confirm, onChanged, space.id, space.root, toast])
-
-  const branches = status.data?.branches ?? []
-  const worktreeCount = branches.filter(item => item.checkedOut).length
-  const problemCount = status.data?.problems.length ?? 0
-  const kind = status.data?.kind ?? space.kind
-  const cardClass = `cc-card${problemCount > 0 ? ' cc-card--bad' : ''}`
-
-  return (
-    <article className={cardClass}>
-      <header className="cc-card__header">
-        <div className="cc-card__heading">
-          <span className="cc-inline">
-            <strong className="cc-card__name">{spaceName(space.root)}</strong>
-            <Badge tone={kind === 'dev-space' ? 'ok' : 'neutral'}>{spaceKindLabel(kind)}</Badge>
-          </span>
-          <Mono>{space.root}</Mono>
-        </div>
-        <Menu items={[{ label: '取消登记', onSelect: unregister, danger: true }]} />
-      </header>
-
-      <button type="button" className="cc-card__body" onClick={onOpen}>
-        <dl className="cc-card__stats">
-          <div className="cc-card__stat">
-            <dt>工作树</dt>
-            <dd>{status.data ? worktreeCount : '—'}</dd>
-          </div>
-          <div className="cc-card__stat">
-            <dt>分支</dt>
-            <dd>{status.data ? branches.length : '—'}</dd>
-          </div>
-          <div className="cc-card__stat">
-            <dt>异常</dt>
-            <dd className={problemCount > 0 ? 'cc-card__stat--bad' : undefined}>
-              {status.data ? problemCount : '—'}
-            </dd>
-          </div>
-        </dl>
-        <div className="cc-card__footer">
-          <span>主分支 {status.data?.mainBranch ?? '—'}</span>
-          <Mono>{shortCommit(status.data?.mainCommit)}</Mono>
-        </div>
-      </button>
-
-      {status.error ? <CardError error={status.error} onRetry={status.refresh} /> : null}
-    </article>
-  )
-}
-
-function CardError(props: { error: BackendError; onRetry: () => void }): JSX.Element {
-  return (
-    <div className="cc-card__error">
-      <ErrorBanner error={props.error} onRetry={props.onRetry} />
-    </div>
   )
 }

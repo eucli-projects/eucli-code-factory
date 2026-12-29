@@ -139,6 +139,26 @@ func (s *Server) RegisterSpace(_ context.Context, req api.RegisterSpaceRequestOb
 	return api.RegisterSpace200JSONResponse(registration(reg)), nil
 }
 
+func (s *Server) ReorderSpaces(_ context.Context, req api.ReorderSpacesRequestObject) (api.ReorderSpacesResponseObject, error) {
+	ids := make([]space.ID, 0, len(req.Body.Ids))
+	for _, raw := range req.Body.Ids {
+		id, err := space.ParseID(raw)
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	list, err := s.spaces.Reorder(ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(api.ReorderSpaces200JSONResponse, 0, len(list))
+	for _, r := range list {
+		out = append(out, registration(r))
+	}
+	return out, nil
+}
+
 func (s *Server) UnregisterSpace(_ context.Context, req api.UnregisterSpaceRequestObject) (api.UnregisterSpaceResponseObject, error) {
 	id, err := space.ParseID(req.Id)
 	if err != nil {
@@ -201,6 +221,10 @@ func registration(r space.Registration) api.Registration {
 	if r.Kind != "" {
 		k := api.SpaceKind(r.Kind)
 		reg.Kind = &k
+	}
+	if r.ModifiedAt > 0 {
+		ts := r.ModifiedAt
+		reg.ModifiedAt = &ts
 	}
 	return reg
 }

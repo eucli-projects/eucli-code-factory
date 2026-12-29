@@ -29,9 +29,10 @@ func (k Kind) Validate() error {
 
 // Registration 是服务器中的一条仓库/开发空间登记。
 type Registration struct {
-	ID   ID
-	Root string
-	Kind Kind // 探测到的形态；目录暂不可读时为空
+	ID         ID
+	Root       string
+	Kind       Kind  // 探测到的形态；目录暂不可读时为空
+	ModifiedAt int64 // 已登记根目录的修改时间（Unix 毫秒）；目录暂不可读时为 0
 }
 
 // PathKey 返回用于比较的路径形式：Windows 上不区分大小写。

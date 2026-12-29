@@ -169,6 +169,7 @@ func serve(args []string) error {
 		Directory: data,
 		NewID:     newSpaceID,
 		Canonical: store.Canonical,
+		ModTime:   dirModTimeMillis,
 	})
 	sidecarPath, err := gitsidecar.Locate()
 	if err != nil {
@@ -316,4 +317,12 @@ func (a spaceFileViewAdapter) ResolveSpace(ctx context.Context, spaceID string) 
 
 func watchDir(dir string, onChange func(), onFail func(error)) (io.Closer, error) {
 	return fswatch.Watch(dir, onChange, onFail)
+}
+
+func dirModTimeMillis(dir string) (int64, error) {
+	info, err := os.Stat(dir)
+	if err != nil {
+		return 0, err
+	}
+	return info.ModTime().UnixMilli(), nil
 }

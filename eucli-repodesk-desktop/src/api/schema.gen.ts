@@ -55,6 +55,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/spaces/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 按指定顺序重排已登记的开发空间与 Git 仓库列表 */
+        put: operations["reorderSpaces"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/spaces/{id}": {
         parameters: {
             query?: never;
@@ -284,6 +301,14 @@ export interface components {
             id: string;
             root: string;
             kind?: components["schemas"]["SpaceKind"];
+            /**
+             * Format: int64
+             * @description 已登记根目录文件夹的最后修改时间（Unix 毫秒）；目录暂不可读时省略
+             */
+            modifiedAt?: number;
+        };
+        ReorderSpacesRequest: {
+            ids: string[];
         };
         PathRequest: {
             path: string;
@@ -596,6 +621,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Registration"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    reorderSpaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReorderSpacesRequest"];
+            };
+        };
+        responses: {
+            /** @description 重排后的已登记列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Registration"][];
                 };
             };
             default: components["responses"]["Error"];

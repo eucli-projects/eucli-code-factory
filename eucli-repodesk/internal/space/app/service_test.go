@@ -185,3 +185,74 @@ func TestRegisterIdempotentStatusResolveAndUnregister(t *testing.T) {
 		t.Fatalf("缺失目录时 Open 应当返回可读错误：%v", err)
 	}
 }
+
+func TestListIncludesModTimeAndReorderPersistsOrder(t *testing.T) {
+	modTimes := map[string]int64{}
+	seq := 0
+	layout := &fakeLayout{layouts: map[string]struct {
+		kind     space.Kind
+		repoRoot string
+	}{}}
+	dir := &memDir{}
+	svc := New(Deps{
+		Inspector: layout,
+		Directory: dir,
+		NewID: func() (space.ID, error) {
+			seq++
+			return space.ID(fmt.Sprintf("%016x", seq)), nil
+		},
+		Canonical: func(p string) (string, error) { return filepath.Clean(p), nil },
+		ModTime: func(p string) (int64, error) {
+			ts, ok := modTimes[space.PathKey(p)]
+			if !ok {
+				return 0, errors.New("stat failed")
+			}
+			return ts, nil
+		},
+	})
+
+	base := t.TempDir()
+	r1, r2, r3 := filepath.Join(base, "alpha"), filepath.Join(base, "beta"), filepath.Join(base, "gamma")
+	for _, r := range []string{r1, r2, r3} {
+		layout.layouts[space.PathKey(r)] = struct {
+			kind     space.Kind
+			repoRoot string
+		}{kind: space.KindRepo, repoRoot: r}
+	}
+	modTimes[space.PathKey(r1)] = 1700000001000
+	modTimes[space.PathKey(r2)] = 1700000002000
+	// r3 刻意不给 ModTime，模拟单目录不可读时其余条目不受影响。
+
+	reg1, err := svc.Register(r1)
+	if err != nil || reg1.ModifiedAt != 1700000001000 {
+		t.Fatalf("Register 应附带 ModifiedAt：%+v, %v", reg1, err)
+	}
+	reg2, err := svc.Register(r2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg3, err := svc.Register(r3)
+	if err != nil || reg3.ModifiedAt != 0 {
+		t.Fatalf("不可读目录应宽容置 0：%+v, %v", reg3, err)
+	}
+
+	reordered, err := svc.Reorder([]space.ID{reg3.ID, reg1.ID, reg2.ID})
+	if err != nil {
+		t.Fatalf("Reorder 失败：%v", err)
+	}
+	if len(reordered) != 3 || reordered[0].ID != reg3.ID || reordered[1].ID != reg1.ID || reordered[2].ID != reg2.ID {
+		t.Fatalf("Reorder 返回顺序不对：%+v", reordered)
+	}
+	if reordered[1].ModifiedAt != 1700000001000 || reordered[2].ModifiedAt != 1700000002000 {
+		t.Fatalf("Reorder 返回结果应附带 ModifiedAt：%+v", reordered)
+	}
+
+	// 持久化顺序应已被更新，且非法重排不破坏已落盘顺序。
+	if _, err := svc.Reorder([]space.ID{reg1.ID, reg1.ID}); err == nil {
+		t.Fatal("重复 ID 重排必须拒绝")
+	}
+	after, err := svc.List()
+	if err != nil || len(after) != 3 || after[0].ID != reg3.ID || after[1].ID != reg1.ID || after[2].ID != reg2.ID {
+		t.Fatalf("List 持久化顺序不对：%+v, %v", after, err)
+	}
+}

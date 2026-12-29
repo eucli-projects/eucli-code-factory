@@ -99,10 +99,14 @@ function Shell(props: { call: Call }): JSX.Element {
   const [connectionVersion, setConnectionVersion] = React.useState(0)
   // 仓库详情页上报的名称，供顶栏显示。
   const [spaceTitle, setSpaceTitle] = React.useState<string | undefined>(undefined)
+  // 顶栏仓库搜索关键字：全局常驻，任意页面输入即切回总览页过滤。
+  const [searchQuery, setSearchQuery] = React.useState('')
 
   const navigate = React.useCallback((next: Route) => setRoute(next), [])
   const navigateRef = React.useRef(navigate)
   navigateRef.current = navigate
+  const routeRef = React.useRef(route)
+  routeRef.current = route
 
   // 挂载：通知壳界面已就绪（一次），取启动信息与初始命令，订阅运行中命令。
   const readyRef = React.useRef(false)
@@ -159,10 +163,19 @@ function Shell(props: { call: Call }): JSX.Element {
     `connection-${connectionVersion}`,
   )
   const locked = connection.data?.configured === false
+  const lockedRef = React.useRef(locked)
+  lockedRef.current = locked
 
   React.useEffect(() => {
     if (locked) setRoute({ page: 'connection' })
   }, [locked])
+
+  const onSearchChange = React.useCallback((next: string) => {
+    setSearchQuery(next)
+    if (next.trim() !== '' && routeRef.current.page !== 'overview' && !lockedRef.current) {
+      navigateRef.current({ page: 'overview' })
+    }
+  }, [])
 
   const onConnectionSaved = React.useCallback(() => {
     setConnectionVersion(current => current + 1)
@@ -190,6 +203,9 @@ function Shell(props: { call: Call }): JSX.Element {
       <Topbar
         location={describeLocation(route, spaceTitle)}
         standalone={launchInfo.standalone}
+        searchQuery={searchQuery}
+        searchDisabled={locked}
+        onSearchChange={onSearchChange}
         onStartDragging={() => shell.startDragging()}
         onOpenConnection={() => navigate({ page: 'connection' })}
         windowActions={{
@@ -208,6 +224,8 @@ function Shell(props: { call: Call }): JSX.Element {
             status,
             onRefreshDataDir: () => void refreshDataDir(),
             setSpaceTitle,
+            searchQuery,
+            onClearSearch: () => setSearchQuery(''),
           })}
         </main>
       </div>
@@ -224,11 +242,19 @@ function renderRoute(
     status: DataDirStatus | undefined
     onRefreshDataDir: () => void
     setSpaceTitle: (name: string) => void
+    searchQuery: string
+    onClearSearch: () => void
   },
 ): JSX.Element {
   switch (route.page) {
     case 'overview':
-      return <OverviewPage onOpenSpace={ctx.onOpenSpace} />
+      return (
+        <OverviewPage
+          onOpenSpace={ctx.onOpenSpace}
+          searchQuery={ctx.searchQuery}
+          onClearSearch={ctx.onClearSearch}
+        />
+      )
     case 'space':
       return (
         <SpacePage
