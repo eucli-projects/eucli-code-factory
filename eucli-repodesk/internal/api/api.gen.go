@@ -543,7 +543,15 @@ type Registration struct {
 
 	// Kind dev-space 表示 xxx-dev-space 多分支目录布局；repo 表示普通本地 Git 仓库
 	Kind *SpaceKind `json:"kind,omitempty"`
-	Root string     `json:"root"`
+
+	// ModifiedAt 已登记根目录文件夹的最后修改时间（Unix 毫秒）；目录暂不可读时省略
+	ModifiedAt *int64 `json:"modifiedAt,omitempty"`
+	Root       string `json:"root"`
+}
+
+// ReorderSpacesRequest defines model for ReorderSpacesRequest.
+type ReorderSpacesRequest struct {
+	Ids []string `json:"ids"`
 }
 
 // SpaceKind dev-space 表示 xxx-dev-space 多分支目录布局；repo 表示普通本地 Git 仓库
@@ -651,6 +659,9 @@ type GitViewStatusParams struct {
 // ResolveJSONRequestBody defines body for Resolve for application/json ContentType.
 type ResolveJSONRequestBody = PathRequest
 
+// ReorderSpacesJSONRequestBody defines body for ReorderSpaces for application/json ContentType.
+type ReorderSpacesJSONRequestBody = ReorderSpacesRequest
+
 // RegisterSpaceJSONRequestBody defines body for RegisterSpace for application/json ContentType.
 type RegisterSpaceJSONRequestBody = PathRequest
 
@@ -754,6 +765,20 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/spaces (the `ListSpaces` operationId).
 	ListSpaces(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReorderSpacesWithBody 按指定顺序重排已登记的开发空间与 Git 仓库列表
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/spaces/order (the `ReorderSpaces` operationId).
+	ReorderSpacesWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReorderSpaces 按指定顺序重排已登记的开发空间与 Git 仓库列表
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/spaces/order (the `ReorderSpaces` operationId).
+	ReorderSpaces(ctx context.Context, body ReorderSpacesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RegisterSpaceWithBody 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库
 	//
@@ -894,6 +919,40 @@ func (c *Client) Resolve(ctx context.Context, body ResolveJSONRequestBody, reqEd
 // Corresponds with GET /v1/spaces (the `ListSpaces` operationId).
 func (c *Client) ListSpaces(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListSpacesRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReorderSpacesWithBody 按指定顺序重排已登记的开发空间与 Git 仓库列表
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/spaces/order (the `ReorderSpaces` operationId).
+func (c *Client) ReorderSpacesWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReorderSpacesRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReorderSpaces 按指定顺序重排已登记的开发空间与 Git 仓库列表
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/spaces/order (the `ReorderSpaces` operationId).
+func (c *Client) ReorderSpaces(ctx context.Context, body ReorderSpacesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReorderSpacesRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1218,6 +1277,46 @@ func NewListSpacesRequest(server string) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewReorderSpacesRequest calls the generic ReorderSpaces builder with application/json body
+func NewReorderSpacesRequest(server string, body ReorderSpacesJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReorderSpacesRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewReorderSpacesRequestWithBody constructs an http.Request for the ReorderSpaces method, with any body, and a specified content type
+func NewReorderSpacesRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/spaces/order")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -2006,6 +2105,20 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/spaces (the `ListSpaces` operationId).
 	ListSpacesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListSpacesResponse, error)
 
+	// ReorderSpacesWithBodyWithResponse 按指定顺序重排已登记的开发空间与 Git 仓库列表
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/spaces/order (the `ReorderSpaces` operationId).
+	ReorderSpacesWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReorderSpacesResponse, error)
+
+	// ReorderSpacesWithResponse 按指定顺序重排已登记的开发空间与 Git 仓库列表
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/spaces/order (the `ReorderSpaces` operationId).
+	ReorderSpacesWithResponse(ctx context.Context, body ReorderSpacesJSONRequestBody, reqEditors ...RequestEditorFn) (*ReorderSpacesResponse, error)
+
 	// RegisterSpaceWithBodyWithResponse 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -2249,6 +2362,54 @@ func (r ListSpacesResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListSpacesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReorderSpacesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]Registration
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReorderSpacesResponse) GetJSON200() *[]Registration {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r ReorderSpacesResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReorderSpacesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReorderSpacesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReorderSpacesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReorderSpacesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -2876,6 +3037,32 @@ func (c *ClientWithResponses) ListSpacesWithResponse(ctx context.Context, reqEdi
 	return ParseListSpacesResponse(rsp)
 }
 
+// ReorderSpacesWithBodyWithResponse 按指定顺序重排已登记的开发空间与 Git 仓库列表
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/spaces/order (the `ReorderSpaces` operationId).
+func (c *ClientWithResponses) ReorderSpacesWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReorderSpacesResponse, error) {
+	rsp, err := c.ReorderSpacesWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReorderSpacesResponse(rsp)
+}
+
+// ReorderSpacesWithResponse 按指定顺序重排已登记的开发空间与 Git 仓库列表
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/spaces/order (the `ReorderSpaces` operationId).
+func (c *ClientWithResponses) ReorderSpacesWithResponse(ctx context.Context, body ReorderSpacesJSONRequestBody, reqEditors ...RequestEditorFn) (*ReorderSpacesResponse, error) {
+	rsp, err := c.ReorderSpaces(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReorderSpacesResponse(rsp)
+}
+
 // RegisterSpaceWithBodyWithResponse 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -3139,6 +3326,39 @@ func ParseListSpacesResponse(rsp *http.Response) (*ListSpacesResponse, error) {
 	}
 
 	response := &ListSpacesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []Registration
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReorderSpacesResponse parses an HTTP response from a ReorderSpacesWithResponse call
+func ParseReorderSpacesResponse(rsp *http.Response) (*ReorderSpacesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReorderSpacesResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -3566,6 +3786,9 @@ type ServerInterface interface {
 	// ListSpaces 列出已登记的开发空间与 Git 仓库
 	// (GET /v1/spaces)
 	ListSpaces(w http.ResponseWriter, r *http.Request)
+	// ReorderSpaces 按指定顺序重排已登记的开发空间与 Git 仓库列表
+	// (PUT /v1/spaces/order)
+	ReorderSpaces(w http.ResponseWriter, r *http.Request)
 	// RegisterSpace 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库
 	// (POST /v1/spaces/register)
 	RegisterSpace(w http.ResponseWriter, r *http.Request)
@@ -3646,6 +3869,20 @@ func (siw *ServerInterfaceWrapper) ListSpaces(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListSpaces(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReorderSpaces operation middleware
+func (siw *ServerInterfaceWrapper) ReorderSpaces(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReorderSpaces(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4339,6 +4576,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ping", wrapper.Ping)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces", wrapper.ListSpaces)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/register", wrapper.RegisterSpace)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/spaces/order", wrapper.ReorderSpaces)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/spaces/{id}", wrapper.UnregisterSpace)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/status", wrapper.SpaceStatus)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/resolve", wrapper.Resolve)
@@ -4461,6 +4699,45 @@ type ListSpacesdefaultJSONResponse struct {
 }
 
 func (response ListSpacesdefaultJSONResponse) VisitListSpacesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReorderSpacesRequestObject struct {
+	Body *ReorderSpacesJSONRequestBody
+}
+
+type ReorderSpacesResponseObject interface {
+	VisitReorderSpacesResponse(w http.ResponseWriter) error
+}
+
+type ReorderSpaces200JSONResponse []Registration
+
+func (response ReorderSpaces200JSONResponse) VisitReorderSpacesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReorderSpacesdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ReorderSpacesdefaultJSONResponse) VisitReorderSpacesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -4953,6 +5230,9 @@ type StrictServerInterface interface {
 	// ListSpaces 列出已登记的开发空间与 Git 仓库
 	// (GET /v1/spaces)
 	ListSpaces(ctx context.Context, request ListSpacesRequestObject) (ListSpacesResponseObject, error)
+	// ReorderSpaces 按指定顺序重排已登记的开发空间与 Git 仓库列表
+	// (PUT /v1/spaces/order)
+	ReorderSpaces(ctx context.Context, request ReorderSpacesRequestObject) (ReorderSpacesResponseObject, error)
 	// RegisterSpace 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库
 	// (POST /v1/spaces/register)
 	RegisterSpace(ctx context.Context, request RegisterSpaceRequestObject) (RegisterSpaceResponseObject, error)
@@ -5102,6 +5382,37 @@ func (sh *strictHandler) ListSpaces(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListSpacesResponseObject); ok {
 		if err := validResponse.VisitListSpacesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReorderSpaces operation middleware
+func (sh *strictHandler) ReorderSpaces(w http.ResponseWriter, r *http.Request) {
+	var request ReorderSpacesRequestObject
+
+	var body ReorderSpacesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ReorderSpaces(ctx, request.(ReorderSpacesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReorderSpaces")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReorderSpacesResponseObject); ok {
+		if err := validResponse.VisitReorderSpacesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

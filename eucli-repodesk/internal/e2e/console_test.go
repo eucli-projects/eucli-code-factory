@@ -388,9 +388,18 @@ func TestConsoleBackendBuiltinFixedPortAndCLIInterop(t *testing.T) {
 
 	// 1. 默认启动：侧车直接绑定 service-profile.json 的固定端口。
 	_, call, stop := startBackend("console-fixed.log")
+	stopped := false
+	stopOnce := func() {
+		if stopped {
+			return
+		}
+		stopped = true
+		stop()
+	}
+	defer stopOnce()
+
 	connRaw, code := call("connection.get", nil)
 	if code != "" {
-		stop()
 		t.Fatalf("connection.get 失败：%s", code)
 	}
 	var connView struct {
@@ -398,32 +407,51 @@ func TestConsoleBackendBuiltinFixedPortAndCLIInterop(t *testing.T) {
 		Server string `json:"server"`
 	}
 	if err := json.Unmarshal(connRaw, &connView); err != nil {
-		stop()
 		t.Fatal(err)
 	}
 	if connView.Mode != "builtin" || connView.Server != fixedServerURL {
-		stop()
 		t.Fatalf("内置侧车必须按 service-profile.json 固定端口监听（期望 %s），实际：%s", fixedServerURL, connRaw)
 	}
 
-	// 2. 独立 eucli-rd CLI 直连该固定端口并登记仓库，桌面端即时可见同一条记录。
+	// 2. 独立 eucli-rd CLI 直连该固定端口并登记仓库，桌面端即时可见同一条记录，并验证目录修改时间与拖拽重排持久化。
 	plainRepo, _ := h.createOrdinaryRepo("cli-shared")
+	secondRepo, _ := h.createOrdinaryRepo("cli-second")
 	h.succeeded(base, "client", "set", "server", fixedServerURL)
 	h.succeeded(base, "client", "set", "key", profile.Key)
 	h.succeeded(base, "ping")
-	h.succeeded(base, "space", "register", plainRepo)
+	reg1 := h.succeeded(base, "space", "register", plainRepo)
+	reg2 := h.succeeded(base, "space", "register", secondRepo)
+	id1, id2 := reg1["id"].(string), reg2["id"].(string)
 
 	spacesRaw, code := call("spaces.list", nil)
 	if code != "" {
-		stop()
 		t.Fatalf("spaces.list 失败：%s", code)
 	}
 	var spaces []api.Registration
-	if err := json.Unmarshal(spacesRaw, &spaces); err != nil || len(spaces) != 1 || !sameCanonicalPath(spaces[0].Root, plainRepo) {
-		stop()
-		t.Fatalf("桌面端应直接看到 eucli-rd 登记的仓库：%s", spacesRaw)
+	if err := json.Unmarshal(spacesRaw, &spaces); err != nil || len(spaces) != 2 || !sameCanonicalPath(spaces[0].Root, plainRepo) {
+		t.Fatalf("桌面端应直接看到 eucli-rd 登记的两个仓库：%s", spacesRaw)
 	}
-	stop()
+	if spaces[0].ModifiedAt == nil || *spaces[0].ModifiedAt <= 0 {
+		t.Fatalf("spaces.list 应附带已登记根目录修改时间：%s", spacesRaw)
+	}
+
+	reorderedRaw, code := call("spaces.reorder", map[string]any{"ids": []string{id2, id1}})
+	if code != "" {
+		t.Fatalf("spaces.reorder 失败：%s", code)
+	}
+	var reordered []api.Registration
+	if err := json.Unmarshal(reorderedRaw, &reordered); err != nil || len(reordered) != 2 || reordered[0].Id != id2 || reordered[1].Id != id1 {
+		t.Fatalf("spaces.reorder 返回顺序不对：%s", reorderedRaw)
+	}
+	cliCode, cliOut := h.cliRaw(base, "space", "list")
+	if cliCode != 0 {
+		t.Fatalf("eucli-rd space list 失败（退出码 %d）：%s", cliCode, cliOut)
+	}
+	var cliList []api.Registration
+	if err := json.Unmarshal([]byte(cliOut), &cliList); err != nil || len(cliList) != 2 || cliList[0].Id != id2 || cliList[1].Id != id1 {
+		t.Fatalf("eucli-rd space list 应实时看到重排后的服务端顺序：%s", cliOut)
+	}
+	stopOnce()
 
 	// 3. 固定端口被占用时快速失败，绝不静默回退到随机端口。
 	conflictData := filepath.Join(base, "console-conflict-data")

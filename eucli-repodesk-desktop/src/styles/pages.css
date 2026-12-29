@@ -154,7 +154,52 @@
 
 .cc-page__actions {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+}
+
+.cc-overview__heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.cc-overview__actions {
+  justify-content: flex-end;
+}
+
+.cc-overview__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 12px;
+}
+
+.cc-sort-dir-btn {
+  padding: 5px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.cc-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  letter-spacing: -1px;
+  cursor: grab;
+  user-select: none;
+}
+
+.cc-space-item--dragging {
+  opacity: 0.45;
+}
+
+.cc-space-item--drag-over {
+  outline: 2px dashed var(--cc-primary);
+  outline-offset: -2px;
+  background: var(--cc-primary-soft);
 }
 
 .cc-toolbar {
@@ -280,8 +325,108 @@
   font-size: 12px;
 }
 
+.cc-card__modified {
+  margin-left: auto;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
 .cc-card__error {
   padding: 0 14px 12px;
+}
+
+/* 总览紧凑列表视图 */
+.cc-space-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cc-space-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--cc-radius);
+  background: var(--cc-surface);
+  box-shadow: inset 3px 0 0 var(--cc-primary);
+}
+
+.cc-space-row:hover {
+  background: var(--cc-surface-alt);
+}
+
+.cc-space-row--bad {
+  box-shadow: inset 3px 0 0 var(--cc-bad);
+}
+
+.cc-space-row__handle {
+  flex: none;
+  padding: 2px 2px 2px 4px;
+}
+
+.cc-space-row__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cc-space-row__identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cc-space-row__name {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.cc-space-row__path {
+  color: var(--cc-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.cc-space-row__meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.cc-space-row__metric {
+  min-width: 44px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-space-row__branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 118px;
+}
+
+.cc-space-row__modified {
+  min-width: 110px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 /* 开发空间详情 */

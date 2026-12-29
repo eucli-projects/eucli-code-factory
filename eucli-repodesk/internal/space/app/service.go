@@ -35,6 +35,7 @@ type Deps struct {
 	Directory Directory
 	NewID     func() (space.ID, error)
 	Canonical func(path string) (string, error)
+	ModTime   func(path string) (int64, error)
 }
 
 // Opened 表示一个已登记并通过结构探测的仓库或开发空间。
@@ -83,7 +84,7 @@ func (s *Service) Register(root string) (space.Registration, error) {
 					return space.Registration{}, err
 				}
 			}
-			return space.Registration{ID: existing.ID, Root: canonical, Kind: kind}, nil
+			return s.enrich(space.Registration{ID: existing.ID, Root: canonical}, kind), nil
 		}
 	}
 
@@ -91,7 +92,7 @@ func (s *Service) Register(root string) (space.Registration, error) {
 	if err != nil {
 		return space.Registration{}, fmt.Errorf("生成登记 ID 失败：%w", err)
 	}
-	reg := space.Registration{ID: id, Root: canonical, Kind: kind}
+	reg := s.enrich(space.Registration{ID: id, Root: canonical}, kind)
 	list = append(list, space.Registration{ID: id, Root: canonical})
 	if err := s.d.Directory.SaveSpaces(list); err != nil {
 		return space.Registration{}, err
@@ -122,7 +123,7 @@ func (s *Service) Unregister(id space.ID) error {
 	return s.d.Directory.SaveSpaces(kept)
 }
 
-// List 返回已登记的仓库与开发空间列表，按磁盘结构附带形态；单个目录缺失时不阻断列表。
+// List 返回已登记的仓库与开发空间列表，按磁盘结构附带形态与根目录修改时间；单个目录缺失时不阻断列表。
 func (s *Service) List() ([]space.Registration, error) {
 	s.mu.Lock()
 	list, err := s.d.Directory.LoadSpaces()
@@ -130,14 +131,50 @@ func (s *Service) List() ([]space.Registration, error) {
 	if err != nil {
 		return nil, err
 	}
+	return s.enrichList(list), nil
+}
+
+// Reorder 按指定 ID 顺序重排并持久化已登记列表，返回附带实时元数据的最新列表。
+func (s *Service) Reorder(ids []space.ID) ([]space.Registration, error) {
+	s.mu.Lock()
+	list, err := s.d.Directory.LoadSpaces()
+	if err != nil {
+		s.mu.Unlock()
+		return nil, err
+	}
+	reordered, err := space.Reorder(list, ids)
+	if err != nil {
+		s.mu.Unlock()
+		return nil, err
+	}
+	if err := s.d.Directory.SaveSpaces(reordered); err != nil {
+		s.mu.Unlock()
+		return nil, err
+	}
+	s.mu.Unlock()
+	return s.enrichList(reordered), nil
+}
+
+func (s *Service) enrichList(list []space.Registration) []space.Registration {
 	out := make([]space.Registration, len(list))
 	for i, r := range list {
-		out[i] = r
-		if kind, _, inspectErr := s.d.Inspector.InspectLayout(r.Root); inspectErr == nil {
-			out[i].Kind = kind
+		var kind space.Kind
+		if k, _, inspectErr := s.d.Inspector.InspectLayout(r.Root); inspectErr == nil {
+			kind = k
+		}
+		out[i] = s.enrich(r, kind)
+	}
+	return out
+}
+
+func (s *Service) enrich(r space.Registration, kind space.Kind) space.Registration {
+	r.Kind = kind
+	if s.d.ModTime != nil {
+		if ts, err := s.d.ModTime(r.Root); err == nil && ts > 0 {
+			r.ModifiedAt = ts
 		}
 	}
-	return out, nil
+	return r
 }
 
 // Open 按 ID 查找已登记条目并实时探测其目录结构。

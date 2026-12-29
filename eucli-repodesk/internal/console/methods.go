@@ -122,6 +122,24 @@ var spaceMethods = map[string]handler{
 		}
 		return rddclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
 	},
+	"spaces.reorder": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
+		p, err := decode[reorderParams](raw)
+		if err != nil {
+			return nil, err
+		}
+		if len(p.IDs) == 0 {
+			return nil, &paramsError{msg: "缺少参数 ids：重排顺序不能为空"}
+		}
+		c, server, err := s.connected(ctx)
+		if err != nil {
+			return nil, err
+		}
+		resp, err := c.ReorderSpacesWithResponse(ctx, api.ReorderSpacesRequest{Ids: p.IDs})
+		if err != nil {
+			return nil, rddclient.Unreachable(server, err)
+		}
+		return rddclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
+	},
 	"spaces.unregister": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
 		p, err := decode[spaceParams](raw)
 		if err != nil {
@@ -178,6 +196,11 @@ type pathParams struct {
 // spaceParams 是只带仓库/开发空间 ID 的参数。
 type spaceParams struct {
 	Space string `json:"space"`
+}
+
+// reorderParams 是 spaces.reorder 的参数。
+type reorderParams struct {
+	IDs []string `json:"ids"`
 }
 
 func decode[T any](raw json.RawMessage) (T, error) {

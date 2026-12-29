@@ -10,6 +10,9 @@ type WindowControlActions = {
 export type TopbarProps = {
   location: string
   standalone: boolean
+  searchQuery: string
+  searchDisabled?: boolean
+  onSearchChange: (value: string) => void
   onStartDragging: () => Promise<void> | void
   onOpenConnection: () => void
   windowActions: WindowControlActions
@@ -35,9 +38,18 @@ function WindowControls({ actions }: { actions: WindowControlActions }): JSX.Ele
   )
 }
 
-/** Topbar 是自绘顶栏：空白处按下左键可拖动窗口。 */
+/** Topbar 是自绘顶栏：空白处按下左键可拖动窗口，内嵌全局仓库搜索框。 */
 export function Topbar(props: TopbarProps): JSX.Element {
-  const { location, standalone, onStartDragging, onOpenConnection, windowActions } = props
+  const {
+    location,
+    standalone,
+    searchQuery,
+    searchDisabled,
+    onSearchChange,
+    onStartDragging,
+    onOpenConnection,
+    windowActions,
+  } = props
 
   const onPointerDown = React.useCallback((event: React.PointerEvent<HTMLElement>) => {
     if (event.button !== 0) return
@@ -52,6 +64,33 @@ export function Topbar(props: TopbarProps): JSX.Element {
       <span className="cc-topbar__sep" aria-hidden="true">/</span>
       <span className="cc-topbar__location" aria-live="polite">{location}</span>
       <div className="cc-topbar__spacer" />
+      <div className="cc-topbar__search">
+        <input
+          type="search"
+          className="cc-topbar__search-input"
+          aria-label="搜索仓库"
+          placeholder="搜索仓库或路径…"
+          value={searchQuery}
+          disabled={searchDisabled}
+          onChange={event => onSearchChange(event.target.value)}
+          onKeyDown={event => {
+            if (event.key === 'Escape' && searchQuery) {
+              event.preventDefault()
+              onSearchChange('')
+            }
+          }}
+        />
+        {searchQuery ? (
+          <button
+            type="button"
+            className="cc-topbar__search-clear"
+            aria-label="清空搜索"
+            onClick={() => onSearchChange('')}
+          >
+            ×
+          </button>
+        ) : null}
+      </div>
       <ConnectionPill onOpen={onOpenConnection} />
       {standalone ? <WindowControls actions={windowActions} /> : null}
     </header>
