@@ -17,7 +17,7 @@
 ### 2.1 运行方式
 
 - **独立部署模式**：通过 `eucli-rdd setup --data <目录> --listen 127.0.0.1:<端口>` 初始化配置与服务画像（`service-profile.json`），再通过 `eucli-rdd serve --data <目录>` 运行；监听本机回环地址，所有业务接口必须携带 Bearer Key 与接口版本头。需要更换 Key 时使用 `eucli-rdd reset-key`。
-- **桌面端内置托管模式**：桌面端本地桥接进程在首次需要时自动对 `<应用数据目录>/server` 执行初始化，并以 `eucli-rdd serve --data <目录> --listen 127.0.0.1:0 --watch-stdin` 拉起随包内置的 `eucli-rdd`。服务器先绑定端口，再向标准输出写出一行 JSON 就绪帧（含实际监听地址与版本）；当标准输入关闭或父进程退出（Windows Job Object 兜底）时自动回收整棵进程树（含 `eucli-rdd-gitview`）。
+- **桌面端内置托管模式**：桌面端本地桥接进程在首次需要时自动对 `<应用数据目录>/server` 执行初始化，并以 `eucli-rdd serve --data <目录> --watch-stdin` 拉起随包内置的 `eucli-rdd`，默认直接按 `service-profile.json` 中的固定端口（初值 `9371`）监听，供桌面端与本机 `eucli-rd` 命令行直接共用；仅在多实例开发或隔离验证显式传入 `EUCLI_REPODESK_BUILTIN_LISTEN`（或 `launch.local.json` 的 `builtinServerPort`）时才临时覆写 `--listen`。服务器先绑定端口，再向标准输出写出一行 JSON 就绪帧（含实际监听地址与版本）；当标准输入关闭或父进程退出（Windows Job Object 兜底）时自动回收整棵进程树（含 `eucli-rdd-gitview`）。
 - 服务器运行与只读元数据解析均**不依赖本机安装 `git` 命令行**。
 
 ### 2.2 数据

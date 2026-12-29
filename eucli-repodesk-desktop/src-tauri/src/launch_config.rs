@@ -20,12 +20,15 @@ struct LaunchConfigFile {
     /// 只在开发期给前端开发服务器用；程序本身只校验它。
     #[allow(dead_code)]
     dev_server_port: Option<u16>,
+    /// 多实例开发或隔离测试时覆写内置 eucli-rdd 监听端口；缺省遵循 service-profile.json 固定端口。
+    builtin_server_port: Option<u16>,
 }
 
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct LaunchConfig {
     instance: Option<String>,
     data_dir: Option<PathBuf>,
+    builtin_server_port: Option<u16>,
 }
 
 static CURRENT: OnceLock<LaunchConfig> = OnceLock::new();
@@ -53,6 +56,11 @@ impl LaunchConfig {
 
     pub(crate) fn data_dir_override(&self) -> Option<&Path> {
         self.data_dir.as_deref()
+    }
+
+    pub(crate) fn builtin_server_listen(&self) -> Option<String> {
+        self.builtin_server_port
+            .map(|port| format!("127.0.0.1:{port}"))
     }
 
     /// 实例根目录：指定了数据目录就用它，否则以程序本体为锚。
@@ -88,6 +96,9 @@ fn parse(text: &str) -> Result<LaunchConfig, String> {
     if file.dev_server_port == Some(0) {
         return Err("devServerPort 不能为 0".to_string());
     }
+    if file.builtin_server_port == Some(0) {
+        return Err("builtinServerPort 不能为 0".to_string());
+    }
     let instance = match file.instance {
         None => None,
         Some(raw) => {
@@ -110,7 +121,11 @@ fn parse(text: &str) -> Result<LaunchConfig, String> {
             Some(path)
         }
     };
-    Ok(LaunchConfig { instance, data_dir })
+    Ok(LaunchConfig {
+        instance,
+        data_dir,
+        builtin_server_port: file.builtin_server_port,
+    })
 }
 
 fn is_valid_instance(value: &str) -> bool {
@@ -159,12 +174,28 @@ mod tests {
     }
 
     #[test]
+    fn builtin_server_port_is_parsed_when_valid() {
+        let config = parse(r#"{ "builtinServerPort": 19371 }"#).unwrap();
+        assert_eq!(
+            config.builtin_server_listen().as_deref(),
+            Some("127.0.0.1:19371")
+        );
+    }
+
+    #[test]
+    fn missing_builtin_server_port_is_none() {
+        let config = parse(r#"{ "instance": "dev" }"#).unwrap();
+        assert_eq!(config.builtin_server_listen(), None);
+    }
+
+    #[test]
     fn rejects_invalid_values() {
         assert!(parse(r#"{ "instance": "" }"#).is_err());
         assert!(parse(r#"{ "instance": "../prod" }"#).is_err());
         assert!(parse(r#"{ "instance": "有中文" }"#).is_err());
         assert!(parse(r#"{ "dataDir": "relative/path" }"#).is_err());
         assert!(parse(r#"{ "devServerPort": 0 }"#).is_err());
+        assert!(parse(r#"{ "builtinServerPort": 0 }"#).is_err());
         assert!(parse(r#"{ "unknown": 1 }"#).is_err());
         assert!(parse("not json").is_err());
     }

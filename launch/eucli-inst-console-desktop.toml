@@ -6,7 +6,7 @@ version = 1
 app = "eucli-repodesk-inst-console-desktop"
 
 [resources]
-ports = ["cdp"]
+ports = ["cdp", "api"]
 
 [protect]
 git_clean = true
@@ -14,6 +14,7 @@ git_clean = true
 [env]
 EUCLI_VERIFY_APP_DIR = "{{var.appDir}}"
 EUCLI_INST_PORT_CDP = "{{port.cdp}}"
+EUCLI_INST_PORT_API = "{{port.api}}"
 EUCLI_INST_DATA_DIR = "{{dir.data}}"
 EUCLI_INST_TEMP_DIR = "{{dir.temp}}"
 EUCLI_INST_LOGS_DIR = "{{dir.logs}}"

@@ -58,9 +58,10 @@ func LocateBundledServer() string {
 // BuiltinManager 托管随桌面客户端一起分发的独立 eucli-rdd 子进程。
 // 通过标准 HTTP + Key 与其通信，不耦合服务器内部业务代码。
 type BuiltinManager struct {
-	serverBin string
-	dataDir   string
-	logger    *log.Logger
+	serverBin      string
+	dataDir        string
+	listenOverride string
+	logger         *log.Logger
 
 	mu   sync.Mutex
 	proc *builtinProcess
@@ -74,12 +75,32 @@ type builtinProcess struct {
 	done    chan struct{}
 }
 
-// NewBuiltinManager 创建内置服务器托管器。serverBin 为空时视为不可用。
+// NewBuiltinManager 创建内置服务器托管器（默认按服务画像固定端口监听）。serverBin 为空时视为不可用。
 func NewBuiltinManager(serverBin, dataDir string, logger *log.Logger) *BuiltinManager {
+	return NewBuiltinManagerWithListen(serverBin, dataDir, "", logger)
+}
+
+// NewBuiltinManagerWithListen 创建支持显式覆写监听地址的内置服务器托管器；
+// listenOverride 为空时遵循数据目录服务画像（service-profile.json）中的固定端口。
+func NewBuiltinManagerWithListen(serverBin, dataDir, listenOverride string, logger *log.Logger) *BuiltinManager {
 	if logger == nil {
 		logger = log.New(io.Discard, "", 0)
 	}
-	return &BuiltinManager{serverBin: serverBin, dataDir: dataDir, logger: logger}
+	return &BuiltinManager{
+		serverBin:      serverBin,
+		dataDir:        dataDir,
+		listenOverride: strings.TrimSpace(listenOverride),
+		logger:         logger,
+	}
+}
+
+func builtinServeArgs(dataDir, listenOverride string) []string {
+	args := []string{"serve", "--data", dataDir}
+	if override := strings.TrimSpace(listenOverride); override != "" {
+		args = append(args, "--listen", override)
+	}
+	args = append(args, "--watch-stdin")
+	return args
 }
 
 // Available 报告同目录内置 eucli-rdd 是否存在可用。
@@ -149,7 +170,11 @@ func (m *BuiltinManager) startLocked(ctx context.Context) (*builtinProcess, Conn
 	if err := os.MkdirAll(m.dataDir, 0o755); err != nil {
 		return nil, Connection{}, fmt.Errorf("创建内置服务器数据目录 %s 失败：%w", m.dataDir, err)
 	}
-	cmd := exec.Command(m.serverBin, "serve", "--data", m.dataDir, "--listen", "127.0.0.1:0", "--watch-stdin")
+	args := builtinServeArgs(m.dataDir, m.listenOverride)
+	if m.listenOverride != "" {
+		m.logger.Printf("使用显式覆写监听地址启动内置 eucli-rdd：%s", m.listenOverride)
+	}
+	cmd := exec.Command(m.serverBin, args...)
 	proclife.Configure(cmd)
 
 	stdin, err := cmd.StdinPipe()

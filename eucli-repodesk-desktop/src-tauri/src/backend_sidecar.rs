@@ -78,6 +78,9 @@ fn spawn_backend_child(
     let mut cmd = Command::new(resolve_backend_sidecar(app)?);
     cmd.env("FW_APP_SESSION_TOKEN", session_token);
     cmd.env("FW_APP_DATA_DIR", &data_dir);
+    if let Some(listen) = crate::launch_config::current().builtin_server_listen() {
+        cmd.env("EUCLI_REPODESK_BUILTIN_LISTEN", listen);
+    }
     cmd.stdin(std::process::Stdio::null());
     cmd.stdout(std::process::Stdio::piped());
     cmd.stderr(std::process::Stdio::inherit());

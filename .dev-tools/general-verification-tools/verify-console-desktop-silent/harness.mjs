@@ -45,6 +45,7 @@ function leaseContext() {
   const tempDir = requiredEnv('EUCLI_INST_TEMP_DIR')
   return {
     cdpPort: Number(requiredEnv('EUCLI_INST_PORT_CDP')),
+    apiPort: Number(requiredEnv('EUCLI_INST_PORT_API')),
     dataDir: requiredEnv('EUCLI_INST_DATA_DIR'),
     tempDir,
     logsDir: requiredEnv('EUCLI_INST_LOGS_DIR'),
@@ -108,7 +109,7 @@ async function supervise() {
   const instance = `verify-${requiredEnv('EUCLI_INST_LEASE_ID')}`
   fs.writeFileSync(
     path.join(appDir, 'launch.local.json'),
-    `${JSON.stringify({ instance, dataDir: ctx.dataDir }, null, 2)}\n`,
+    `${JSON.stringify({ instance, dataDir: ctx.dataDir, builtinServerPort: ctx.apiPort }, null, 2)}\n`,
     'utf8',
   )
   fs.mkdirSync(path.join(ctx.dataDir, 'webview2'), { recursive: true })
@@ -146,6 +147,7 @@ async function supervise() {
     dataDir: ctx.dataDir,
     userDataDir: ctx.userDataDir,
     cdpPort: ctx.cdpPort,
+    apiPort: ctx.apiPort,
     instance,
     identifier: `${DESKTOP_IDENTIFIER_BASE}.${instance}`,
     control,
@@ -247,6 +249,7 @@ async function verify() {
       const body = await page.bodyText()
       assert.equal(body.includes(profile.key), false, '界面不得泄露内置服务器明文 Key')
       assert.ok(body.includes(maskedKey), '界面应展示内置服务器打码 Key')
+      assert.ok(body.includes(`http://127.0.0.1:${state.apiPort}`), '界面应展示租约覆写的内置服务器监听地址')
       assert.ok(body.includes(state.dataDir), '本机后台应展示租约数据目录')
 
       const appTree = processTree(state.appPid)
