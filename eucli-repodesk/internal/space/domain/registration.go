@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// Kind 描述已登记目录的形态：多分支开发空间或普通本地 Git 仓库。
+// Kind 描述已登记目录的形态：多分支开发空间、普通本地 Git 仓库或普通本地文件夹。
 type Kind string
 
 const (
@@ -15,15 +15,17 @@ const (
 	KindDevSpace Kind = "dev-space"
 	// KindRepo 表示直接登记的普通本地 Git 仓库。
 	KindRepo Kind = "repo"
+	// KindFolder 表示不含 Git 仓库的普通本地文件夹。
+	KindFolder Kind = "folder"
 )
 
 // Validate 校验 Kind 是否为已知形态。
 func (k Kind) Validate() error {
 	switch k {
-	case KindDevSpace, KindRepo:
+	case KindDevSpace, KindRepo, KindFolder:
 		return nil
 	default:
-		return fmt.Errorf("仓库形态 %q 不合法：应为 %s 或 %s", k, KindDevSpace, KindRepo)
+		return fmt.Errorf("目录形态 %q 不合法：应为 %s、%s 或 %s", k, KindDevSpace, KindRepo, KindFolder)
 	}
 }
 

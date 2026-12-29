@@ -25,6 +25,9 @@ func TestIDAndKind(t *testing.T) {
 	if err := KindRepo.Validate(); err != nil {
 		t.Fatal(err)
 	}
+	if err := KindFolder.Validate(); err != nil {
+		t.Fatal(err)
+	}
 	if err := Kind("other").Validate(); err == nil {
 		t.Fatal("未知 Kind 应当被拒绝")
 	}

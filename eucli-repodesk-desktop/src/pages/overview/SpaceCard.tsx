@@ -23,6 +23,7 @@ export function SpaceCard(props: SpaceItemProps): JSX.Element {
   const sortable = useSortableSpaceItem(space.id, draggable, onOpen)
   const cardClass = itemClassName('cc-card', item.problemCount > 0, draggable, sortable.isDragging)
   const title = spaceName(space.root)
+  const isFolder = item.kind === 'folder'
 
   return (
     <article
@@ -49,22 +50,26 @@ export function SpaceCard(props: SpaceItemProps): JSX.Element {
 
       <div className="cc-card__body">
         <div className="cc-card__stats-row">
-          <dl className="cc-card__stats">
-            <div className="cc-card__stat">
-              <dt>工作树</dt>
-              <dd>{item.statusData ? item.worktreeCount : '—'}</dd>
-            </div>
-            <div className="cc-card__stat">
-              <dt>分支</dt>
-              <dd>{item.statusData ? item.branchCount : '—'}</dd>
-            </div>
-            <div className="cc-card__stat">
-              <dt>异常</dt>
-              <dd className={item.problemCount > 0 ? 'cc-card__stat--bad' : undefined}>
-                {item.statusData ? item.problemCount : '—'}
-              </dd>
-            </div>
-          </dl>
+          {isFolder ? (
+            <span className="cc-card__folder-hint">普通文件夹 · 只读文件浏览</span>
+          ) : (
+            <dl className="cc-card__stats">
+              <div className="cc-card__stat">
+                <dt>工作树</dt>
+                <dd>{item.statusData ? item.worktreeCount : '—'}</dd>
+              </div>
+              <div className="cc-card__stat">
+                <dt>分支</dt>
+                <dd>{item.statusData ? item.branchCount : '—'}</dd>
+              </div>
+              <div className="cc-card__stat">
+                <dt>异常</dt>
+                <dd className={item.problemCount > 0 ? 'cc-card__stat--bad' : undefined}>
+                  {item.statusData ? item.problemCount : '—'}
+                </dd>
+              </div>
+            </dl>
+          )}
           <div className="cc-card__meta-actions">
             <Badge tone={item.kind === 'dev-space' ? 'ok' : 'neutral'}>{spaceKindLabel(item.kind)}</Badge>
             <div {...STOP_ITEM_BUBBLE}>
@@ -78,8 +83,14 @@ export function SpaceCard(props: SpaceItemProps): JSX.Element {
           </div>
         </div>
         <div className="cc-card__footer">
-          <span>主分支 {item.statusData?.mainBranch ?? '—'}</span>
-          <Mono>{shortCommit(item.statusData?.mainCommit)}</Mono>
+          {isFolder ? (
+            <span>非 Git 本地目录</span>
+          ) : (
+            <>
+              <span>主分支 {item.statusData?.mainBranch ?? '—'}</span>
+              <Mono>{shortCommit(item.statusData?.mainCommit)}</Mono>
+            </>
+          )}
           <span className="cc-card__modified" title="根目录修改时间">
             {formatModifiedDate(space.modifiedAt)}
           </span>

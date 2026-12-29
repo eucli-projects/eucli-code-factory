@@ -12,7 +12,7 @@ export type RegisterSpaceDialogProps = {
   onRegistered: () => void
 }
 
-/** RegisterSpaceDialog 登记磁盘上已有的 xxx-dev-space 目录或普通本地 Git 仓库。 */
+/** RegisterSpaceDialog 登记磁盘上已有的 xxx-dev-space 目录、普通本地 Git 仓库或普通本地文件夹。 */
 export function RegisterSpaceDialog(props: RegisterSpaceDialogProps): JSX.Element {
   const { onClose, onRegistered } = props
   const call = useCall()
@@ -20,7 +20,7 @@ export function RegisterSpaceDialog(props: RegisterSpaceDialogProps): JSX.Elemen
   const [path, setPath] = React.useState('')
 
   const pickPath = React.useCallback(async () => {
-    const picked = await shell.pickFolder('选择 xxx-dev-space 目录或本地 Git 仓库')
+    const picked = await shell.pickFolder('选择开发空间、Git 仓库或普通本地文件夹')
     if (picked) setPath(picked)
   }, [])
 
@@ -33,7 +33,7 @@ export function RegisterSpaceDialog(props: RegisterSpaceDialogProps): JSX.Elemen
 
   return (
     <Dialog
-      title="登记仓库 / 空间"
+      title="登记仓库 / 目录"
       onClose={onClose}
       footer={
         <>
@@ -53,13 +53,13 @@ export function RegisterSpaceDialog(props: RegisterSpaceDialogProps): JSX.Elemen
             <input
               id="cc-register-path"
               className="cc-field__input"
-              placeholder="选择或粘贴 xxx-dev-space 目录或本地 Git 仓库绝对路径"
+              placeholder="选择或粘贴开发空间、Git 仓库或普通文件夹绝对路径"
               value={path}
               onChange={event => setPath(event.target.value)}
             />
             <AsyncButton onRun={pickPath}>选择目录</AsyncButton>
           </div>
-          <p className="cc-muted">支持直接识别 xxx-dev-space 多分支布局与普通本地 Git 仓库，不在目录中写入配置文件。</p>
+          <p className="cc-muted">支持自动识别 xxx-dev-space 多分支布局、普通本地 Git 仓库与普通本地文件夹，不在目录中写入配置文件。</p>
         </div>
       </div>
     </Dialog>

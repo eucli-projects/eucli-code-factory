@@ -280,7 +280,7 @@ func TestInspectLayoutDevSpaceAndOrdinaryRepo(t *testing.T) {
 		}
 	})
 
-	t.Run("随机普通父目录包含单个仓库但无 dev-space 特征时拒绝", func(t *testing.T) {
+	t.Run("不含 dev-space 特征的普通父目录按 folder 识别而不误判为 dev-space", func(t *testing.T) {
 		parent := filepath.Join(t.TempDir(), "random-folder")
 		repo := filepath.Join(parent, "lonely-repo")
 		if err := os.MkdirAll(repo, 0o755); err != nil {
@@ -289,14 +289,53 @@ func TestInspectLayoutDevSpaceAndOrdinaryRepo(t *testing.T) {
 		raw(t, repo, "init", "-q", "-b", "main")
 		commitFile(t, repo, "a.txt", "1\n")
 
-		if _, _, err := pure.InspectLayout(parent); err == nil {
-			t.Fatal("不含 dev-space 特征的普通父目录不应被误判为 dev-space")
+		kind, repoRoot, err := pure.InspectLayout(parent)
+		if err != nil || kind != space.KindFolder || repoRoot != "" {
+			t.Fatalf("普通父目录应识别为 folder 且 repoRoot 为空，实际：(%q, %q, %v)", kind, repoRoot, err)
 		}
 	})
 
-	t.Run("非 Git 空目录拒绝", func(t *testing.T) {
-		if _, _, err := pure.InspectLayout(t.TempDir()); err == nil {
-			t.Fatal("空目录应当被拒绝")
+	t.Run("含多候选且带 dev-space 特征但无法消歧的目录拒绝", func(t *testing.T) {
+		ws := filepath.Join(t.TempDir(), "ambiguous-dev-space")
+		for _, sub := range []string{"alpha", "beta"} {
+			dir := filepath.Join(ws, sub)
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			raw(t, dir, "init", "-q", "-b", "main")
+			commitFile(t, dir, "a.txt", "1\n")
+		}
+		if _, _, err := pure.InspectLayout(ws); err == nil {
+			t.Fatal("无法消歧的 dev-space 目录应当拒绝")
+		}
+	})
+
+	t.Run("普通非 Git 文件夹（含空目录）按 folder 识别且后续初始化 Git 自动升级为 repo", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "plain-notes")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		kind, repoRoot, err := pure.InspectLayout(dir)
+		if err != nil || kind != space.KindFolder || repoRoot != "" {
+			t.Fatalf("普通非 Git 目录应识别为 folder，实际：(%q, %q, %v)", kind, repoRoot, err)
+		}
+		raw(t, dir, "init", "-q", "-b", "main")
+		commitFile(t, dir, "note.md", "# hi\n")
+		kindAfter, repoRootAfter, err := pure.InspectLayout(dir)
+		if err != nil || kindAfter != space.KindRepo || !strings.EqualFold(normalizeTestPath(repoRootAfter), normalizeTestPath(dir)) {
+			t.Fatalf("初始化 Git 后应自动升级为 repo，实际：(%q, %q, %v)", kindAfter, repoRootAfter, err)
+		}
+	})
+
+	t.Run("不存在的路径或普通文件拒绝", func(t *testing.T) {
+		missing := filepath.Join(t.TempDir(), "does-not-exist")
+		if _, _, err := pure.InspectLayout(missing); err == nil {
+			t.Fatal("不存在的路径应当拒绝")
+		}
+		file := filepath.Join(t.TempDir(), "plain.txt")
+		write(t, file, "hello")
+		if _, _, err := pure.InspectLayout(file); err == nil {
+			t.Fatal("普通文件应当拒绝")
 		}
 	})
 }

@@ -52,6 +52,22 @@ void test('buildViewOptions 区分 dev-space 与 repo，并标注磁盘实时/Gi
   // 不存在的目标回退至空间根目录。
   const fallback = resolveActiveOption(options, { scope: 'target', target: 'gone' })
   assert.equal(fallback.scope, 'space')
+
+  // 普通非 Git 文件夹仅提供文件夹根目录选项。
+  const folderOptions = buildViewOptions({
+    id: 'sp-folder',
+    root: 'E:/notes',
+    kind: 'folder',
+    repoRoot: '',
+    mainBranch: '',
+    branches: [],
+    problems: [],
+  })
+  assert.equal(folderOptions.length, 1)
+  assert.equal(folderOptions[0].scope, 'space')
+  assert.equal(folderOptions[0].source, 'disk')
+  assert.equal(folderOptions[0].viewable, true)
+  assert.match(folderOptions[0].label, /文件夹根目录/)
 })
 
 void test('branchFilesViewable 允许无提交的已检出工作树，拒绝无提交的未检出分支', () => {

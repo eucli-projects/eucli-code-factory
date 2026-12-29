@@ -16,7 +16,8 @@ import (
 // 1. dev-space 根目录（实时磁盘、保留 worktrees/management/shared、默认折叠忽略构建目录并支持一键展开）；
 // 2. 已检出工作树（磁盘实时，含未跟踪与未提交文件、越界与符号链接/Junction 逃逸拒绝）；
 // 3. 未检出本地分支（经 eucli-rdd-gitview 读取 Git 提交树快照，含该分支独有文本与二进制文件）；
-// 4. 普通本地 Git 仓库（repo 形态）根目录、关联工作树与未检出分支。
+// 4. 普通本地 Git 仓库（repo 形态）根目录、关联工作树与未检出分支；
+// 5. 普通非 Git 文件夹（folder 形态）只读浏览、Git 接口明确拒绝及初始化 Git 后无缝升级为 repo。
 func TestFileTreeAndPreview(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
@@ -190,6 +191,55 @@ func TestFileTreeAndPreview(t *testing.T) {
 	if err != nil || plainRefFile.JSON200 == nil || plainRefFile.JSON200.Source != api.Git ||
 		plainRefFile.JSON200.Content.Text == nil || !strings.Contains(*plainRefFile.JSON200.Content.Text, "plain-files") {
 		t.Fatalf("普通仓库未检出分支读取不对：%v %s", err, plainRefFile.Body)
+	}
+
+	// --- 场景 5：普通非 Git 文件夹（folder 形态） ---
+	folderDir := filepath.Join(h.base, "plain-notes")
+	writeFile(t, filepath.Join(folderDir, "notes", "readme.txt"), "hello plain folder\n")
+	writeFile(t, filepath.Join(folderDir, "node_modules", "dep", "a.js"), "1\n")
+
+	regFolder := h.succeeded(h.base, "space", "register", folderDir)
+	if regFolder["kind"] != "folder" {
+		t.Fatalf("普通非 Git 目录应识别为 folder：%v", regFolder)
+	}
+	folderID := regFolder["id"].(string)
+
+	// 在普通文件夹子目录内可直接 status 与 resolve，且 git targets 明确报错。
+	folderStatus := h.succeeded(filepath.Join(folderDir, "notes"), "status")
+	if folderStatus["kind"] != "folder" || len(folderStatus["branches"].([]any)) != 0 {
+		t.Fatalf("普通文件夹 status 不对：%v", folderStatus)
+	}
+	if badCode, badOut := h.cliRaw(folderDir, "git", "targets"); badCode == 0 || !strings.Contains(badOut, "普通文件夹") {
+		t.Fatalf("普通文件夹执行 git targets 应明确报错（exit=%d）：%s", badCode, badOut)
+	}
+
+	// 文件树与内容预览正常工作并保持目录隔离。
+	folderTree, err := c.SpaceFileTreeWithResponse(ctx, folderID, &api.SpaceFileTreeParams{Scope: api.Space})
+	if err != nil || folderTree.JSON200 == nil || folderTree.JSON200.Source != api.Disk ||
+		folderTree.JSON200.HiddenIgnoredCount != 1 || !contains(entryNames(folderTree.JSON200.Entries), "notes") {
+		t.Fatalf("普通文件夹根目录列举不对：%v %s", err, folderTree.Body)
+	}
+	folderFile, err := c.SpaceFileContentWithResponse(ctx, folderID, &api.SpaceFileContentParams{
+		Scope: api.Space,
+		Path:  "notes/readme.txt",
+	})
+	if err != nil || folderFile.JSON200 == nil || folderFile.JSON200.Content.Text == nil ||
+		*folderFile.JSON200.Content.Text != "hello plain folder\n" {
+		t.Fatalf("普通文件夹文件读取不对：%v %s", err, folderFile.Body)
+	}
+	if escapeResp, reqErr := c.SpaceFileContentWithResponse(ctx, folderID, &api.SpaceFileContentParams{
+		Scope: api.Space,
+		Path:  "../outside-secret/secret.txt",
+	}); reqErr != nil || escapeResp.JSONDefault == nil {
+		t.Fatalf("普通文件夹越界路径必须被拒绝：%v %s", reqErr, escapeResp.Body)
+	}
+
+	// 后续在普通文件夹内初始化 Git 后，无需重新登记即可自动识别为 repo。
+	gitRun(t, folderDir, "init", "-q", "-b", "main")
+	h.commitFile(folderDir, "init.txt", "upgraded\n")
+	upgraded := h.succeeded(folderDir, "status")
+	if upgraded["kind"] != "repo" || upgraded["mainBranch"] != "main" {
+		t.Fatalf("初始化 Git 后应自动升级为 repo：%v", upgraded)
 	}
 }
 

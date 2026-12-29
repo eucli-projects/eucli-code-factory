@@ -303,3 +303,40 @@ func TestSetAndClearSpaceIcon(t *testing.T) {
 		t.Fatal("未登记 ID 清除图标应当报错")
 	}
 }
+
+func TestPlainFolderLifecycleAndGitBoundary(t *testing.T) {
+	svc, layout, _, _ := newTestService(t)
+	folder := filepath.Join(t.TempDir(), "plain-docs")
+	layout.layouts[space.PathKey(folder)] = struct {
+		kind     space.Kind
+		repoRoot string
+	}{kind: space.KindFolder, repoRoot: ""}
+
+	reg, err := svc.Register(folder)
+	if err != nil || reg.Kind != space.KindFolder {
+		t.Fatalf("普通文件夹登记失败：%+v, %v", reg, err)
+	}
+
+	st, err := svc.Status(context.Background(), reg.ID)
+	if err != nil {
+		t.Fatalf("普通文件夹 Status 不应依赖 Git 或报错：%v", err)
+	}
+	if st.Kind != space.KindFolder || st.RepoRoot != "" || st.MainBranch != "" || len(st.Branches) != 0 || len(st.Problems) != 0 {
+		t.Fatalf("普通文件夹 Status 字段不对：%+v", st)
+	}
+
+	if _, err := svc.Targets(context.Background(), reg.ID); err == nil || !strings.Contains(err.Error(), "普通文件夹") {
+		t.Fatalf("普通文件夹请求 Git Targets 必须明确报错：%v", err)
+	}
+
+	loc, err := svc.Resolve(context.Background(), filepath.Join(folder, "sub", "nested"))
+	if err != nil || loc.Registration.ID != reg.ID || loc.Registration.Kind != space.KindFolder || loc.Area != AreaOther {
+		t.Fatalf("普通文件夹子目录 Resolve 失败：%+v, %v", loc, err)
+	}
+
+	// 支持为普通文件夹设置自定义图标。
+	withIcon, err := svc.SetIcon(reg.ID, `<svg viewBox="0 0 24 24"><rect width="24" height="24"/></svg>`)
+	if err != nil || withIcon.Kind != space.KindFolder || withIcon.IconSVG == "" {
+		t.Fatalf("普通文件夹 SetIcon 失败：%+v, %v", withIcon, err)
+	}
+}

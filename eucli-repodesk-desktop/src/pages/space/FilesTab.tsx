@@ -2,7 +2,7 @@ import * as React from 'react'
 import type { Call } from '../../api/methods.ts'
 import type { FileEntry, FileScope, Status } from '../../api/types.ts'
 import { toBackendError } from '../../backend/errors.ts'
-import { shortCommit } from '../../format.ts'
+import { shortCommit, spaceRootLabel } from '../../format.ts'
 import { useGitData } from '../../hooks/useGitData.ts'
 import { Badge } from '../../ui/Badge.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -278,23 +278,28 @@ function FilesToolbar(props: FilesToolbarProps): JSX.Element {
     onCopy,
   } = props
   const crumbs = breadcrumbSegments(selectedPath)
-  const rootLabel = status?.kind === 'dev-space' ? '空间根目录' : '仓库根目录'
+  const rootLabel = spaceRootLabel(status?.kind)
+  const isPlainFolder = status?.kind === 'folder' && options.length <= 1
   const sourceLabel =
     sourceKind === 'disk' ? '磁盘实时' : `Git 快照${snapshotCommit ? ` · ${shortCommit(snapshotCommit)}` : ''}`
 
   return (
     <header className="cc-files-bar">
       <div className="cc-files-bar__row">
-        <label className="cc-git__picker cc-files-bar__picker">
-          <span>视图</span>
-          <select value={active.value} onChange={event => onSelectView(event.target.value)}>
-            {options.map(option => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        {isPlainFolder ? (
+          <span className="cc-files-bar__root-tag">{rootLabel}</span>
+        ) : (
+          <label className="cc-git__picker cc-files-bar__picker">
+            <span>视图</span>
+            <select value={active.value} onChange={event => onSelectView(event.target.value)}>
+              {options.map(option => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <Badge tone={sourceKind === 'disk' ? 'ok' : 'neutral'}>{sourceLabel}</Badge>
         <label className="cc-files-toggle">
           <input

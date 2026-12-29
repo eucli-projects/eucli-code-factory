@@ -180,7 +180,7 @@ export function OverviewPage(props: OverviewPageProps): JSX.Element {
             {prefs.sortOrder === 'asc' ? '正序 ↑' : '倒序 ↓'}
           </Button>
           <Button variant="primary" onClick={() => setRegisterOpen(true)}>
-            登记仓库 / 空间
+            登记仓库 / 目录
           </Button>
         </div>
       </header>
@@ -192,11 +192,11 @@ export function OverviewPage(props: OverviewPageProps): JSX.Element {
           <Loading />
         ) : sourceList.length === 0 ? (
           <EmptyState
-            title="还没有登记的仓库或开发空间"
-            detail="登记一个 xxx-dev-space 多分支目录或任意本地 Git 仓库，即可只读查看其全部工作树、分支历史与未提交改动"
+            title="还没有登记的仓库或目录"
+            detail="登记一个 xxx-dev-space 多分支目录、本地 Git 仓库或任意普通本地文件夹，即可只读浏览目录文件与 Git 历史"
             action={
               <Button variant="primary" onClick={() => setRegisterOpen(true)}>
-                登记仓库 / 空间
+                登记仓库 / 目录
               </Button>
             }
           />
