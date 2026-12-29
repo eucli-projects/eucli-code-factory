@@ -34,6 +34,7 @@ type Status struct {
 	ID         string
 	Root       string
 	Kind       Kind
+	IconSVG    string
 	RepoRoot   string
 	MainBranch string
 	MainCommit string

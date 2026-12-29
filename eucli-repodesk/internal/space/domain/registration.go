@@ -31,8 +31,9 @@ func (k Kind) Validate() error {
 type Registration struct {
 	ID         ID
 	Root       string
-	Kind       Kind  // 探测到的形态；目录暂不可读时为空
-	ModifiedAt int64 // 已登记根目录的修改时间（Unix 毫秒）；目录暂不可读时为 0
+	Kind       Kind   // 探测到的形态；目录暂不可读时为空
+	ModifiedAt int64  // 已登记根目录的修改时间（Unix 毫秒）；目录暂不可读时为 0
+	IconSVG    string // 自定义 SVG 图标源码；未设置时为空
 }
 
 // PathKey 返回用于比较的路径形式：Windows 上不区分大小写。

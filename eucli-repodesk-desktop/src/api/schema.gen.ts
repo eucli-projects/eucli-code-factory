@@ -89,6 +89,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/spaces/{id}/icon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 为已登记的仓库或开发空间设置自定义 SVG 图标 */
+        put: operations["setSpaceIcon"];
+        post?: never;
+        /** 清除已登记仓库或开发空间的自定义图标，恢复默认占位 */
+        delete: operations["clearSpaceIcon"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/spaces/{id}/status": {
         parameters: {
             query?: never;
@@ -306,6 +324,11 @@ export interface components {
              * @description 已登记根目录文件夹的最后修改时间（Unix 毫秒）；目录暂不可读时省略
              */
             modifiedAt?: number;
+            /** @description 自定义 SVG 图标源码；未设置时省略 */
+            iconSvg?: string;
+        };
+        SetSpaceIconRequest: {
+            iconSvg: string;
         };
         ReorderSpacesRequest: {
             ids: string[];
@@ -340,6 +363,8 @@ export interface components {
             id: string;
             root: string;
             kind: components["schemas"]["SpaceKind"];
+            /** @description 自定义 SVG 图标源码；未设置时省略 */
+            iconSvg?: string;
             /** @description 主 Git 仓库工作树目录 */
             repoRoot: string;
             /** @description 主工作树当前分支名（分离头指针时为目标名） */
@@ -668,6 +693,56 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setSpaceIcon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SpaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetSpaceIconRequest"];
+            };
+        };
+        responses: {
+            /** @description 更新后的已登记条目（含规范化后的 iconSvg） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Registration"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    clearSpaceIcon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SpaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 清除图标后的已登记条目 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Registration"];
+                };
             };
             default: components["responses"]["Error"];
         };

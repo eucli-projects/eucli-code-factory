@@ -539,7 +539,9 @@ type Ping struct {
 
 // Registration defines model for Registration.
 type Registration struct {
-	Id string `json:"id"`
+	// IconSvg 自定义 SVG 图标源码；未设置时省略
+	IconSvg *string `json:"iconSvg,omitempty"`
+	Id      string  `json:"id"`
 
 	// Kind dev-space 表示 xxx-dev-space 多分支目录布局；repo 表示普通本地 Git 仓库
 	Kind *SpaceKind `json:"kind,omitempty"`
@@ -554,13 +556,21 @@ type ReorderSpacesRequest struct {
 	Ids []string `json:"ids"`
 }
 
+// SetSpaceIconRequest defines model for SetSpaceIconRequest.
+type SetSpaceIconRequest struct {
+	IconSvg string `json:"iconSvg"`
+}
+
 // SpaceKind dev-space 表示 xxx-dev-space 多分支目录布局；repo 表示普通本地 Git 仓库
 type SpaceKind string
 
 // Status defines model for Status.
 type Status struct {
 	Branches []BranchStatus `json:"branches"`
-	Id       string         `json:"id"`
+
+	// IconSvg 自定义 SVG 图标源码；未设置时省略
+	IconSvg *string `json:"iconSvg,omitempty"`
+	Id      string  `json:"id"`
 
 	// Kind dev-space 表示 xxx-dev-space 多分支目录布局；repo 表示普通本地 Git 仓库
 	Kind SpaceKind `json:"kind"`
@@ -667,6 +677,9 @@ type RegisterSpaceJSONRequestBody = PathRequest
 
 // GitViewFilesJSONRequestBody defines body for GitViewFiles for application/json ContentType.
 type GitViewFilesJSONRequestBody = GitFilesRequest
+
+// SetSpaceIconJSONRequestBody defines body for SetSpaceIcon for application/json ContentType.
+type SetSpaceIconJSONRequestBody = SetSpaceIconRequest
 
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -858,6 +871,25 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/spaces/{id}/gitview/targets (the `GitViewTargets` operationId).
 	GitViewTargets(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ClearSpaceIcon 清除已登记仓库或开发空间的自定义图标，恢复默认占位
+	//
+	// Corresponds with DELETE /v1/spaces/{id}/icon (the `ClearSpaceIcon` operationId).
+	ClearSpaceIcon(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetSpaceIconWithBody 为已登记的仓库或开发空间设置自定义 SVG 图标
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/spaces/{id}/icon (the `SetSpaceIcon` operationId).
+	SetSpaceIconWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetSpaceIcon 为已登记的仓库或开发空间设置自定义 SVG 图标
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/spaces/{id}/icon (the `SetSpaceIcon` operationId).
+	SetSpaceIcon(ctx context.Context, id SpaceID, body SetSpaceIconJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SpaceStatus 已登记开发空间或仓库的只读状态（主分支、全部工作树与本地分支）
 	//
@@ -1162,6 +1194,55 @@ func (c *Client) GitViewStatus(ctx context.Context, id SpaceID, params *GitViewS
 // Corresponds with GET /v1/spaces/{id}/gitview/targets (the `GitViewTargets` operationId).
 func (c *Client) GitViewTargets(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGitViewTargetsRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ClearSpaceIcon 清除已登记仓库或开发空间的自定义图标，恢复默认占位
+//
+// Corresponds with DELETE /v1/spaces/{id}/icon (the `ClearSpaceIcon` operationId).
+func (c *Client) ClearSpaceIcon(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewClearSpaceIconRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetSpaceIconWithBody 为已登记的仓库或开发空间设置自定义 SVG 图标
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/spaces/{id}/icon (the `SetSpaceIcon` operationId).
+func (c *Client) SetSpaceIconWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetSpaceIconRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetSpaceIcon 为已登记的仓库或开发空间设置自定义 SVG 图标
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/spaces/{id}/icon (the `SetSpaceIcon` operationId).
+func (c *Client) SetSpaceIcon(ctx context.Context, id SpaceID, body SetSpaceIconJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetSpaceIconRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1999,6 +2080,87 @@ func NewGitViewTargetsRequest(server string, id SpaceID) (*http.Request, error) 
 	return req, nil
 }
 
+// NewClearSpaceIconRequest constructs an http.Request for the ClearSpaceIcon method
+func NewClearSpaceIconRequest(server string, id SpaceID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/spaces/%s/icon", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetSpaceIconRequest calls the generic SetSpaceIcon builder with application/json body
+func NewSetSpaceIconRequest(server string, id SpaceID, body SetSpaceIconJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetSpaceIconRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewSetSpaceIconRequestWithBody constructs an http.Request for the SetSpaceIcon method, with any body, and a specified content type
+func NewSetSpaceIconRequestWithBody(server string, id SpaceID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/spaces/%s/icon", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewSpaceStatusRequest constructs an http.Request for the SpaceStatus method
 func NewSpaceStatusRequest(server string, id SpaceID) (*http.Request, error) {
 	var err error
@@ -2215,6 +2377,27 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/spaces/{id}/gitview/targets (the `GitViewTargets` operationId).
 	GitViewTargetsWithResponse(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*GitViewTargetsResponse, error)
+
+	// ClearSpaceIconWithResponse 清除已登记仓库或开发空间的自定义图标，恢复默认占位
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v1/spaces/{id}/icon (the `ClearSpaceIcon` operationId).
+	ClearSpaceIconWithResponse(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*ClearSpaceIconResponse, error)
+
+	// SetSpaceIconWithBodyWithResponse 为已登记的仓库或开发空间设置自定义 SVG 图标
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/spaces/{id}/icon (the `SetSpaceIcon` operationId).
+	SetSpaceIconWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetSpaceIconResponse, error)
+
+	// SetSpaceIconWithResponse 为已登记的仓库或开发空间设置自定义 SVG 图标
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/spaces/{id}/icon (the `SetSpaceIcon` operationId).
+	SetSpaceIconWithResponse(ctx context.Context, id SpaceID, body SetSpaceIconJSONRequestBody, reqEditors ...RequestEditorFn) (*SetSpaceIconResponse, error)
 
 	// SpaceStatusWithResponse 已登记开发空间或仓库的只读状态（主分支、全部工作树与本地分支）
 	//
@@ -2937,6 +3120,102 @@ func (r GitViewTargetsResponse) ContentType() string {
 	return ""
 }
 
+type ClearSpaceIconResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Registration
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ClearSpaceIconResponse) GetJSON200() *Registration {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r ClearSpaceIconResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ClearSpaceIconResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ClearSpaceIconResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ClearSpaceIconResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ClearSpaceIconResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetSpaceIconResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Registration
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetSpaceIconResponse) GetJSON200() *Registration {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r SetSpaceIconResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetSpaceIconResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetSpaceIconResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetSpaceIconResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetSpaceIconResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type SpaceStatusResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -3236,6 +3515,45 @@ func (c *ClientWithResponses) GitViewTargetsWithResponse(ctx context.Context, id
 		return nil, err
 	}
 	return ParseGitViewTargetsResponse(rsp)
+}
+
+// ClearSpaceIconWithResponse 清除已登记仓库或开发空间的自定义图标，恢复默认占位
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v1/spaces/{id}/icon (the `ClearSpaceIcon` operationId).
+func (c *ClientWithResponses) ClearSpaceIconWithResponse(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*ClearSpaceIconResponse, error) {
+	rsp, err := c.ClearSpaceIcon(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseClearSpaceIconResponse(rsp)
+}
+
+// SetSpaceIconWithBodyWithResponse 为已登记的仓库或开发空间设置自定义 SVG 图标
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/spaces/{id}/icon (the `SetSpaceIcon` operationId).
+func (c *ClientWithResponses) SetSpaceIconWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetSpaceIconResponse, error) {
+	rsp, err := c.SetSpaceIconWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetSpaceIconResponse(rsp)
+}
+
+// SetSpaceIconWithResponse 为已登记的仓库或开发空间设置自定义 SVG 图标
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/spaces/{id}/icon (the `SetSpaceIcon` operationId).
+func (c *ClientWithResponses) SetSpaceIconWithResponse(ctx context.Context, id SpaceID, body SetSpaceIconJSONRequestBody, reqEditors ...RequestEditorFn) (*SetSpaceIconResponse, error) {
+	rsp, err := c.SetSpaceIcon(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetSpaceIconResponse(rsp)
 }
 
 // SpaceStatusWithResponse 已登记开发空间或仓库的只读状态（主分支、全部工作树与本地分支）
@@ -3742,6 +4060,72 @@ func ParseGitViewTargetsResponse(rsp *http.Response) (*GitViewTargetsResponse, e
 	return response, nil
 }
 
+// ParseClearSpaceIconResponse parses an HTTP response from a ClearSpaceIconWithResponse call
+func ParseClearSpaceIconResponse(rsp *http.Response) (*ClearSpaceIconResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ClearSpaceIconResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Registration
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetSpaceIconResponse parses an HTTP response from a SetSpaceIconWithResponse call
+func ParseSetSpaceIconResponse(rsp *http.Response) (*SetSpaceIconResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetSpaceIconResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Registration
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseSpaceStatusResponse parses an HTTP response from a SpaceStatusWithResponse call
 func ParseSpaceStatusResponse(rsp *http.Response) (*SpaceStatusResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -3822,6 +4206,12 @@ type ServerInterface interface {
 	// GitViewTargets 可查看的目标：主工作树、其余工作树与未检出的本地分支
 	// (GET /v1/spaces/{id}/gitview/targets)
 	GitViewTargets(w http.ResponseWriter, r *http.Request, id SpaceID)
+	// ClearSpaceIcon 清除已登记仓库或开发空间的自定义图标，恢复默认占位
+	// (DELETE /v1/spaces/{id}/icon)
+	ClearSpaceIcon(w http.ResponseWriter, r *http.Request, id SpaceID)
+	// SetSpaceIcon 为已登记的仓库或开发空间设置自定义 SVG 图标
+	// (PUT /v1/spaces/{id}/icon)
+	SetSpaceIcon(w http.ResponseWriter, r *http.Request, id SpaceID)
 	// SpaceStatus 已登记开发空间或仓库的只读状态（主分支、全部工作树与本地分支）
 	// (GET /v1/spaces/{id}/status)
 	SpaceStatus(w http.ResponseWriter, r *http.Request, id SpaceID)
@@ -4427,6 +4817,58 @@ func (siw *ServerInterfaceWrapper) GitViewTargets(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ClearSpaceIcon operation middleware
+func (siw *ServerInterfaceWrapper) ClearSpaceIcon(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SpaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ClearSpaceIcon(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetSpaceIcon operation middleware
+func (siw *ServerInterfaceWrapper) SetSpaceIcon(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SpaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetSpaceIcon(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SpaceStatus operation middleware
 func (siw *ServerInterfaceWrapper) SpaceStatus(w http.ResponseWriter, r *http.Request) {
 
@@ -4578,6 +5020,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/register", wrapper.RegisterSpace)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/spaces/order", wrapper.ReorderSpaces)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/spaces/{id}", wrapper.UnregisterSpace)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/spaces/{id}/icon", wrapper.ClearSpaceIcon)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/spaces/{id}/icon", wrapper.SetSpaceIcon)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/status", wrapper.SpaceStatus)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/resolve", wrapper.Resolve)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/gitview/targets", wrapper.GitViewTargets)
@@ -5180,6 +5624,85 @@ func (response GitViewTargetsdefaultJSONResponse) VisitGitViewTargetsResponse(w 
 	return err
 }
 
+type ClearSpaceIconRequestObject struct {
+	Id SpaceID `json:"id"`
+}
+
+type ClearSpaceIconResponseObject interface {
+	VisitClearSpaceIconResponse(w http.ResponseWriter) error
+}
+
+type ClearSpaceIcon200JSONResponse Registration
+
+func (response ClearSpaceIcon200JSONResponse) VisitClearSpaceIconResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClearSpaceIcondefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ClearSpaceIcondefaultJSONResponse) VisitClearSpaceIconResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetSpaceIconRequestObject struct {
+	Id   SpaceID `json:"id"`
+	Body *SetSpaceIconJSONRequestBody
+}
+
+type SetSpaceIconResponseObject interface {
+	VisitSetSpaceIconResponse(w http.ResponseWriter) error
+}
+
+type SetSpaceIcon200JSONResponse Registration
+
+func (response SetSpaceIcon200JSONResponse) VisitSetSpaceIconResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetSpaceIcondefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response SetSpaceIcondefaultJSONResponse) VisitSetSpaceIconResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SpaceStatusRequestObject struct {
 	Id SpaceID `json:"id"`
 }
@@ -5266,6 +5789,12 @@ type StrictServerInterface interface {
 	// GitViewTargets 可查看的目标：主工作树、其余工作树与未检出的本地分支
 	// (GET /v1/spaces/{id}/gitview/targets)
 	GitViewTargets(ctx context.Context, request GitViewTargetsRequestObject) (GitViewTargetsResponseObject, error)
+	// ClearSpaceIcon 清除已登记仓库或开发空间的自定义图标，恢复默认占位
+	// (DELETE /v1/spaces/{id}/icon)
+	ClearSpaceIcon(ctx context.Context, request ClearSpaceIconRequestObject) (ClearSpaceIconResponseObject, error)
+	// SetSpaceIcon 为已登记的仓库或开发空间设置自定义 SVG 图标
+	// (PUT /v1/spaces/{id}/icon)
+	SetSpaceIcon(ctx context.Context, request SetSpaceIconRequestObject) (SetSpaceIconResponseObject, error)
 	// SpaceStatus 已登记开发空间或仓库的只读状态（主分支、全部工作树与本地分支）
 	// (GET /v1/spaces/{id}/status)
 	SpaceStatus(ctx context.Context, request SpaceStatusRequestObject) (SpaceStatusResponseObject, error)
@@ -5718,6 +6247,65 @@ func (sh *strictHandler) GitViewTargets(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GitViewTargetsResponseObject); ok {
 		if err := validResponse.VisitGitViewTargetsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ClearSpaceIcon operation middleware
+func (sh *strictHandler) ClearSpaceIcon(w http.ResponseWriter, r *http.Request, id SpaceID) {
+	var request ClearSpaceIconRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ClearSpaceIcon(ctx, request.(ClearSpaceIconRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ClearSpaceIcon")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ClearSpaceIconResponseObject); ok {
+		if err := validResponse.VisitClearSpaceIconResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetSpaceIcon operation middleware
+func (sh *strictHandler) SetSpaceIcon(w http.ResponseWriter, r *http.Request, id SpaceID) {
+	var request SetSpaceIconRequestObject
+
+	request.Id = id
+
+	var body SetSpaceIconJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetSpaceIcon(ctx, request.(SetSpaceIconRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetSpaceIcon")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetSpaceIconResponseObject); ok {
+		if err := validResponse.VisitSetSpaceIconResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -5,6 +5,7 @@ import { ErrorBanner } from '../../ui/ErrorBanner.tsx'
 import { Menu } from '../../ui/Menu.tsx'
 import { Mono } from '../../ui/Mono.tsx'
 import { formatModifiedDate } from './overviewModel.ts'
+import { SpaceIcon } from './SpaceIcon.tsx'
 import {
   STOP_ITEM_BUBBLE,
   type SpaceItemProps,
@@ -15,9 +16,9 @@ import {
 
 export type { SpaceItemProps } from './useSpaceItem.ts'
 
-/** SpaceCard 是一张仓库/开发空间卡片：标题占满顶部宽度，徽标与菜单置于统计区右侧空位，整卡可点击并支持拖拽排序。 */
+/** SpaceCard 是一张仓库/开发空间卡片：左上展示图标，标题占满顶部宽度，徽标与菜单置于统计区右侧空位，整卡可点击并支持拖拽排序。 */
 export function SpaceCard(props: SpaceItemProps): JSX.Element {
-  const { space, draggable, onOpen, onChanged } = props
+  const { space, draggable, onOpen, onChanged, onEditIcon } = props
   const item = useSpaceItemState(space, onChanged)
   const sortable = useSortableSpaceItem(space.id, draggable, onOpen)
   const cardClass = itemClassName('cc-card', item.problemCount > 0, draggable, sortable.isDragging)
@@ -32,17 +33,16 @@ export function SpaceCard(props: SpaceItemProps): JSX.Element {
       {...sortable.interactionProps}
     >
       <header className="cc-card__header">
-        <div className="cc-card__heading">
-          <span className="cc-card__title-row">
-            {draggable ? (
-              <span className="cc-drag-handle" title="拖拽调整顺序" aria-hidden="true">
-                ⋮⋮
-              </span>
-            ) : null}
-            <strong className="cc-card__name" title={title}>
-              {title}
-            </strong>
+        {draggable ? (
+          <span className="cc-drag-handle cc-card__handle" title="拖拽调整顺序" aria-hidden="true">
+            ⋮⋮
           </span>
+        ) : null}
+        <SpaceIcon iconSvg={space.iconSvg} root={space.root} size="card" />
+        <div className="cc-card__heading">
+          <strong className="cc-card__name" title={title}>
+            {title}
+          </strong>
           <Mono>{space.root}</Mono>
         </div>
       </header>
@@ -68,7 +68,12 @@ export function SpaceCard(props: SpaceItemProps): JSX.Element {
           <div className="cc-card__meta-actions">
             <Badge tone={item.kind === 'dev-space' ? 'ok' : 'neutral'}>{spaceKindLabel(item.kind)}</Badge>
             <div {...STOP_ITEM_BUBBLE}>
-              <Menu items={[{ label: '取消登记', onSelect: item.unregister, danger: true }]} />
+              <Menu
+                items={[
+                  { label: '设置图标', onSelect: onEditIcon },
+                  { label: '取消登记', onSelect: item.unregister, danger: true },
+                ]}
+              />
             </div>
           </div>
         </div>

@@ -84,7 +84,7 @@ func (s *Service) Register(root string) (space.Registration, error) {
 					return space.Registration{}, err
 				}
 			}
-			return s.enrich(space.Registration{ID: existing.ID, Root: canonical}, kind), nil
+			return s.enrich(space.Registration{ID: existing.ID, Root: canonical, IconSVG: existing.IconSVG}, kind), nil
 		}
 	}
 
@@ -155,6 +155,52 @@ func (s *Service) Reorder(ids []space.ID) ([]space.Registration, error) {
 	return s.enrichList(reordered), nil
 }
 
+// SetIcon 校验并保存指定已登记条目的自定义 SVG 图标。
+func (s *Service) SetIcon(id space.ID, rawSVG string) (space.Registration, error) {
+	normalized, err := space.NormalizeIconSVG(rawSVG)
+	if err != nil {
+		return space.Registration{}, err
+	}
+	return s.updateIcon(id, normalized)
+}
+
+// ClearIcon 清除指定已登记条目的自定义 SVG 图标。
+func (s *Service) ClearIcon(id space.ID) (space.Registration, error) {
+	return s.updateIcon(id, "")
+}
+
+func (s *Service) updateIcon(id space.ID, iconSVG string) (space.Registration, error) {
+	s.mu.Lock()
+	list, err := s.d.Directory.LoadSpaces()
+	if err != nil {
+		s.mu.Unlock()
+		return space.Registration{}, err
+	}
+	idx := -1
+	for i, r := range list {
+		if r.ID == id {
+			idx = i
+			break
+		}
+	}
+	if idx == -1 {
+		s.mu.Unlock()
+		return space.Registration{}, fmt.Errorf("仓库或开发空间 %s 未登记", id)
+	}
+	list[idx].IconSVG = iconSVG
+	updated := list[idx]
+	if err := s.d.Directory.SaveSpaces(list); err != nil {
+		s.mu.Unlock()
+		return space.Registration{}, err
+	}
+	s.mu.Unlock()
+	var kind space.Kind
+	if k, _, inspectErr := s.d.Inspector.InspectLayout(updated.Root); inspectErr == nil {
+		kind = k
+	}
+	return s.enrich(updated, kind), nil
+}
+
 func (s *Service) enrichList(list []space.Registration) []space.Registration {
 	out := make([]space.Registration, len(list))
 	for i, r := range list {
@@ -209,6 +255,7 @@ func (s *Service) Status(ctx context.Context, id space.ID) (space.Status, error)
 		ID:         opened.Registration.ID.String(),
 		Root:       opened.Registration.Root,
 		Kind:       opened.Kind,
+		IconSVG:    opened.Registration.IconSVG,
 		RepoRoot:   opened.RepoRoot,
 		MainBranch: mainBranch,
 		MainCommit: mainCommit,

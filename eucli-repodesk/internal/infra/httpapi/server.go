@@ -170,6 +170,30 @@ func (s *Server) UnregisterSpace(_ context.Context, req api.UnregisterSpaceReque
 	return api.UnregisterSpace204Response{}, nil
 }
 
+func (s *Server) SetSpaceIcon(_ context.Context, req api.SetSpaceIconRequestObject) (api.SetSpaceIconResponseObject, error) {
+	id, err := space.ParseID(req.Id)
+	if err != nil {
+		return nil, err
+	}
+	reg, err := s.spaces.SetIcon(id, req.Body.IconSvg)
+	if err != nil {
+		return nil, err
+	}
+	return api.SetSpaceIcon200JSONResponse(registration(reg)), nil
+}
+
+func (s *Server) ClearSpaceIcon(_ context.Context, req api.ClearSpaceIconRequestObject) (api.ClearSpaceIconResponseObject, error) {
+	id, err := space.ParseID(req.Id)
+	if err != nil {
+		return nil, err
+	}
+	reg, err := s.spaces.ClearIcon(id)
+	if err != nil {
+		return nil, err
+	}
+	return api.ClearSpaceIcon200JSONResponse(registration(reg)), nil
+}
+
 func (s *Server) SpaceStatus(ctx context.Context, req api.SpaceStatusRequestObject) (api.SpaceStatusResponseObject, error) {
 	id, err := space.ParseID(req.Id)
 	if err != nil {
@@ -183,6 +207,7 @@ func (s *Server) SpaceStatus(ctx context.Context, req api.SpaceStatusRequestObje
 		Id:         st.ID,
 		Root:       st.Root,
 		Kind:       api.SpaceKind(st.Kind),
+		IconSvg:    optional(st.IconSVG),
 		RepoRoot:   st.RepoRoot,
 		MainBranch: st.MainBranch,
 		MainCommit: optional(st.MainCommit),
@@ -225,6 +250,10 @@ func registration(r space.Registration) api.Registration {
 	if r.ModifiedAt > 0 {
 		ts := r.ModifiedAt
 		reg.ModifiedAt = &ts
+	}
+	if r.IconSVG != "" {
+		svg := r.IconSVG
+		reg.IconSvg = &svg
 	}
 	return reg
 }

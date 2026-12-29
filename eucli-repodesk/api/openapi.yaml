@@ -80,6 +80,36 @@ paths:
         "204":
           description: 已取消登记
         default: { $ref: "#/components/responses/Error" }
+  /v1/spaces/{id}/icon:
+    put:
+      operationId: setSpaceIcon
+      summary: 为已登记的仓库或开发空间设置自定义 SVG 图标
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetSpaceIconRequest" }
+      responses:
+        "200":
+          description: 更新后的已登记条目（含规范化后的 iconSvg）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Registration" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: clearSpaceIcon
+      summary: 清除已登记仓库或开发空间的自定义图标，恢复默认占位
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+      responses:
+        "200":
+          description: 清除图标后的已登记条目
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Registration" }
+        default: { $ref: "#/components/responses/Error" }
   /v1/spaces/{id}/status:
     get:
       operationId: spaceStatus
@@ -370,6 +400,14 @@ components:
           type: integer
           format: int64
           description: 已登记根目录文件夹的最后修改时间（Unix 毫秒）；目录暂不可读时省略
+        iconSvg:
+          type: string
+          description: 自定义 SVG 图标源码；未设置时省略
+    SetSpaceIconRequest:
+      type: object
+      required: [iconSvg]
+      properties:
+        iconSvg: { type: string }
     ReorderSpacesRequest:
       type: object
       required: [ids]
@@ -409,6 +447,7 @@ components:
         id: { type: string }
         root: { type: string }
         kind: { $ref: "#/components/schemas/SpaceKind" }
+        iconSvg: { type: string, description: 自定义 SVG 图标源码；未设置时省略 }
         repoRoot: { type: string, description: 主 Git 仓库工作树目录 }
         mainBranch: { type: string, description: 主工作树当前分支名（分离头指针时为目标名） }
         mainCommit: { type: string, description: 主工作树当前 HEAD 提交号 }

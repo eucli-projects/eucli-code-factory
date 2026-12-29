@@ -29,6 +29,8 @@ export type Methods = {
   'spaces.list': { params: None; result: Registration[] }
   'spaces.register': { params: { path: string }; result: Registration }
   'spaces.reorder': { params: { ids: string[] }; result: Registration[] }
+  'spaces.setIcon': { params: { space: string; iconSvg: string }; result: Registration }
+  'spaces.clearIcon': { params: SpaceArg; result: Registration }
   'spaces.unregister': { params: SpaceArg; result: Record<string, never> }
   'spaces.status': { params: SpaceArg; result: Status }
   'gitview.targets': { params: SpaceArg; result: GitTargetList }

@@ -451,6 +451,53 @@ func TestConsoleBackendBuiltinFixedPortAndCLIInterop(t *testing.T) {
 	if err := json.Unmarshal([]byte(cliOut), &cliList); err != nil || len(cliList) != 2 || cliList[0].Id != id2 || cliList[1].Id != id1 {
 		t.Fatalf("eucli-rd space list 应实时看到重排后的服务端顺序：%s", cliOut)
 	}
+
+	// 2.5 验证自定义 SVG 图标在 CLI、服务端与桌面端之间的读写、校验与清除互通。
+	svgA := `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#1f5f4f"/></svg>`
+	setOut := h.succeeded(base, "space", "icon", "set", "--space", id1, "--svg", svgA)
+	setSVG, _ := setOut["iconSvg"].(string)
+	if !strings.Contains(setSVG, `xmlns="http://www.w3.org/2000/svg"`) || !strings.Contains(setSVG, `<circle`) {
+		t.Fatalf("eucli-rd space icon set 应返回规范化后的 SVG：%v", setOut)
+	}
+	getOut := h.succeeded(base, "space", "icon", "get", "--space", id1)
+	if got, _ := getOut["iconSvg"].(string); got != setSVG {
+		t.Fatalf("eucli-rd space icon get 返回不一致：got=%q want=%q", got, setSVG)
+	}
+	if badCode, _ := h.cliRaw(base, "space", "icon", "set", "--space", id1, "--svg", `<svg><script>alert(1)</script></svg>`); badCode == 0 {
+		t.Fatalf("含 script 的恶意 SVG 必须被服务端拒绝")
+	}
+
+	statusRaw, code := call("spaces.status", map[string]any{"space": id1})
+	if code != "" {
+		t.Fatalf("spaces.status 失败：%s", code)
+	}
+	var statusView api.Status
+	if err := json.Unmarshal(statusRaw, &statusView); err != nil || statusView.IconSvg == nil || *statusView.IconSvg != setSVG {
+		t.Fatalf("桌面端 spaces.status 应实时看到 CLI 设置的 SVG 图标：%s", statusRaw)
+	}
+
+	svgB := `<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#d08a2c"/></svg>`
+	setConsoleRaw, code := call("spaces.setIcon", map[string]any{"space": id1, "iconSvg": svgB})
+	if code != "" {
+		t.Fatalf("spaces.setIcon 失败：%s", code)
+	}
+	var updatedReg api.Registration
+	if err := json.Unmarshal(setConsoleRaw, &updatedReg); err != nil || updatedReg.IconSvg == nil || !strings.Contains(*updatedReg.IconSvg, `<rect`) {
+		t.Fatalf("spaces.setIcon 返回的 Registration 应包含更新后的图标：%s", setConsoleRaw)
+	}
+	getAfterConsole := h.succeeded(base, "space", "icon", "get", "--space", id1)
+	if got, _ := getAfterConsole["iconSvg"].(string); got != *updatedReg.IconSvg {
+		t.Fatalf("CLI 应实时看到桌面端更新后的 SVG 图标：got=%q want=%q", got, *updatedReg.IconSvg)
+	}
+
+	if _, code := call("spaces.clearIcon", map[string]any{"space": id1}); code != "" {
+		t.Fatalf("spaces.clearIcon 失败：%s", code)
+	}
+	h.succeeded(base, "space", "icon", "clear", "--space", id1)
+	getCleared := h.succeeded(base, "space", "icon", "get", "--space", id1)
+	if got, _ := getCleared["iconSvg"].(string); got != "" {
+		t.Fatalf("清除后 iconSvg 应为空，实际：%q", got)
+	}
 	stopOnce()
 
 	// 3. 固定端口被占用时快速失败，绝不静默回退到随机端口。

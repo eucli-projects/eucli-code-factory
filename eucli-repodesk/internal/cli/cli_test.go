@@ -6,6 +6,7 @@ import (
 	"flag"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -131,5 +132,98 @@ func TestGitReadOnlySubcommands(t *testing.T) {
 	}
 	if len(seen) != len(calls) {
 		t.Fatalf("期望 %d 次请求，实际：%v", len(calls), seen)
+	}
+}
+
+func TestSpaceIconSubcommands(t *testing.T) {
+	var stored string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodPut && r.URL.Path == "/v1/spaces/"+testSpace+"/icon":
+			var body struct {
+				IconSVG string `json:"iconSvg"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			stored = body.IconSVG
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": testSpace, "root": "/repo", "iconSvg": stored})
+		case r.Method == http.MethodDelete && r.URL.Path == "/v1/spaces/"+testSpace+"/icon":
+			stored = ""
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": testSpace, "root": "/repo"})
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/spaces":
+			item := map[string]any{"id": testSpace, "root": "/repo"}
+			if stored != "" {
+				item["iconSvg"] = stored
+			}
+			_ = json.NewEncoder(w).Encode([]map[string]any{item})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":"not found"}`))
+		}
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, "client.toml")
+	if err := saveConfig(cfg, ClientConfig{Server: srv.URL, Key: "secret"}); err != nil {
+		t.Fatal(err)
+	}
+	const svgInline = `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>`
+	const svgFile = `<svg viewBox="0 0 24 24"><rect width="20" height="20"/></svg>`
+	const svgStdin = `<svg viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>`
+
+	svgPath := filepath.Join(dir, "icon.svg")
+	if err := os.WriteFile(svgPath, []byte(svgFile), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. --svg 内联设置 + get 查看。
+	var out bytes.Buffer
+	if code := Run([]string{"--config", cfg, "space", "icon", "set", "--space", testSpace, "--svg", svgInline}, &out); code != exitOK {
+		t.Fatalf("inline set 失败：%s", out.String())
+	}
+	out.Reset()
+	if code := Run([]string{"--config", cfg, "space", "icon", "get", "--space", testSpace}, &out); code != exitOK {
+		t.Fatalf("get 失败：%s", out.String())
+	}
+	if !strings.Contains(out.String(), `"hasIcon": true`) || !strings.Contains(out.String(), "circle") {
+		t.Fatalf("get 输出不对：%s", out.String())
+	}
+
+	// 2. --file 从文件设置。
+	out.Reset()
+	if code := Run([]string{"--config", cfg, "space", "icon", "set", "--space", testSpace, "--file", svgPath}, &out); code != exitOK {
+		t.Fatalf("file set 失败：%s", out.String())
+	}
+	if stored != svgFile {
+		t.Fatalf("--file 未提交预期内容：%s", stored)
+	}
+
+	// 3. --stdin 从标准输入设置。
+	out.Reset()
+	if code := runWithStdin([]string{"--config", cfg, "space", "icon", "set", "--space", testSpace, "--stdin"}, strings.NewReader(svgStdin), &out); code != exitOK {
+		t.Fatalf("stdin set 失败：%s", out.String())
+	}
+	if stored != svgStdin {
+		t.Fatalf("--stdin 未提交预期内容：%s", stored)
+	}
+
+	// 4. clear 清除图标。
+	out.Reset()
+	if code := Run([]string{"--config", cfg, "space", "icon", "clear", "--space", testSpace}, &out); code != exitOK {
+		t.Fatalf("clear 失败：%s", out.String())
+	}
+	if stored != "" {
+		t.Fatalf("clear 后应清空：%s", stored)
+	}
+
+	// 5. 缺少或多选输入源必须拒绝。
+	out.Reset()
+	if code := Run([]string{"--config", cfg, "space", "icon", "set", "--space", testSpace}, &out); code != exitFailed {
+		t.Fatalf("无输入源应失败：%s", out.String())
+	}
+	out.Reset()
+	if code := Run([]string{"--config", cfg, "space", "icon", "set", "--space", testSpace, "--svg", svgInline, "--file", svgPath}, &out); code != exitFailed {
+		t.Fatalf("同时指定多个输入源应失败：%s", out.String())
 	}
 }

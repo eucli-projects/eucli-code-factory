@@ -13,6 +13,7 @@ export type SpaceItemProps = {
   draggable: boolean
   onOpen: () => void
   onChanged: () => void
+  onEditIcon: () => void
 }
 
 export type SpaceItemState = {

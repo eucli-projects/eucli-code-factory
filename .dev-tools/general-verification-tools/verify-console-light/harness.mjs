@@ -118,6 +118,15 @@ async function supervise() {
 
   const registration = await cli.json(['space', 'register', spaceDir])
   const ordinaryReg = await cli.json(['space', 'register', ordinaryDir])
+  await cli.json([
+    'space',
+    'icon',
+    'set',
+    '--space',
+    registration.id,
+    '--svg',
+    '<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#1f5f4f"/><circle cx="16" cy="16" r="7" fill="#f6f4ef"/></svg>',
+  ])
 
   const consoleData = path.join(ctx.dataDir, 'console')
   const consoleStack = await startConsoleStack({
@@ -266,6 +275,80 @@ async function verify() {
         label: '卡片菜单收起',
       })
 
+      // 校验自定义 SVG 图标（CLI 写入）与默认占位图标在卡片视图正常渲染且图片不干扰拖拽。
+      const cardIconCheck = await page.waitForFunction(
+        `(() => {
+          const customImg = document.querySelector('.cc-card[data-space-id="${state.spaceId}"] .cc-space-icon--custom .cc-space-icon__img');
+          const defaultTile = document.querySelector('.cc-card[data-space-id="${state.ordinaryId}"] .cc-space-icon--default .cc-space-icon__monogram');
+          if (!customImg || !defaultTile) return null;
+          if (!customImg.complete || customImg.naturalWidth <= 0) return null;
+          return {
+            src: customImg.getAttribute('src') || '',
+            draggable: customImg.draggable,
+            monogram: (defaultTile.textContent || '').trim(),
+          };
+        })()`,
+        { timeoutMs: 15_000, label: '卡片视图自定义 SVG 图标加载完成且默认占位图标可见' },
+      )
+      assert.ok(cardIconCheck.src.startsWith('data:image/svg+xml;charset=utf-8,'), '自定义图标必须经 SVG Data URI 沙箱渲染')
+      assert.equal(cardIconCheck.draggable, false, 'SVG 图标 img 必须关闭原生 draggable 以免干扰拖拽排序')
+      assert.ok(cardIconCheck.monogram.length >= 1, '未设置图标的仓库应展示默认占位字母印记')
+
+      // 校验桌面端「设置图标」弹窗：非法脚本即时拦截、合法 SVG 实时预览并持久化保存、恢复默认图标。
+      await page.clickSelector(`.cc-card[data-space-id="${state.ordinaryId}"] .cc-menu__trigger`)
+      await page.clickByText('.cc-menu__item', '设置图标')
+      await page.waitForFunction('Boolean(document.querySelector("#cc-space-icon-svg"))', {
+        timeoutMs: 10_000,
+        label: '打开设置图标弹窗',
+      })
+      await page.setTextareaValue('#cc-space-icon-svg', '<svg viewBox="0 0 16 16"><script>alert(1)</script></svg>')
+      await page.waitForFunction('Boolean(document.querySelector(".cc-icon-dialog__warn"))', {
+        timeoutMs: 10_000,
+        label: '含 script 的 SVG 弹出即时拦截提示',
+      })
+      const saveDisabledOnBad = await page.evaluate(
+        `Boolean([...document.querySelectorAll('.cc-dialog__footer button')].find(b => b.textContent?.includes('保存图标'))?.disabled)`,
+      )
+      assert.equal(saveDisabledOnBad, true, '非法 SVG 时保存按钮必须禁用')
+
+      await page.setTextareaValue(
+        '#cc-space-icon-svg',
+        '<svg viewBox="0 0 32 32"><polygon points="16,4 28,28 4,28" fill="#d08a2c"/></svg>',
+      )
+      await page.waitForFunction('Boolean(document.querySelector(".cc-icon-dialog__ok"))', {
+        timeoutMs: 10_000,
+        label: '合法 SVG 预览就绪',
+      })
+      await page.clickByText('.cc-dialog__footer button', '保存图标')
+      await page.waitForFunction('!document.querySelector("#cc-space-icon-svg")', {
+        timeoutMs: 15_000,
+        label: '保存自定义图标并关闭弹窗',
+      })
+      await page.waitForFunction(
+        `Boolean(document.querySelector('.cc-card[data-space-id="${state.ordinaryId}"] .cc-space-icon--custom .cc-space-icon__img'))`,
+        { timeoutMs: 15_000, label: '保存后普通仓库卡片切换为自定义 SVG 图标' },
+      )
+      await page.navigate(`${baseUrl}/`, { timeoutMs: 45_000 })
+      await page.waitForFunction(
+        `Boolean(document.querySelector('.cc-card[data-space-id="${state.ordinaryId}"] .cc-space-icon--custom .cc-space-icon__img'))`,
+        { timeoutMs: 30_000, label: '刷新后桌面端保存的 SVG 图标保持持久化' },
+      )
+      await page.clickSelector(`.cc-card[data-space-id="${state.ordinaryId}"] .cc-menu__trigger`)
+      await page.clickByText('.cc-menu__item', '设置图标')
+      await page.waitForFunction('Boolean(document.querySelector("#cc-space-icon-svg"))', {
+        timeoutMs: 10_000,
+        label: '再次打开设置图标弹窗准备恢复默认',
+      })
+      await page.clickByText('.cc-dialog__footer button', '恢复默认图标')
+      await page.waitForFunction('!document.querySelector("#cc-space-icon-svg")', {
+        timeoutMs: 15_000,
+        label: '恢复默认图标并关闭弹窗',
+      })
+      await page.waitForFunction(
+        `Boolean(document.querySelector('.cc-card[data-space-id="${state.ordinaryId}"] .cc-space-icon--default'))`,
+        { timeoutMs: 15_000, label: '恢复默认后卡片重新展示占位图标' },
+      )
+
       // 卡片视图真实鼠标拖拽排序：将第 2 张拖到第 1 张位置并核验刷新后持久化。
       const cardOrderExpr = `[...document.querySelectorAll('.cc-card')].map(n => n.getAttribute('data-space-id'))`
       assert.deepEqual(await page.evaluate(cardOrderExpr), [state.spaceId, state.ordinaryId])
@@ -292,6 +375,11 @@ async function verify() {
       )
       const rowHeight = await page.evaluate(`document.querySelector('.cc-space-row')?.getBoundingClientRect().height ?? 0`)
       assert.ok(rowHeight >= 54, `列表行高应达到约 1.4 倍（>=54px），实际 ${rowHeight}px`)
+      const rowIconOk = await page.waitForFunction(
+        `Boolean(document.querySelector('.cc-space-row[data-space-id="${state.spaceId}"] .cc-space-icon--custom .cc-space-icon__img') && document.querySelector('.cc-space-row[data-space-id="${state.ordinaryId}"] .cc-space-icon--default'))`,
+        { timeoutMs: 15_000, label: '列表视图左侧同步渲染自定义图标与默认占位图标' },
+      )
+      assert.equal(rowIconOk, true)
       await page.dragBetween(
         `.cc-space-row[data-space-id="${state.spaceId}"]`,
         `.cc-space-row[data-space-id="${state.ordinaryId}"]`,
@@ -341,6 +429,10 @@ async function verify() {
         timeoutMs: 30_000,
         label: '默认展示文件标签页',
       })
+      await page.waitForFunction(
+        'Boolean(document.querySelector(".cc-space__bar .cc-space-icon--custom .cc-space-icon__img"))',
+        { timeoutMs: 15_000, label: '空间详情页头部渲染自定义 SVG 图标' },
+      )
       reporter.fact('tabs', { tabLabels, activeTab: activeTab?.trim() })
     })
 

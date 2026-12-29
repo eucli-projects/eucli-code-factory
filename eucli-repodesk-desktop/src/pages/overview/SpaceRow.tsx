@@ -3,6 +3,7 @@ import { Badge } from '../../ui/Badge.tsx'
 import { Menu } from '../../ui/Menu.tsx'
 import { Mono } from '../../ui/Mono.tsx'
 import { formatModifiedDate } from './overviewModel.ts'
+import { SpaceIcon } from './SpaceIcon.tsx'
 import {
   STOP_ITEM_BUBBLE,
   type SpaceItemProps,
@@ -11,9 +12,9 @@ import {
   useSpaceItemState,
 } from './useSpaceItem.ts'
 
-/** SpaceRow 是紧凑列表视图下的单行仓库条目：整行可点击进入，支持 @dnd-kit 指针拖拽排序。 */
+/** SpaceRow 是紧凑列表视图下的单行仓库条目：左侧展示图标，整行可点击进入，支持 @dnd-kit 指针拖拽排序。 */
 export function SpaceRow(props: SpaceItemProps): JSX.Element {
-  const { space, draggable, onOpen, onChanged } = props
+  const { space, draggable, onOpen, onChanged, onEditIcon } = props
   const item = useSpaceItemState(space, onChanged)
   const sortable = useSortableSpaceItem(space.id, draggable, onOpen)
   const bad = item.problemCount > 0 || Boolean(item.statusError)
@@ -32,6 +33,8 @@ export function SpaceRow(props: SpaceItemProps): JSX.Element {
           ⋮⋮
         </span>
       ) : null}
+
+      <SpaceIcon iconSvg={space.iconSvg} root={space.root} size="row" />
 
       <div className="cc-space-row__main">
         <span className="cc-space-row__identity">
@@ -57,7 +60,12 @@ export function SpaceRow(props: SpaceItemProps): JSX.Element {
       </div>
 
       <div {...STOP_ITEM_BUBBLE}>
-        <Menu items={[{ label: '取消登记', onSelect: item.unregister, danger: true }]} />
+        <Menu
+          items={[
+            { label: '设置图标', onSelect: onEditIcon },
+            { label: '取消登记', onSelect: item.unregister, danger: true },
+          ]}
+        />
       </div>
     </div>
   )
