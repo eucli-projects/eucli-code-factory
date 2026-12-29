@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::fw_window::{apply_control_action, FwWindowState};
 
-pub(crate) const APP_ID: &str = "eucli-repodesk";
+pub(crate) const APP_ID: &str = "eucli-code-factory-console";
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

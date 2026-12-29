@@ -126,7 +126,7 @@ fn is_valid_instance(value: &str) -> bool {
 mod tests {
     use super::*;
 
-    const BASE: &str = "com.fastwindow.euclirepodesk";
+    const BASE: &str = "com.fastwindow.euclicodefactoryconsole";
 
     #[test]
     fn missing_file_means_default_launch() {
@@ -142,7 +142,7 @@ mod tests {
         let config = parse(r#"{ "instance": "010-gitview", "devServerPort": 20004 }"#).unwrap();
         assert_eq!(
             config.desktop_identifier(BASE),
-            "com.fastwindow.euclirepodesk.010-gitview"
+            "com.fastwindow.euclicodefactoryconsole.010-gitview"
         );
     }
 

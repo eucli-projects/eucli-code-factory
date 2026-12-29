@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
 
-const CONFIG_FILE: &str = "eucli-repodesk-settings.json";
+const CONFIG_FILE: &str = "eucli-code-factory-console-settings.json";
 const WRITE_TEST_FILE: &str = ".fw-repodesk-write-test";
 
 #[derive(Clone, Serialize)]
@@ -35,13 +35,7 @@ pub(crate) fn resolve_data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String
         return Ok(configured);
     }
     // 用户在界面里选的优先；没选时用启动配置给的实例根目录；都没有才用程序旁边。
-    let launch = crate::launch_config::current();
-    let data_dir = launch.instance_root()?;
-    if launch.data_dir_override().is_none() {
-        let exe_dir = crate::app_layout::current_exe_dir()?;
-        crate::legacy_migration::migrate_fastwindow_app_data_if_needed(&exe_dir, &data_dir)?;
-    }
-    Ok(data_dir)
+    crate::launch_config::current().instance_root()
 }
 
 pub(crate) fn data_dir_status(
@@ -101,8 +95,6 @@ pub(crate) fn ensure_writable_dir(path: &Path) -> Result<(), String> {
 
 fn load_settings(app: &tauri::AppHandle) -> Result<ShellSettings, String> {
     let path = settings_path(app)?;
-    let legacy = crate::legacy_migration::legacy_settings_path(&path);
-    crate::legacy_migration::migrate_settings_if_needed(&path, legacy.as_deref())?;
     if !path.is_file() {
         return Ok(ShellSettings::default());
     }

@@ -1,6 +1,6 @@
 {
   "type": "desktop-app",
-  "id": "eucli-repodesk",
+  "id": "eucli-code-factory-console",
   "name": "eucli-repodesk",
   "description": "多分支仓库登记与只读 Git 查看桌面客户端（内置 eucli-rdd 服务器与只读 Git 视图引擎，并支持切换外部服务器）",
   "versionSource": "src-tauri/tauri.conf.json",

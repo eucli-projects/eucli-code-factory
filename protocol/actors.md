@@ -57,7 +57,7 @@ RepoDesk 不向任何已登记的目标开发空间或 Git 仓库写入配置文
 
 ## 三、客户端 `eucli-rd`
 
-- 本地配置（默认落在用户配置目录 `eucli-repodesk/client.toml`；首次启动且未显式传入 `--config` 时，若旧版 `eucli-code-factory/client.toml` 存在则非破坏性自动迁移）：
+- 本地配置（默认落在用户配置目录 `eucli-repodesk/client.toml`）：
   - `eucli-rd client set server <地址>` / `eucli-rd client set key <Key>` / `eucli-rd client show`（Key 打码）
 - 连接与登记：
   - `eucli-rd ping`
@@ -74,7 +74,7 @@ RepoDesk 不向任何已登记的目标开发空间或 Git 仓库写入配置文
 ## 四、桌面客户端 `eucli-repodesk`
 
 - 代码与 `eucli-rdd` 保持解耦：桌面端本地 Go 桥接进程只通过标准 HTTP + OpenAPI 契约与 `eucli-rdd` 通信，不直接引用服务端内部业务包。
-- 旧版数据兼容：首次以默认布局启动且尚未生成新版配置或数据时，自动非破坏性迁移旧版 `eucli-code-factory-console` 的数据目录设置与同级应用数据（`connection.toml` 与 `server/`，不复制浏览器内核缓存），保留旧版目录不动，且绝不干扰显式指定的数据目录。
+- 商店更新与目录边界：沿用原 FastWindow 商店稳定应用 ID（`eucli-code-factory-console`）原地发布 `eucli-repodesk` 新版本，商店更新仅替换 `package/`，完整保留应用自身 `data/`；应用严格只读写自身数据目录，绝不跨目录探测或访问其他应用目录。
 - 连接模式支持两种形态并持久化在应用数据目录的 `connection.toml` 中：
   - `mode = "builtin"`（无配置文件且同目录存在随包 `eucli-rdd` 时的默认模式）：自动启动并直连随包内置服务器，无需手工填写地址与 Key。
   - `mode = "external"`（兼容旧版不含 `mode` 但有 `server`+`key` 的 `connection.toml`）：连接用户指定的外部/远程独立 `eucli-rdd` 服务；切到外部模式时自动停止内置服务器。

@@ -63,11 +63,7 @@ const (
 
 // Run 执行一条命令并返回退出码。
 func Run(args []string, stdout io.Writer) int {
-	return runWithConfigBaseDir(args, stdout, os.UserConfigDir)
-}
-
-func runWithConfigBaseDir(args []string, stdout io.Writer, configBaseDir func() (string, error)) int {
-	r := &runner{out: stdout, configBaseDir: configBaseDir}
+	r := &runner{out: stdout}
 	code, err := r.run(args)
 	if err != nil {
 		r.print(map[string]string{"status": "failed", "reason": err.Error()})
@@ -77,11 +73,8 @@ func runWithConfigBaseDir(args []string, stdout io.Writer, configBaseDir func() 
 }
 
 type runner struct {
-	out              io.Writer
-	configBaseDir    func() (string, error)
-	configPath       string
-	legacyConfigPath string
-	explicitConfig   bool
+	out        io.Writer
+	configPath string
 }
 
 func (r *runner) print(v any) {
@@ -94,19 +87,9 @@ func (r *runner) print(v any) {
 func (r *runner) run(args []string) (int, error) {
 	global := flag.NewFlagSet("eucli-rd", flag.ContinueOnError)
 	global.SetOutput(io.Discard)
-	global.StringVar(&r.configPath, "config", "", "客户端配置文件")
+	global.StringVar(&r.configPath, "config", defaultConfigPath(), "客户端配置文件")
 	if err := global.Parse(args); err != nil {
 		return 0, fmt.Errorf("%w\n%s", err, usage)
-	}
-	global.Visit(func(f *flag.Flag) {
-		if f.Name == "config" {
-			r.explicitConfig = true
-		}
-	})
-	if !r.explicitConfig && r.configBaseDir != nil {
-		if baseDir, err := r.configBaseDir(); err == nil {
-			r.configPath, r.legacyConfigPath = defaultConfigPathsIn(baseDir)
-		}
 	}
 	rest := global.Args()
 	if len(rest) == 0 {
@@ -171,17 +154,8 @@ func flags(name string, args []string, minArgs, maxArgs int, define func(*flag.F
 	return pos, nil
 }
 
-func (r *runner) loadConfig() (ClientConfig, error) {
-	if !r.explicitConfig && r.legacyConfigPath != "" {
-		if _, err := migrateLegacyConfig(r.configPath, r.legacyConfigPath); err != nil {
-			return ClientConfig{}, err
-		}
-	}
-	return loadConfig(r.configPath)
-}
-
 func (r *runner) client(args []string) error {
-	cfg, err := r.loadConfig()
+	cfg, err := loadConfig(r.configPath)
 	if err != nil {
 		return err
 	}
@@ -207,7 +181,7 @@ func (r *runner) client(args []string) error {
 }
 
 func (r *runner) api() (*api.ClientWithResponses, ClientConfig, error) {
-	cfg, err := r.loadConfig()
+	cfg, err := loadConfig(r.configPath)
 	if err != nil {
 		return nil, cfg, err
 	}

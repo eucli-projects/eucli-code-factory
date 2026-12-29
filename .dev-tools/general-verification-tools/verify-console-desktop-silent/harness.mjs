@@ -33,7 +33,7 @@ import {
 
 assertRepoRoot(repoRootFrom(import.meta.url))
 const STACK_STATE = 'stack-state.json'
-const DESKTOP_IDENTIFIER_BASE = 'com.fastwindow.euclirepodesk.dev'
+const DESKTOP_IDENTIFIER_BASE = 'com.fastwindow.euclicodefactoryconsole.dev'
 
 const requiredEnv = name => {
   const value = String(process.env[name] || '').trim()
