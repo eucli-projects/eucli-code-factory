@@ -7,6 +7,7 @@ import { EmptyState } from '../../../ui/EmptyState.tsx'
 import { ErrorBanner } from '../../../ui/ErrorBanner.tsx'
 import { Loading } from '../../../ui/Loading.tsx'
 import { Mono } from '../../../ui/Mono.tsx'
+import { CodeEditor } from './CodeEditor.tsx'
 import { formatBytes, splitTextLines } from './fileTreeModel.ts'
 
 export type FilePreviewPaneProps = {
@@ -14,50 +15,77 @@ export type FilePreviewPaneProps = {
   preview: FilePreview | undefined
   loading: boolean
   error: BackendError | undefined
+  editable: boolean
+  editorText: string
+  isDirty: boolean
+  diskChanged: boolean
+  saving: boolean
   onRetry: () => void
   onCopy: (text: string, label: string) => void
+  onDraftChange: (nextText: string) => void
+  onSave: () => void
+  onDiscard: () => void
 }
 
-/** FilePreviewPane 是右侧只读文件内容预览面板，支持复制路径与复制文本正文。 */
-export function FilePreviewPane(props: FilePreviewPaneProps): JSX.Element {
-  const { selectedPath, preview, loading, error, onRetry, onCopy } = props
-
+function resolvePlaceholder(props: {
+  selectedPath: string
+  preview: FilePreview | undefined
+  loading: boolean
+  error: BackendError | undefined
+  isDirty: boolean
+  onRetry: () => void
+}): JSX.Element | null {
+  const { selectedPath, preview, loading, error, isDirty, onRetry } = props
   if (!selectedPath) {
     return (
-      <div className="cc-files-preview cc-files-preview--empty">
-        <EmptyState title="选择一个文件以预览内容" detail="从左侧目录树展开文件夹并点选任意文件，全部操作严格只读。" />
-      </div>
+      <EmptyState
+        title="选择一个文件以查看或编辑"
+        detail="从左侧目录树点选磁盘文本文件即可直接编辑并按 Ctrl+S 保存；Git 快照与非文本文件保持只读。"
+      />
     )
   }
-
-  if (error) {
-    return (
-      <div className="cc-files-preview cc-files-preview--empty">
-        <ErrorBanner error={error} onRetry={onRetry} />
-      </div>
-    )
-  }
-
+  if (isDirty) return null
+  if (error) return <ErrorBanner error={error} onRetry={onRetry} />
   if (loading && (!preview || preview.path !== selectedPath)) {
-    return (
-      <div className="cc-files-preview cc-files-preview--empty">
-        <Loading text="正在读取文件内容…" />
-      </div>
-    )
+    return <Loading text="正在读取文件内容…" />
   }
-
   if (!preview) {
-    return (
-      <div className="cc-files-preview cc-files-preview--empty">
-        <EmptyState title="暂无预览内容" detail="请重新选择文件或刷新目录树。" />
-      </div>
-    )
+    return <EmptyState title="暂无预览内容" detail="请重新选择文件或刷新目录树。" />
+  }
+  return null
+}
+
+/** FilePreviewPane 是右侧文件面板：磁盘实时文本文件可直接编辑并 Ctrl+S 保存，其余类型严格只读。 */
+export function FilePreviewPane(props: FilePreviewPaneProps): JSX.Element {
+  const {
+    selectedPath,
+    preview,
+    loading,
+    error,
+    editable,
+    editorText,
+    isDirty,
+    diskChanged,
+    saving,
+    onRetry,
+    onCopy,
+    onDraftChange,
+    onSave,
+    onDiscard,
+  } = props
+
+  const placeholder = resolvePlaceholder({ selectedPath, preview, loading, error, isDirty, onRetry })
+  if (placeholder) {
+    return <div className="cc-files-preview cc-files-preview--empty">{placeholder}</div>
   }
 
-  const isText = preview.entryKind === 'file' && preview.content.kind === 'text'
-  const textValue = isText ? (preview.content.text ?? '') : ''
+  const displayPath = preview?.path ?? selectedPath
+  const fileName = displayPath.split('/').pop() ?? displayPath
+  const showEditor = editable || isDirty
+  const isReadOnlyText = preview?.entryKind === 'file' && preview.content.kind === 'text'
+  const isText = showEditor || isReadOnlyText
+  const textValue = showEditor ? editorText : (preview?.content.text ?? '')
   const lines = isText ? splitTextLines(textValue) : []
-  const fileName = preview.path.split('/').pop() ?? preview.path
 
   return (
     <article className="cc-files-preview">
@@ -65,35 +93,94 @@ export function FilePreviewPane(props: FilePreviewPaneProps): JSX.Element {
         <div className="cc-files-preview__title-group">
           <div className="cc-inline">
             <h2 className="cc-files-preview__name">{fileName}</h2>
-            <Badge tone={preview.source === 'disk' ? 'ok' : 'neutral'}>
-              {preview.source === 'disk' ? '磁盘实时' : `Git 快照 · ${shortCommit(preview.commit)}`}
-            </Badge>
+            <PreviewBadges preview={preview} isDirty={isDirty} diskChanged={diskChanged} />
           </div>
           <div className="cc-files-preview__meta">
-            <Mono>{preview.path}</Mono>
-            {preview.size !== undefined ? <span>{formatBytes(preview.size)}</span> : null}
+            <Mono>{displayPath}</Mono>
+            {preview?.size !== undefined ? <span>{formatBytes(preview.size)}</span> : null}
             {isText ? <span>{lines.length} 行</span> : null}
+            {showEditor ? <span className="cc-files-preview__shortcut">Ctrl+S 保存</span> : null}
           </div>
         </div>
-        <div className="cc-files-preview__actions">
-          <Button variant="secondary" onClick={() => onCopy(preview.path, '路径')}>
-            复制路径
-          </Button>
-          {isText ? (
-            <Button variant="secondary" onClick={() => onCopy(textValue, '内容')}>
-              复制内容
-            </Button>
-          ) : null}
-        </div>
+        <PreviewActions
+          path={displayPath}
+          isText={isText}
+          textValue={textValue}
+          isDirty={isDirty}
+          diskChanged={diskChanged}
+          saving={saving}
+          onCopy={onCopy}
+          onSave={onSave}
+          onDiscard={onDiscard}
+        />
       </header>
       <div className="cc-files-preview__body">
-        <PreviewBody preview={preview} lines={lines} onCopy={onCopy} />
+        {showEditor ? (
+          <CodeEditor value={editorText} disabled={saving} onChange={onDraftChange} onSave={onSave} />
+        ) : preview ? (
+          <ReadOnlyPreviewBody preview={preview} lines={lines} onCopy={onCopy} />
+        ) : null}
       </div>
     </article>
   )
 }
 
-function PreviewBody(props: {
+function PreviewBadges(props: {
+  preview: FilePreview | undefined
+  isDirty: boolean
+  diskChanged: boolean
+}): JSX.Element {
+  const { preview, isDirty, diskChanged } = props
+  return (
+    <>
+      {preview ? (
+        <Badge tone={preview.source === 'disk' ? 'ok' : 'neutral'}>
+          {preview.source === 'disk' ? '磁盘实时' : `Git 快照 · ${shortCommit(preview.commit)}`}
+        </Badge>
+      ) : null}
+      {isDirty ? <Badge tone="warn">未保存</Badge> : null}
+      {isDirty && diskChanged ? <Badge tone="bad">磁盘已有外部改动</Badge> : null}
+    </>
+  )
+}
+
+function PreviewActions(props: {
+  path: string
+  isText: boolean
+  textValue: string
+  isDirty: boolean
+  diskChanged: boolean
+  saving: boolean
+  onCopy: (text: string, label: string) => void
+  onSave: () => void
+  onDiscard: () => void
+}): JSX.Element {
+  const { path, isText, textValue, isDirty, diskChanged, saving, onCopy, onSave, onDiscard } = props
+  return (
+    <div className="cc-files-preview__actions">
+      {isDirty ? (
+        <>
+          <Button variant="secondary" onClick={onDiscard} disabled={saving}>
+            撤销修改
+          </Button>
+          <Button variant="primary" onClick={onSave} disabled={saving}>
+            {saving ? '正在保存…' : diskChanged ? '保存并对比' : '保存'}
+          </Button>
+        </>
+      ) : null}
+      <Button variant="secondary" onClick={() => onCopy(path, '路径')}>
+        复制路径
+      </Button>
+      {isText ? (
+        <Button variant="secondary" onClick={() => onCopy(textValue, '内容')}>
+          复制内容
+        </Button>
+      ) : null}
+    </div>
+  )
+}
+
+function ReadOnlyPreviewBody(props: {
   preview: FilePreview
   lines: string[]
   onCopy: (text: string, label: string) => void
@@ -143,7 +230,7 @@ function PreviewBody(props: {
       return (
         <EmptyState
           title="二进制文件"
-          detail={`文件大小 ${formatBytes(preview.content.size ?? preview.size)}，暂不支持文本预览。`}
+          detail={`文件大小 ${formatBytes(preview.content.size ?? preview.size)}，暂不支持文本预览与编辑。`}
         />
       )
     case 'tooLarge':

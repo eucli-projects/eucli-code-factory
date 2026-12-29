@@ -91,6 +91,8 @@ func TestFileViewMethodsForwardRequestsAndValidateParams(t *testing.T) {
 		{"files.content", map[string]any{"space": "sp1", "path": "a.txt"}},
 		{"files.changes", map[string]any{"scope": "space"}},
 		{"files.changes", map[string]any{"space": "sp1"}},
+		{"files.save", map[string]any{"space": "sp1", "scope": "space", "path": "a.txt"}},
+		{"files.save", map[string]any{"space": "sp1", "scope": "space", "content": "hi"}},
 	} {
 		if _, err := callJSON(t, s, tc.method, tc.params); ErrorCode(err) != "bad-params" {
 			t.Errorf("%s(%v) 应返回 bad-params，实际 %s：%v", tc.method, tc.params, ErrorCode(err), err)
@@ -101,5 +103,49 @@ func TestFileViewMethodsForwardRequestsAndValidateParams(t *testing.T) {
 	unconfigured := newTestService(t)
 	if _, err := unconfigured.Call(context.Background(), "files.tree", []byte(`{"space":"sp1","scope":"space"}`)); ErrorCode(err) != "not-configured" {
 		t.Fatalf("未配置时应为 not-configured：%v", err)
+	}
+}
+
+func TestFileSaveMethodHandles200And409(t *testing.T) {
+	f := newFakeServer(t)
+	const savedBody = `{"status":"saved","file":{"scope":"space","source":"disk","path":"README.md","entryKind":"file","size":4,"contentHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","content":{"kind":"text","text":"next","size":4}}}`
+	const conflictBody = `{"status":"conflict","conflict":{"diskState":"diskModified","diskContent":"disk-newer","diskHash":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","diskSize":10}}`
+	f.handle("/v1/spaces/sp-ok/files/content", http.StatusOK, savedBody)
+	f.handle("/v1/spaces/sp-conflict/files/content", http.StatusConflict, conflictBody)
+
+	s := newTestService(t)
+	saveConn(t, s, f.srv.URL, "secretkey1234")
+
+	nextText := "next"
+	savedRes, err := callJSON(t, s, "files.save", filesSaveParams{
+		Space:        "sp-ok",
+		Scope:        "space",
+		Path:         "README.md",
+		Content:      &nextText,
+		ExpectedHash: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := f.last(t)
+	if req.Method != http.MethodPut || req.Path != "/v1/spaces/sp-ok/files/content" {
+		t.Fatalf("files.save 路径或方法不对：%s %s", req.Method, req.Path)
+	}
+	if !sameJSON(t, savedRes, savedBody) {
+		t.Fatalf("files.save 200 返回体不对：%s", savedRes)
+	}
+
+	conflictRes, err := callJSON(t, s, "files.save", filesSaveParams{
+		Space:        "sp-conflict",
+		Scope:        "space",
+		Path:         "README.md",
+		Content:      &nextText,
+		ExpectedHash: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+	})
+	if err != nil {
+		t.Fatalf("files.save 409 冲突应作为结构化结果返回，而非报错：%v", err)
+	}
+	if !sameJSON(t, conflictRes, conflictBody) {
+		t.Fatalf("files.save 409 返回体不对：%s", conflictRes)
 	}
 }

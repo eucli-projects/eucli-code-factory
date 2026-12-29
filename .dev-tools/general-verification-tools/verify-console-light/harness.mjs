@@ -529,7 +529,7 @@ async function verify() {
       reporter.fact('tabs', { tabLabels, activeTab: activeTab?.trim() })
     })
 
-    await reporter.step('3/6 只读文件目录树与预览（空间根目录、工作树与未检出分支快照）', async () => {
+    await reporter.step('3/6 文件目录树、编辑与 Ctrl+S 保存及外部修改冲突二选一', async () => {
       await page.waitForFunction(
         '[...document.querySelectorAll(".cc-files-tree__name")].some(node => node.textContent === "worktrees")',
         { timeoutMs: 30_000, label: '空间根目录列出 worktrees' },
@@ -546,14 +546,112 @@ async function verify() {
       )
       await page.clickByText('.cc-files-tree__row', 'feature.md')
       await page.waitForFunction(
-        'document.querySelector(".cc-files-code")?.textContent?.includes("演示分支")',
-        { timeoutMs: 30_000, label: '预览工作树实时文本文件' },
+        'document.querySelector(".cc-files-editor__input")?.value?.includes("演示分支")',
+        { timeoutMs: 30_000, label: '工作树实时文本文件进入可编辑代码视图' },
       )
-      // 切到未检出本地分支：应切换为 Git 快照模式。
+
+      const featureFile = path.join(state.worktree, 'notes', 'feature.md')
+      const setEditorValue = async nextValue => {
+        await page.evaluate(`(() => {
+          const el = document.querySelector('.cc-files-editor__input');
+          if (!el) throw new Error('找不到文件编辑框');
+          const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+          setter.call(el, ${JSON.stringify(nextValue)});
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+        })()`)
+      }
+      const pressCtrlS = async () => {
+        await page.evaluate(`(() => {
+          const el = document.querySelector('.cc-files-editor__input');
+          if (!el) throw new Error('找不到文件编辑框');
+          el.focus();
+          el.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true }));
+        })()`)
+      }
+
+      // 1. 直接编辑并按 Ctrl+S 保存落盘。
+      const savedText = '# 演示分支\n\n通过客户端 Ctrl+S 保存的内容。\n'
+      await setEditorValue(savedText)
+      await page.waitForFunction(
+        'document.querySelector(".cc-files-preview__head")?.textContent?.includes("未保存")',
+        { timeoutMs: 10_000, label: '编辑后显示未保存标记' },
+      )
+      await pressCtrlS()
+      await page.waitForFunction(
+        '!document.querySelector(".cc-files-preview__head")?.textContent?.includes("未保存")',
+        { timeoutMs: 15_000, label: 'Ctrl+S 保存后清除未保存标记' },
+      )
+      assert.equal(fs.readFileSync(featureFile, 'utf8'), savedText, 'Ctrl+S 保存的内容必须真实写入磁盘')
+
+      // 2. 未保存期间磁盘被外部改动：草稿不被覆盖，Ctrl+S 弹出版本对比模态窗；先测「采用磁盘版本」。
+      const draftBeforeExternal = '# 演示分支\n\n本地草稿 A（准备对比）\n'
+      const externalTextA = '# 演示分支\n\n外部程序写入的版本 A\n'
+      await setEditorValue(draftBeforeExternal)
+      await page.waitForFunction(
+        'document.querySelector(".cc-files-preview__head")?.textContent?.includes("未保存")',
+        { timeoutMs: 10_000, label: '二次编辑进入未保存态' },
+      )
+      fs.writeFileSync(featureFile, externalTextA, 'utf8')
+      await page.waitForFunction(
+        'document.querySelector(".cc-files-preview__head")?.textContent?.includes("磁盘已有外部改动")',
+        { timeoutMs: 12_000, label: '未保存期间感知外部磁盘改动' },
+      )
+      assert.equal(
+        await page.evaluate('document.querySelector(".cc-files-editor__input")?.value'),
+        draftBeforeExternal,
+        '外部改动不得覆盖用户尚未保存的本地草稿',
+      )
+      await pressCtrlS()
+      await page.waitForFunction(
+        `(() => {
+          const box = document.querySelector('.cc-file-conflict__diff');
+          if (!box) return false;
+          const collect = node => {
+            let text = node.textContent || '';
+            if (node.shadowRoot) text += collect(node.shadowRoot);
+            for (const el of node.querySelectorAll ? node.querySelectorAll('*') : []) {
+              if (el.shadowRoot) text += collect(el.shadowRoot);
+            }
+            return text;
+          };
+          const text = collect(box);
+          return text.includes('外部程序写入的版本 A') && text.includes('本地草稿 A');
+        })()`,
+        { timeoutMs: 15_000, label: '冲突模态窗左右展示磁盘最新与本地草稿差异' },
+      )
+      await page.clickByText('.cc-dialog__footer button', '采用磁盘版本')
+      await page.waitForFunction(
+        '!document.querySelector(".cc-file-conflict") && document.querySelector(".cc-files-editor__input")?.value?.includes("外部程序写入的版本 A")',
+        { timeoutMs: 15_000, label: '选择采用磁盘版本后关闭弹窗并同步为磁盘内容' },
+      )
+
+      // 3. 再次制造冲突并测试「保留我的版本并覆盖」。
+      const myFinalDraft = '# 演示分支\n\n最终保留的客户端版本 B\n'
+      const externalTextB = '# 演示分支\n\n外部程序写入的版本 B\n'
+      await setEditorValue(myFinalDraft)
+      fs.writeFileSync(featureFile, externalTextB, 'utf8')
+      await pressCtrlS()
+      await page.waitForFunction(
+        'Boolean(document.querySelector(".cc-file-conflict"))',
+        { timeoutMs: 15_000, label: '二次冲突弹出版本对比模态窗' },
+      )
+      await page.clickByText('.cc-dialog__footer button', '保留我的版本并覆盖')
+      await page.waitForFunction(
+        '!document.querySelector(".cc-file-conflict") && !document.querySelector(".cc-files-preview__head")?.textContent?.includes("未保存")',
+        { timeoutMs: 15_000, label: '选择保留我的版本并覆盖后完成保存' },
+      )
+      assert.equal(fs.readFileSync(featureFile, 'utf8'), myFinalDraft, '选择保留我的版本后磁盘应为客户端版本')
+
+      // 4. 切到未检出本地分支：应切换为严格只读 Git 快照模式。
       await page.setSelectValue('.cc-files-bar__picker select', `target:${state.uncheckedBranch}`)
       await page.waitForFunction(
         'document.querySelector(".cc-files-bar")?.textContent?.includes("Git 快照")',
         { timeoutMs: 30_000, label: '未检出分支显示 Git 快照标记' },
+      )
+      await page.clickByText('.cc-files-tree__row', 'README.md')
+      await page.waitForFunction(
+        'Boolean(document.querySelector(".cc-files-code__table")) && !document.querySelector(".cc-files-editor__input")',
+        { timeoutMs: 15_000, label: '未检出分支 Git 快照保持严格只读表格视图' },
       )
       reporter.fact('files', { branch: state.branch, uncheckedBranch: state.uncheckedBranch })
     })

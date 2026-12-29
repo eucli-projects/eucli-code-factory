@@ -6,9 +6,11 @@ import { shortCommit, spaceRootLabel } from '../../format.ts'
 import { useFileVersion, useGitData } from '../../hooks/useGitData.ts'
 import { Badge } from '../../ui/Badge.tsx'
 import { Button } from '../../ui/Button.tsx'
+import { useConfirm } from '../../ui/Confirm.tsx'
 import { EmptyState } from '../../ui/EmptyState.tsx'
 import { Mono } from '../../ui/Mono.tsx'
 import { useToast } from '../../ui/Toast.tsx'
+import { FileConflictDialog } from './files/FileConflictDialog.tsx'
 import { FilePreviewPane } from './files/FilePreviewPane.tsx'
 import { FileTreePane } from './files/FileTreePane.tsx'
 import type { DirectoryState, FileViewChoice } from './files/fileTreeModel.ts'
@@ -19,6 +21,7 @@ import {
   flattenTree,
   resolveActiveOption,
 } from './files/fileTreeModel.ts'
+import { useFileEditor } from './files/useFileEditor.ts'
 
 export type FilesTabProps = {
   space: string
@@ -26,15 +29,17 @@ export type FilesTabProps = {
   call: Call
   initialTarget?: string
   onDirectoryChanged?: () => void
+  onDirtyChange?: (dirty: boolean) => void
 }
 
 /**
- * FilesTab 提供严格只读的目录树浏览与文件预览：
- * 覆盖空间根目录、已检出工作树（实时磁盘，按需监听原地刷新）与未检出本地分支（Git 快照）。
+ * FilesTab 提供目录树浏览、实时文件预览与轻量文本编辑（Ctrl+S 保存及外部修改冲突二选一）：
+ * 覆盖空间根目录、已检出工作树（实时磁盘，按需监听原地刷新）与未检出本地分支（只读 Git 快照）。
  */
 export function FilesTab(props: FilesTabProps): JSX.Element {
-  const { space, status, call, initialTarget, onDirectoryChanged } = props
+  const { space, status, call, initialTarget, onDirectoryChanged, onDirtyChange } = props
   const toast = useToast()
+  const confirm = useConfirm()
 
   const [choice, setChoice] = React.useState<FileViewChoice>(() =>
     initialTarget ? { scope: 'target', target: initialTarget } : { scope: 'space', target: '' },
@@ -153,12 +158,56 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
     active.viewable && selectedPath !== '',
   )
 
+  const handleRefresh = React.useCallback((): void => {
+    const nextGen = ++genRef.current
+    setRefreshSeq(n => n + 1)
+    reloadExpanded(includeIgnored, nextGen, true)
+    onDirectoryChanged?.()
+  }, [includeIgnored, onDirectoryChanged, reloadExpanded])
+
+  const editor = useFileEditor({
+    space,
+    scope: active.scope,
+    target: targetArg,
+    viewValue: active.value,
+    selectedPath,
+    preview: preview.data,
+    call,
+    onPreviewSaved: saved => {
+      preview.mutate(saved)
+      handleRefresh()
+    },
+    onRefreshPreview: preview.refresh,
+    onDirectoryChanged,
+    onDirtyChange,
+  })
+
+  const runWithDirtyGuard = (action: () => void): void => {
+    if (!editor.isDirty) {
+      action()
+      return
+    }
+    void confirm({
+      title: '放弃未保存的改动？',
+      message: `文件 ${selectedPath} 还有未保存的编辑内容，切换后将丢弃这些改动。`,
+      confirmLabel: '放弃并切换',
+      danger: true,
+    }).then(ok => {
+      if (!ok) return
+      editor.resetEditor()
+      action()
+    })
+  }
+
   const handleSelectView = (value: string): void => {
-    genRef.current += 1
-    setChoice(decodeViewChoice(value))
-    setSelectedPath('')
-    setExpanded(new Set())
-    setSubDirs(new Map())
+    if (value === active.value) return
+    runWithDirtyGuard(() => {
+      genRef.current += 1
+      setChoice(decodeViewChoice(value))
+      setSelectedPath('')
+      setExpanded(new Set())
+      setSubDirs(new Map())
+    })
   }
 
   const handleToggleIgnored = (nextValue: boolean): void => {
@@ -167,16 +216,10 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
     reloadExpanded(nextValue, nextGen)
   }
 
-  const handleRefresh = (): void => {
-    const nextGen = ++genRef.current
-    setRefreshSeq(n => n + 1)
-    reloadExpanded(includeIgnored, nextGen, true)
-    onDirectoryChanged?.()
-  }
-
   const handleSelectEntry = (entry: FileEntry): void => {
     if (entry.kind !== 'dir') {
-      setSelectedPath(entry.path)
+      if (entry.path === selectedPath) return
+      runWithDirtyGuard(() => setSelectedPath(entry.path))
       return
     }
     const isOpen = expanded.has(entry.path)
@@ -205,6 +248,13 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
       .catch(err => toast.error(err, `复制${label}失败`))
   }
 
+  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return
+    if (!editor.editable && !editor.isDirty) return
+    event.preventDefault()
+    if (editor.isDirty) editor.handleSave()
+  }
+
   const rootEntries = rootTree.data?.entries ?? []
   const rootHiddenCount = rootTree.data?.hiddenIgnoredCount ?? 0
   const flatNodes = React.useMemo(
@@ -215,7 +265,7 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
   const snapshotCommit = rootTree.data?.commit
 
   return (
-    <div className="cc-files-tab">
+    <div className="cc-files-tab" tabIndex={-1} onKeyDown={handleTabKeyDown}>
       <FilesToolbar
         status={status}
         options={options}
@@ -259,12 +309,32 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
               preview={preview.data}
               loading={preview.loading}
               error={preview.error}
+              editable={editor.editable}
+              editorText={editor.editorText}
+              isDirty={editor.isDirty}
+              diskChanged={editor.diskChanged}
+              saving={editor.saving}
               onRetry={preview.refresh}
               onCopy={handleCopy}
+              onDraftChange={editor.handleDraftChange}
+              onSave={editor.handleSave}
+              onDiscard={editor.handleDiscard}
             />
           </section>
         </div>
       )}
+
+      {editor.conflict ? (
+        <FileConflictDialog
+          path={editor.conflict.path}
+          myContent={editor.conflict.myContent}
+          conflict={editor.conflict.conflict}
+          resolving={editor.saving}
+          onUseDisk={editor.handleUseDisk}
+          onKeepMine={editor.handleKeepMine}
+          onCancel={editor.handleCancelConflict}
+        />
+      ) : null}
     </div>
   )
 }

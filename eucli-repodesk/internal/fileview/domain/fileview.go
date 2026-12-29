@@ -4,6 +4,8 @@ package domain
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"sort"
 	"strings"
@@ -89,7 +91,7 @@ type TreeListing struct {
 	Entries            []Entry
 }
 
-// FilePreview 是单个路径的只读预览结果。
+// FilePreview 是单个路径的预览结果。
 type FilePreview struct {
 	Scope           Scope
 	Target          string
@@ -98,9 +100,53 @@ type FilePreview struct {
 	Path            string
 	EntryKind       PreviewEntryKind
 	Size            *int64
+	ContentHash     string
 	LinkTarget      string
 	SubmoduleCommit string
 	Content         Content
+}
+
+// SaveStatus 表示保存文件的领域终态：成功落盘，或与磁盘最新版本发生冲突。
+type SaveStatus string
+
+const (
+	SaveStatusSaved    SaveStatus = "saved"
+	SaveStatusConflict SaveStatus = "conflict"
+)
+
+// ConflictDiskState 描述保存冲突时磁盘上的真实状态。
+type ConflictDiskState string
+
+const (
+	ConflictDiskModified ConflictDiskState = "diskModified"
+	ConflictDiskDeleted  ConflictDiskState = "diskDeleted"
+	ConflictDiskBinary   ConflictDiskState = "diskBinary"
+	ConflictDiskTooLarge ConflictDiskState = "diskTooLarge"
+)
+
+// SaveConflict 携带冲突发生时磁盘上的最新快照，供用户与本地未保存草稿对比二选一。
+type SaveConflict struct {
+	DiskState   ConflictDiskState
+	DiskContent string
+	DiskHash    string
+	DiskSize    *int64
+}
+
+// SaveOutcome 是保存文件的显式结果模型：要么成功并返回最新 FilePreview，要么冲突并返回磁盘现状。
+type SaveOutcome struct {
+	Status   SaveStatus
+	File     *FilePreview
+	Conflict *SaveConflict
+}
+
+// SaveRequest 是保存实时磁盘文本文件的输入契约。
+type SaveRequest struct {
+	Scope        Scope
+	Target       string
+	Path         string
+	Content      string
+	ExpectedHash string
+	Force        bool
 }
 
 // Target 是文件视图所需的分支/工作树目标描述。
@@ -272,6 +318,55 @@ func ClassifyContent(data []byte) Content {
 		return Content{Kind: ContentBinary, Size: size}
 	}
 	return Content{Kind: ContentText, Text: strings.ToValidUTF8(string(data), "\uFFFD"), Size: size}
+}
+
+// HashBytes 计算文件原始字节的 SHA-256 小写十六进制指纹，作为乐观并发冲突检测的单一事实源。
+func HashBytes(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+// ValidateWritablePath 校验待写入路径：必须满足 CleanRelPath，且严禁写入任何 .git 内部元数据路径。
+func ValidateWritablePath(raw string) (string, error) {
+	cleaned, err := CleanRelPath(raw, false)
+	if err != nil {
+		return "", err
+	}
+	for _, seg := range strings.Split(cleaned, "/") {
+		if seg == ".git" {
+			return "", fmt.Errorf("拒绝写入 Git 内部目录 .git 下的路径 %q", cleaned)
+		}
+	}
+	return cleaned, nil
+}
+
+// ValidateSaveContent 校验待保存文本正文：不超过 2 MiB 且不含 NUL 字节，避免把二进制数据写入文本接口。
+func ValidateSaveContent(content string) ([]byte, error) {
+	if int64(len(content)) > MaxPreviewBytes {
+		return nil, fmt.Errorf("文件内容超过 %d 字节上限，拒绝保存", MaxPreviewBytes)
+	}
+	if strings.IndexByte(content, 0) >= 0 {
+		return nil, fmt.Errorf("文件内容包含空字节（NUL），不能按文本保存")
+	}
+	return []byte(content), nil
+}
+
+// ValidateSavePrecondition 校验并发保护前提：非强制保存时必须提供合法的 64 位小写 SHA-256 指纹。
+func ValidateSavePrecondition(expectedHash string, force bool) error {
+	if force {
+		return nil
+	}
+	if len(expectedHash) != sha256.Size*2 {
+		return fmt.Errorf("缺少或非法的 expectedHash：非强制保存必须携带原文件 SHA-256 指纹")
+	}
+	for i := 0; i < len(expectedHash); i++ {
+		c := expectedHash[i]
+		isHex := (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')
+		if !isHex {
+			return fmt.Errorf("expectedHash %q 不是合法的小写十六进制 SHA-256 指纹", expectedHash)
+		}
+	}
+	return nil
 }
 
 // FindTarget 按名称精确查找目标。

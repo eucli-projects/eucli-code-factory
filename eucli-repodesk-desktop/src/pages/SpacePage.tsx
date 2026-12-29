@@ -6,6 +6,7 @@ import { spaceKindLabel, spaceName } from '../format.ts'
 import { POLL, usePolling } from '../hooks/usePolling.ts'
 import { Badge } from '../ui/Badge.tsx'
 import { Button } from '../ui/Button.tsx'
+import { useConfirm } from '../ui/Confirm.tsx'
 import { ErrorBanner } from '../ui/ErrorBanner.tsx'
 import { Loading } from '../ui/Loading.tsx'
 import { Tabs } from '../ui/Tabs.tsx'
@@ -27,6 +28,8 @@ export type SpacePageProps = {
 export function SpacePage(props: SpacePageProps): JSX.Element {
   const { spaceId, tab, initialTarget, onTabChange, onBack, onTitle } = props
   const call = useCall()
+  const confirm = useConfirm()
+  const [filesDirty, setFilesDirty] = React.useState(false)
 
   const status = usePolling(
     () => call('spaces.status', { space: spaceId }),
@@ -46,10 +49,27 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
   const targetsHint = buildTargetsHint(branches)
   const tabItems = buildSpaceTabs(isFolder, branches.length)
 
+  const guardLeaveFiles = (action: () => void): void => {
+    if (effectiveTab !== 'files' || !filesDirty) {
+      action()
+      return
+    }
+    void confirm({
+      title: '放弃未保存的文件改动？',
+      message: '当前文件标签页还有未保存的编辑内容，离开后将丢弃这些改动。',
+      confirmLabel: '放弃并离开',
+      danger: true,
+    }).then(ok => {
+      if (!ok) return
+      setFilesDirty(false)
+      action()
+    })
+  }
+
   return (
     <section className="cc-page cc-page--wide">
       <header className="cc-space__bar">
-        <Button variant="ghost" onClick={onBack}>
+        <Button variant="ghost" onClick={() => guardLeaveFiles(onBack)}>
           ← 总览
         </Button>
         <span className="cc-inline">
@@ -59,7 +79,15 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
           <h1 className="cc-page__title">{status.data ? spaceName(status.data.root) : '仓库详情'}</h1>
           {kind ? <Badge tone={kind === 'dev-space' ? 'ok' : 'neutral'}>{spaceKindLabel(kind)}</Badge> : null}
         </span>
-        <Tabs items={tabItems} value={effectiveTab} onChange={id => onTabChange(id as SpaceTab)} />
+        <Tabs
+          items={tabItems}
+          value={effectiveTab}
+          onChange={id => {
+            const nextTab = id as SpaceTab
+            if (nextTab === effectiveTab) return
+            guardLeaveFiles(() => onTabChange(nextTab))
+          }}
+        />
       </header>
 
       {problems.length > 0 ? (
@@ -100,6 +128,7 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
             call={call}
             initialTarget={isFolder ? undefined : initialTarget}
             onDirectoryChanged={status.refresh}
+            onDirtyChange={setFilesDirty}
           />
         )}
       </div>

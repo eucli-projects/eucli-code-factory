@@ -350,6 +350,28 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/FilePreview" }
         default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: saveSpaceFileContent
+      summary: 原子保存空间根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SaveFileRequest" }
+      responses:
+        "200":
+          description: 保存成功，返回最新文件预览与新的内容指纹
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FileSaveResult" }
+        "409":
+          description: 磁盘文件已被外部修改、删除或变成非文本/超大文件，返回最新磁盘版本供用户对比二选一
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FileSaveResult" }
+        default: { $ref: "#/components/responses/Error" }
   /v1/spaces/{id}/files/changes:
     get:
       operationId: spaceFileChanges
@@ -663,6 +685,44 @@ components:
         path: { type: string }
         entryKind: { $ref: "#/components/schemas/FilePreviewKind" }
         size: { type: integer, format: int64, description: 文件字节数（entryKind 为 file 时提供） }
+        contentHash:
+          type: string
+          description: 磁盘实时文本文件原始字节的 SHA-256 十六进制指纹，用于保存时乐观并发冲突检测
         linkTarget: { type: string, description: entryKind 为 symlink 时的链接目标路径 }
         submoduleCommit: { type: string, description: entryKind 为 submodule 时的子模块提交号 }
         content: { $ref: "#/components/schemas/GitContent" }
+    SaveFileRequest:
+      type: object
+      required: [scope, path, content]
+      properties:
+        scope: { $ref: "#/components/schemas/FileScope" }
+        target: { type: string, description: scope 为 target 时必填：工作树目标名 }
+        path: { type: string, description: 以 / 分隔的非空相对文件路径 }
+        content: { type: string, description: 要写入的 UTF-8 文本正文 }
+        expectedHash:
+          type: string
+          description: 编辑基线对应的 SHA-256 指纹；force 不为 true 时必填，用于检测外部改动冲突
+        force:
+          type: boolean
+          description: 冲突解决时显式强制覆盖写入磁盘（用于磁盘文件已被外部删除或变为非文本/超大文件时）
+    FileSaveStatus:
+      type: string
+      enum: [saved, conflict]
+    FileConflictDiskState:
+      type: string
+      enum: [diskModified, diskDeleted, diskBinary, diskTooLarge]
+    FileSaveConflict:
+      type: object
+      required: [diskState]
+      properties:
+        diskState: { $ref: "#/components/schemas/FileConflictDiskState" }
+        diskContent: { type: string, description: diskState 为 diskModified 时当前磁盘上的最新文本正文 }
+        diskHash: { type: string, description: diskState 为 diskModified 时当前磁盘文件的 SHA-256 指纹 }
+        diskSize: { type: integer, format: int64, description: 当前磁盘文件字节数（存在时提供） }
+    FileSaveResult:
+      type: object
+      required: [status]
+      properties:
+        status: { $ref: "#/components/schemas/FileSaveStatus" }
+        file: { $ref: "#/components/schemas/FilePreview" }
+        conflict: { $ref: "#/components/schemas/FileSaveConflict" }

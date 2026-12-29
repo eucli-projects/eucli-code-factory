@@ -4,12 +4,13 @@ export type DialogProps = {
   title: string
   children: React.ReactNode
   footer?: React.ReactNode
+  size?: 'default' | 'wide'
   onClose: () => void
 }
 
 /** Dialog 是模态框：按 Esc 或点遮罩关闭，打开时第一个输入框自动聚焦。 */
 export function Dialog(props: DialogProps): JSX.Element {
-  const { title, children, footer, onClose } = props
+  const { title, children, footer, size = 'default', onClose } = props
   const bodyRef = React.useRef<HTMLDivElement | null>(null)
 
   React.useEffect(() => {
@@ -30,7 +31,7 @@ export function Dialog(props: DialogProps): JSX.Element {
   return (
     <div className="cc-dialog-overlay" onClick={onClose}>
       <div
-        className="cc-dialog"
+        className={size === 'wide' ? 'cc-dialog cc-dialog--wide' : 'cc-dialog'}
         role="dialog"
         aria-modal="true"
         aria-label={title}

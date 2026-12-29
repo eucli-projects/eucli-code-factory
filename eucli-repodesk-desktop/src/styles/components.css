@@ -385,6 +385,11 @@
   overflow: hidden;
 }
 
+.cc-dialog--wide {
+  width: min(1080px, calc(100vw - 64px));
+  height: min(760px, calc(100vh - 80px));
+}
+
 .cc-dialog__header {
   padding: 14px 16px;
   border-bottom: 1px solid var(--cc-border);

@@ -10,6 +10,7 @@ export type GitData<T> = {
   error: BackendError | undefined
   loading: boolean // 尚无任何结果
   refresh: () => void // 立即重新取一次
+  mutate: (next: T) => void // 就地同步最新服务端权威快照（避免保存后短暂闪烁回旧值）
 }
 
 /**
@@ -138,5 +139,9 @@ export function useGitData<T>(fetch: () => Promise<T>, key: string, enabled = tr
   }, [enabled, key, manual])
 
   const refresh = React.useCallback(() => setManual(n => n + 1), [])
-  return { data, error, loading, refresh }
+  const mutate = React.useCallback((next: T) => {
+    setData(next)
+    setError(undefined)
+  }, [])
+  return { data, error, loading, refresh, mutate }
 }
