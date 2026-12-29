@@ -106,9 +106,9 @@
 
 > 注：独立 FastWindow 服务应用发布通道（原根 `fw-app.json` 与 `release-app.yml`）已退役；`eucli-rdd` 在代码层面保持独立可部署的 HTTP 服务端形态，分发上随 `eucli-repodesk-desktop` 桌面包一起交付。
 
-<!-- edm-dep: release.json @ 1b290b6c26e5 -->
-<!-- edm-dep: eucli-run.json @ af14436f70c6 -->
-<!-- edm-dep: eucli-repodesk/go.mod @ 5a7a2dab6410 -->
-<!-- edm-dep: eucli-rdd-gitview/Cargo.toml @ af14436f70c6 -->
-<!-- edm-dep: eucli-repodesk-desktop/package.json @ 1b290b6c26e5 -->
-<!-- edm-dep: eucli-cli.json @ a9db55f03524 -->
+<!-- edm-dep: release.json @ 88ba655512fd -->
+<!-- edm-dep: eucli-run.json @ 88ba655512fd -->
+<!-- edm-dep: eucli-repodesk/go.mod @ 88ba655512fd -->
+<!-- edm-dep: eucli-rdd-gitview/Cargo.toml @ 88ba655512fd -->
+<!-- edm-dep: eucli-repodesk-desktop/package.json @ 88ba655512fd -->
+<!-- edm-dep: eucli-cli.json @ 88ba655512fd -->
