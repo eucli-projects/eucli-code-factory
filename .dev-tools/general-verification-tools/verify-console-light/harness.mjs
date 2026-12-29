@@ -232,6 +232,40 @@ async function verify() {
       })()`)
       assert.ok(centerDelta <= 4, `顶栏搜索框应居中对齐，实际中心偏差 ${centerDelta}px`)
 
+      // 校验卡片头部释放完整宽度，徽标与菜单落在统计区右侧且展开菜单不被裁切。
+      const cardLayout = await page.evaluate(`(() => {
+        const card = document.querySelector('.cc-card');
+        if (!card) return null;
+        return {
+          headerHasBadge: Boolean(card.querySelector('.cc-card__header .cc-badge')),
+          headerHasMenu: Boolean(card.querySelector('.cc-card__header .cc-menu')),
+          statsHasBadge: Boolean(card.querySelector('.cc-card__stats-row .cc-badge')),
+          statsHasMenu: Boolean(card.querySelector('.cc-card__stats-row .cc-menu')),
+        };
+      })()`)
+      assert.deepEqual(cardLayout, {
+        headerHasBadge: false,
+        headerHasMenu: false,
+        statsHasBadge: true,
+        statsHasMenu: true,
+      })
+      await page.clickSelector('.cc-card .cc-menu__trigger')
+      await page.waitForFunction('Boolean(document.querySelector(".cc-card .cc-menu__list"))', {
+        timeoutMs: 10_000,
+        label: '卡片统计区菜单正常展开',
+      })
+      const menuRect = await page.evaluate(`(() => {
+        const list = document.querySelector('.cc-card .cc-menu__list')?.getBoundingClientRect();
+        return list ? { width: list.width, height: list.height } : null;
+      })()`)
+      assert.ok(menuRect && menuRect.height >= 24 && menuRect.width >= 80, `展开菜单不应被裁切：${JSON.stringify(menuRect)}`)
+      // 关闭菜单以便后续拖拽校验。
+      await page.clickSelector('.cc-card .cc-menu__trigger')
+      await page.waitForFunction('!document.querySelector(".cc-card .cc-menu__list")', {
+        timeoutMs: 10_000,
+        label: '卡片菜单收起',
+      })
+
       // 卡片视图真实鼠标拖拽排序：将第 2 张拖到第 1 张位置并核验刷新后持久化。
       const cardOrderExpr = `[...document.querySelectorAll('.cc-card')].map(n => n.getAttribute('data-space-id'))`
       assert.deepEqual(await page.evaluate(cardOrderExpr), [state.spaceId, state.ordinaryId])

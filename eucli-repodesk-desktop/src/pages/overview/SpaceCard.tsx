@@ -15,12 +15,13 @@ import {
 
 export type { SpaceItemProps } from './useSpaceItem.ts'
 
-/** SpaceCard 是一张仓库/开发空间卡片：整张卡片均可点击进入，支持 @dnd-kit 指针拖拽排序。 */
+/** SpaceCard 是一张仓库/开发空间卡片：标题占满顶部宽度，徽标与菜单置于统计区右侧空位，整卡可点击并支持拖拽排序。 */
 export function SpaceCard(props: SpaceItemProps): JSX.Element {
   const { space, draggable, onOpen, onChanged } = props
   const item = useSpaceItemState(space, onChanged)
   const sortable = useSortableSpaceItem(space.id, draggable, onOpen)
   const cardClass = itemClassName('cc-card', item.problemCount > 0, draggable, sortable.isDragging)
+  const title = spaceName(space.root)
 
   return (
     <article
@@ -32,39 +33,45 @@ export function SpaceCard(props: SpaceItemProps): JSX.Element {
     >
       <header className="cc-card__header">
         <div className="cc-card__heading">
-          <span className="cc-inline">
+          <span className="cc-card__title-row">
             {draggable ? (
               <span className="cc-drag-handle" title="拖拽调整顺序" aria-hidden="true">
                 ⋮⋮
               </span>
             ) : null}
-            <strong className="cc-card__name">{spaceName(space.root)}</strong>
-            <Badge tone={item.kind === 'dev-space' ? 'ok' : 'neutral'}>{spaceKindLabel(item.kind)}</Badge>
+            <strong className="cc-card__name" title={title}>
+              {title}
+            </strong>
           </span>
           <Mono>{space.root}</Mono>
-        </div>
-        <div {...STOP_ITEM_BUBBLE}>
-          <Menu items={[{ label: '取消登记', onSelect: item.unregister, danger: true }]} />
         </div>
       </header>
 
       <div className="cc-card__body">
-        <dl className="cc-card__stats">
-          <div className="cc-card__stat">
-            <dt>工作树</dt>
-            <dd>{item.statusData ? item.worktreeCount : '—'}</dd>
+        <div className="cc-card__stats-row">
+          <dl className="cc-card__stats">
+            <div className="cc-card__stat">
+              <dt>工作树</dt>
+              <dd>{item.statusData ? item.worktreeCount : '—'}</dd>
+            </div>
+            <div className="cc-card__stat">
+              <dt>分支</dt>
+              <dd>{item.statusData ? item.branchCount : '—'}</dd>
+            </div>
+            <div className="cc-card__stat">
+              <dt>异常</dt>
+              <dd className={item.problemCount > 0 ? 'cc-card__stat--bad' : undefined}>
+                {item.statusData ? item.problemCount : '—'}
+              </dd>
+            </div>
+          </dl>
+          <div className="cc-card__meta-actions">
+            <Badge tone={item.kind === 'dev-space' ? 'ok' : 'neutral'}>{spaceKindLabel(item.kind)}</Badge>
+            <div {...STOP_ITEM_BUBBLE}>
+              <Menu items={[{ label: '取消登记', onSelect: item.unregister, danger: true }]} />
+            </div>
           </div>
-          <div className="cc-card__stat">
-            <dt>分支</dt>
-            <dd>{item.statusData ? item.branchCount : '—'}</dd>
-          </div>
-          <div className="cc-card__stat">
-            <dt>异常</dt>
-            <dd className={item.problemCount > 0 ? 'cc-card__stat--bad' : undefined}>
-              {item.statusData ? item.problemCount : '—'}
-            </dd>
-          </div>
-        </dl>
+        </div>
         <div className="cc-card__footer">
           <span>主分支 {item.statusData?.mainBranch ?? '—'}</span>
           <Mono>{shortCommit(item.statusData?.mainCommit)}</Mono>
