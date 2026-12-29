@@ -350,6 +350,34 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/FilePreview" }
         default: { $ref: "#/components/responses/Error" }
+  /v1/spaces/{id}/files/changes:
+    get:
+      operationId: spaceFileChanges
+      summary: 按需监听当前浏览目录的文件变化（长轮询），变化后推进版本号；离开页面后空闲自动释放监听
+      parameters:
+        - $ref: "#/components/parameters/SpaceID"
+        - name: scope
+          in: query
+          required: true
+          description: space 表示已登记根目录，target 表示具体工作树目标
+          schema: { $ref: "#/components/schemas/FileScope" }
+        - name: target
+          in: query
+          required: false
+          description: scope 为 target 时必填：工作树分支名或分离头指针目标名
+          schema: { type: string }
+        - name: since
+          in: query
+          required: false
+          description: 上次拿到的版本号；与当前版本不同时立即返回，相同则等到目录变化或超时
+          schema: { type: integer, format: int64, minimum: 0, default: 0 }
+      responses:
+        "200":
+          description: 当前版本号
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GitChanges" }
+        default: { $ref: "#/components/responses/Error" }
 components:
   securitySchemes:
     bearerAuth:

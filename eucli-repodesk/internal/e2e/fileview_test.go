@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"eucli-repodesk/internal/api"
 )
@@ -235,11 +236,52 @@ func TestFileTreeAndPreview(t *testing.T) {
 	}
 
 	// 后续在普通文件夹内初始化 Git 后，无需重新登记即可自动识别为 repo。
+	// 先验证按需文件监听（files/changes）在真实磁盘写入后及时唤醒长轮询。
+	initChange, err := c.SpaceFileChangesWithResponse(ctx, folderID, &api.SpaceFileChangesParams{Scope: api.Space})
+	if err != nil || initChange.JSON200 == nil || initChange.JSON200.Version <= 0 {
+		t.Fatalf("普通文件夹首次 files/changes 失败：%v %s", err, initChange.Body)
+	}
+	v1 := initChange.JSON200.Version
+	watchCh := make(chan int64, 1)
+	watchErrCh := make(chan error, 1)
+	go func() {
+		since := v1
+		resp, cerr := c.SpaceFileChangesWithResponse(ctx, folderID, &api.SpaceFileChangesParams{
+			Scope: api.Space,
+			Since: &since,
+		})
+		if cerr != nil || resp.JSON200 == nil {
+			watchErrCh <- cerr
+			return
+		}
+		watchCh <- resp.JSON200.Version
+	}()
+	time.Sleep(150 * time.Millisecond)
+	writeFile(t, filepath.Join(folderDir, "notes", "live-watch.txt"), "live watch update\n")
+	select {
+	case v2 := <-watchCh:
+		if v2 <= v1 {
+			t.Fatalf("磁盘新增文件后版本号应递增：v1=%d v2=%d", v1, v2)
+		}
+	case werr := <-watchErrCh:
+		t.Fatalf("files/changes 长轮询失败：%v", werr)
+	case <-time.After(8 * time.Second):
+		t.Fatal("磁盘新增文件后 files/changes 长轮询超时未唤醒")
+	}
+
+	// 刚 git init 尚无提交时应识别为 repo，且 problems 为空（不误报工作树异常）。
 	gitRun(t, folderDir, "init", "-q", "-b", "main")
+	unborn := h.succeeded(folderDir, "status")
+	if unborn["kind"] != "repo" || unborn["mainBranch"] != "main" {
+		t.Fatalf("初始化 Git 后应自动升级为 repo：%v", unborn)
+	}
+	if probs, ok := unborn["problems"].([]any); !ok || len(probs) != 0 {
+		t.Fatalf("刚 git init 尚无提交的仓库不应报工作树异常：%v", unborn)
+	}
 	h.commitFile(folderDir, "init.txt", "upgraded\n")
 	upgraded := h.succeeded(folderDir, "status")
-	if upgraded["kind"] != "repo" || upgraded["mainBranch"] != "main" {
-		t.Fatalf("初始化 Git 后应自动升级为 repo：%v", upgraded)
+	if upgraded["kind"] != "repo" || upgraded["mainBranch"] != "main" || upgraded["mainCommit"] == nil {
+		t.Fatalf("首次提交后应展示 mainCommit：%v", upgraded)
 	}
 }
 

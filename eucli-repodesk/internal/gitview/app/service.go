@@ -184,7 +184,10 @@ func (s *Service) viewable(ctx context.Context, spaceID string, name string) (gi
 		return gitview.Target{}, err
 	}
 	if t.Head == "" {
-		return gitview.Target{}, fmt.Errorf("目标 %s 当前不可查看：%s", t.Name, t.Problem)
+		if t.Problem != "" {
+			return gitview.Target{}, fmt.Errorf("目标 %s 当前不可查看：%s", t.Name, t.Problem)
+		}
+		return gitview.Target{}, fmt.Errorf("分支 %s 尚无提交记录", t.Name)
 	}
 	return t, nil
 }

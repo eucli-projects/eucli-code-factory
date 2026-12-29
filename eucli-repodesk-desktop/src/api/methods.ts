@@ -68,6 +68,10 @@ export type Methods = {
     params: SpaceArg & { scope: FileScope; target?: string; path: string }
     result: FilePreview
   }
+  'files.changes': {
+    params: SpaceArg & { scope: FileScope; target?: string; since?: number }
+    result: GitChanges
+  }
 }
 
 export type MethodName = keyof Methods

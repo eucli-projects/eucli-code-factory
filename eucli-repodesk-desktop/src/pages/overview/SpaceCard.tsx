@@ -18,12 +18,13 @@ export type { SpaceItemProps } from './useSpaceItem.ts'
 
 /** SpaceCard 是一张仓库/开发空间卡片：左上展示图标，标题占满顶部宽度，徽标与菜单置于统计区右侧空位，整卡可点击并支持拖拽排序。 */
 export function SpaceCard(props: SpaceItemProps): JSX.Element {
-  const { space, draggable, onOpen, onChanged, onEditIcon } = props
-  const item = useSpaceItemState(space, onChanged)
+  const { space, draggable, refreshSeq, onOpen, onChanged, onEditIcon } = props
+  const item = useSpaceItemState(space, onChanged, refreshSeq)
   const sortable = useSortableSpaceItem(space.id, draggable, onOpen)
   const cardClass = itemClassName('cc-card', item.problemCount > 0, draggable, sortable.isDragging)
   const title = spaceName(space.root)
   const isFolder = item.kind === 'folder'
+  const isUnborn = !isFolder && Boolean(item.statusData?.mainBranch) && !item.statusData?.mainCommit
 
   return (
     <article
@@ -88,7 +89,7 @@ export function SpaceCard(props: SpaceItemProps): JSX.Element {
           ) : (
             <>
               <span>主分支 {item.statusData?.mainBranch ?? '—'}</span>
-              <Mono>{shortCommit(item.statusData?.mainCommit)}</Mono>
+              {isUnborn ? <span className="cc-muted">尚无提交</span> : <Mono>{shortCommit(item.statusData?.mainCommit)}</Mono>}
             </>
           )}
           <span className="cc-card__modified" title="根目录修改时间">

@@ -193,10 +193,16 @@ func serve(args []string) error {
 	defer gitViews.Close()
 
 	fileViews := fileviewapp.New(fileviewapp.Deps{
-		Resolver: spaceFileViewAdapter{spaces},
-		Disk:     fsview.NewReader(),
-		Git:      gitsidecar.TreeReader{Client: sidecar},
+		Resolver:     spaceFileViewAdapter{spaces},
+		Disk:         fsview.NewReader(),
+		Git:          gitsidecar.TreeReader{Client: sidecar},
+		Watch:        watchDir,
+		Debounce:     300 * time.Millisecond,
+		PollWait:     25 * time.Second,
+		Idle:         15 * time.Second,
+		OnWatchError: func(err error) { logger.Printf("文件视图监听：%v", err) },
 	})
+	defer fileViews.Close()
 
 	handler, err := httpapi.New(httpapi.Deps{
 		Spaces:   spaces,

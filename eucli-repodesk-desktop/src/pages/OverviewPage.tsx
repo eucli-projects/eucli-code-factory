@@ -68,6 +68,7 @@ export function OverviewPage(props: OverviewPageProps): JSX.Element {
   const toast = useToast()
 
   const spaces = usePolling(() => call('spaces.list', {}), POLL.overview, 'spaces')
+  const [refreshSeq, setRefreshSeq] = React.useState(0)
   const [registerOpen, setRegisterOpen] = React.useState(false)
   const [editingIconSpace, setEditingIconSpace] = React.useState<Registration | undefined>(undefined)
   const [prefs, setPrefs] = React.useState<OverviewPrefs>(() => loadOverviewPrefs())
@@ -90,6 +91,12 @@ export function OverviewPage(props: OverviewPageProps): JSX.Element {
   const onRegistered = React.useCallback(() => {
     setPendingOrder(undefined)
     spaces.refresh()
+    setRefreshSeq(n => n + 1)
+  }, [spaces])
+
+  const handleManualRefresh = React.useCallback(() => {
+    spaces.refresh()
+    setRefreshSeq(n => n + 1)
   }, [spaces])
 
   // 仅在轮询尚未拿到最新数组引用前短暂展示乐观顺序，一旦服务端新快照到达立刻交还唯一事实源。
@@ -179,6 +186,9 @@ export function OverviewPage(props: OverviewPageProps): JSX.Element {
           >
             {prefs.sortOrder === 'asc' ? '正序 ↑' : '倒序 ↓'}
           </Button>
+          <Button variant="secondary" onClick={handleManualRefresh} title="立即刷新仓库列表与状态">
+            刷新
+          </Button>
           <Button variant="primary" onClick={() => setRegisterOpen(true)}>
             登记仓库 / 目录
           </Button>
@@ -221,6 +231,7 @@ export function OverviewPage(props: OverviewPageProps): JSX.Element {
                       key={space.id}
                       space={space}
                       draggable={draggable}
+                      refreshSeq={refreshSeq}
                       onOpen={() => openSpace(space.id)}
                       onChanged={onRegistered}
                       onEditIcon={() => setEditingIconSpace(space)}
@@ -234,6 +245,7 @@ export function OverviewPage(props: OverviewPageProps): JSX.Element {
                       key={space.id}
                       space={space}
                       draggable={draggable}
+                      refreshSeq={refreshSeq}
                       onOpen={() => openSpace(space.id)}
                       onChanged={onRegistered}
                       onEditIcon={() => setEditingIconSpace(space)}

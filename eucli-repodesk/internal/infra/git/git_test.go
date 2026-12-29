@@ -368,7 +368,7 @@ func TestHeadSymbolicRefAndSHA256AndFailFast(t *testing.T) {
 		}
 	})
 
-	t.Run("空仓库 unborn branch 不崩溃", func(t *testing.T) {
+	t.Run("空仓库 unborn branch 视为正常无异常态且不崩溃", func(t *testing.T) {
 		dir := filepath.Join(t.TempDir(), "empty")
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
@@ -378,9 +378,13 @@ func TestHeadSymbolicRefAndSHA256AndFailFast(t *testing.T) {
 		if err != nil || kind != space.KindRepo || !strings.EqualFold(normalizeTestPath(repoRoot), normalizeTestPath(dir)) {
 			t.Fatalf("空仓库应能识别：kind=%q repoRoot=%q err=%v", kind, repoRoot, err)
 		}
-		infos, _, err := pure.InspectWorktrees(ctx, dir)
-		if err != nil || len(infos) != 1 || infos[0].Branch != "main" || infos[0].Problem == "" {
-			t.Fatalf("空仓库 InspectWorktrees 应报告 unborn Problem：%+v, %v", infos, err)
+		infos, gitDir, err := pure.InspectWorktrees(ctx, dir)
+		if err != nil || len(infos) != 1 || infos[0].Branch != "main" || infos[0].Head != "" || infos[0].Problem != "" {
+			t.Fatalf("空仓库 unborn branch 不应报错或计入工作树异常：%+v, %v", infos, err)
+		}
+		mainBranch, mainCommit, targets, problems := space.BuildTargets(gitDir, infos, nil)
+		if mainBranch != "main" || mainCommit != "" || len(targets) != 1 || len(problems) != 0 {
+			t.Fatalf("BuildTargets 对 unborn 分支不应产生 problems：branch=%q commit=%q targets=%+v problems=%v", mainBranch, mainCommit, targets, problems)
 		}
 	})
 

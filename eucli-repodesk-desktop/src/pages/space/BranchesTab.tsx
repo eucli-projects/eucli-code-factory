@@ -84,6 +84,8 @@ function BranchRow(props: {
       <td>
         {branch.problem ? (
           <Badge tone="bad">{branch.problem}</Badge>
+        ) : !branch.head ? (
+          <span className="cc-muted">尚无提交</span>
         ) : (
           <span className="cc-muted">正常</span>
         )}
@@ -93,6 +95,7 @@ function BranchRow(props: {
           <Button
             variant="secondary"
             disabled={!viewable}
+            title={!viewable && !branch.problem ? '该分支尚无提交记录' : branch.problem}
             onClick={() => onInspectGit(branch.name)}
           >
             查看 Git

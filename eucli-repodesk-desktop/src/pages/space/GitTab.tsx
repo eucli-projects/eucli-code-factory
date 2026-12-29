@@ -1,7 +1,7 @@
 import * as React from 'react'
 import type { Call } from '../../api/methods.ts'
 import type { GitTarget } from '../../api/types.ts'
-import { useGitData, useGitVersion } from '../../hooks/useGitData.ts'
+import { useFileVersion, useGitData, useGitVersion } from '../../hooks/useGitData.ts'
 import { EmptyState } from '../../ui/EmptyState.tsx'
 import { ErrorBanner } from '../../ui/ErrorBanner.tsx'
 import { Loading } from '../../ui/Loading.tsx'
@@ -50,7 +50,9 @@ export function GitTab(props: GitTabProps): JSX.Element {
   }, [list, target])
 
   const head = current?.head ?? ''
+  const isUnborn = Boolean(current) && head === '' && !current?.problem
   const version = useGitVersion(call, space, current?.name ?? '', head !== '')
+  useFileVersion(call, space, 'space', undefined, isUnborn, targets.refresh)
 
   React.useEffect(() => {
     setSelection({ commit: '', file: '' })
@@ -73,16 +75,23 @@ export function GitTab(props: GitTabProps): JSX.Element {
         onSelectTarget={setTarget}
         onSelectMode={setMode}
       />
-      <GitTabBody
-        space={space}
-        call={call}
-        target={current.name}
-        head={head}
-        version={version}
-        mode={effectiveMode}
-        selection={selection}
-        onSelect={setSelection}
-      />
+      {isUnborn ? (
+        <EmptyState
+          title="当前分支尚无提交记录"
+          detail="该仓库刚刚初始化、还没有产生首次提交；提交后将自动展示工作区改动与提交历史，现在可先在「文件」页签浏览全部磁盘文件。"
+        />
+      ) : (
+        <GitTabBody
+          space={space}
+          call={call}
+          target={current.name}
+          head={head}
+          version={version}
+          mode={effectiveMode}
+          selection={selection}
+          onSelect={setSelection}
+        />
+      )}
     </div>
   )
 }

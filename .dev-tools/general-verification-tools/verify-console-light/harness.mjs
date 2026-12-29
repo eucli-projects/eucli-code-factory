@@ -121,9 +121,16 @@ async function supervise() {
   fs.mkdirSync(path.join(plainFolderDir, 'docs'), { recursive: true })
   fs.writeFileSync(path.join(plainFolderDir, 'docs', 'hello.md'), '# 普通文件夹演示\n\n非 Git 目录同样支持只读文件预览。\n', 'utf8')
 
+  // 4. 构造刚 git init 尚无提交的空仓库（验证不误报红框工作树异常且温和展示）
+  const unbornDir = path.join(spacesParent, 'unborn-repo')
+  fs.mkdirSync(unbornDir, { recursive: true })
+  await gitOutput(['init', '-q', '-b', 'main'], { cwd: unbornDir })
+  fs.writeFileSync(path.join(unbornDir, 'draft.txt'), 'unborn draft\n', 'utf8')
+
   const registration = await cli.json(['space', 'register', spaceDir])
   const ordinaryReg = await cli.json(['space', 'register', ordinaryDir])
   const folderReg = await cli.json(['space', 'register', plainFolderDir])
+  const unbornReg = await cli.json(['space', 'register', unbornDir])
   await cli.json([
     'space',
     'icon',
@@ -170,6 +177,9 @@ async function supervise() {
     ordinaryName: path.basename(ordinaryReg.root),
     folderId: folderReg.id,
     folderName: path.basename(folderReg.root),
+    folderRoot: folderReg.root,
+    unbornId: unbornReg.id,
+    unbornName: path.basename(unbornReg.root),
     branch,
     uncheckedBranch,
     worktree,
@@ -227,17 +237,26 @@ async function verify() {
         label: '总览页标题',
       })
       await page.waitForFunction(
-        `document.querySelectorAll('.cc-card').length === 3`,
-        { timeoutMs: 30_000, label: '总览页出现三张登记卡片（开发空间、Git 仓库与普通文件夹）' },
+        `document.querySelectorAll('.cc-card').length === 4`,
+        { timeoutMs: 30_000, label: '总览页出现四张登记卡片（开发空间、Git 仓库、普通文件夹与 0 提交空仓库）' },
       )
       await page.waitForFunction(
-        `Boolean(document.querySelector('.cc-card[data-space-id="${state.spaceId}"] .cc-card__footer')?.textContent?.includes('主分支') && document.querySelector('.cc-card[data-space-id="${state.ordinaryId}"] .cc-card__footer')?.textContent?.includes('主分支') && document.querySelector('.cc-card[data-space-id="${state.folderId}"] .cc-card__folder-hint')?.textContent?.includes('普通文件夹'))`,
-        { timeoutMs: 30_000, label: '三形态卡片状态全部就绪' },
+        `Boolean(document.querySelector('.cc-card[data-space-id="${state.spaceId}"] .cc-card__footer')?.textContent?.includes('主分支') && document.querySelector('.cc-card[data-space-id="${state.ordinaryId}"] .cc-card__footer')?.textContent?.includes('主分支') && document.querySelector('.cc-card[data-space-id="${state.folderId}"] .cc-card__folder-hint')?.textContent?.includes('普通文件夹') && document.querySelector('.cc-card[data-space-id="${state.unbornId}"] .cc-card__footer')?.textContent?.includes('尚无提交'))`,
+        { timeoutMs: 30_000, label: '四张卡片状态全部就绪且 0 提交空仓库显示尚无提交' },
       )
+      const unbornBadCard = await page.evaluate(
+        `Boolean(document.querySelector('.cc-card[data-space-id="${state.unbornId}"]')?.classList.contains('cc-card--bad'))`,
+      )
+      assert.equal(unbornBadCard, false, '刚 git init 尚无提交的仓库卡片不得标红异常')
+
+      // 校验总览页手动刷新按钮存在且可点击。
+      await page.clickByText('.cc-overview__actions button', '刷新')
+
       const overview = await page.textContent('.cc-content')
       assert.ok(overview.includes(state.spaceName), '总览应包含开发空间名')
       assert.ok(overview.includes(state.ordinaryName), '总览应包含普通仓库名')
       assert.ok(overview.includes(state.folderName), '总览应包含普通文件夹名')
+      assert.ok(overview.includes(state.unbornName), '总览应包含 0 提交空仓库名')
       assert.match(overview, /开发空间/)
       assert.match(overview, /Git 仓库/)
       assert.match(overview, /文件夹/)
@@ -361,18 +380,18 @@ async function verify() {
 
       // 卡片视图真实鼠标拖拽排序：将第 2 张拖到第 1 张位置并核验刷新后持久化。
       const cardOrderExpr = `[...document.querySelectorAll('.cc-card')].map(n => n.getAttribute('data-space-id'))`
-      assert.deepEqual(await page.evaluate(cardOrderExpr), [state.spaceId, state.ordinaryId, state.folderId])
+      assert.deepEqual(await page.evaluate(cardOrderExpr), [state.spaceId, state.ordinaryId, state.folderId, state.unbornId])
       await page.dragBetween(
         `.cc-card[data-space-id="${state.ordinaryId}"]`,
         `.cc-card[data-space-id="${state.spaceId}"]`,
       )
       await page.waitForFunction(
-        `JSON.stringify(${cardOrderExpr}) === ${JSON.stringify(JSON.stringify([state.ordinaryId, state.spaceId, state.folderId]))}`,
+        `JSON.stringify(${cardOrderExpr}) === ${JSON.stringify(JSON.stringify([state.ordinaryId, state.spaceId, state.folderId, state.unbornId]))}`,
         { timeoutMs: 15_000, label: '卡片拖拽后顺序翻转' },
       )
       await page.navigate(`${baseUrl}/`, { timeoutMs: 45_000 })
       await page.waitForFunction(
-        `JSON.stringify(${cardOrderExpr}) === ${JSON.stringify(JSON.stringify([state.ordinaryId, state.spaceId, state.folderId]))}`,
+        `JSON.stringify(${cardOrderExpr}) === ${JSON.stringify(JSON.stringify([state.ordinaryId, state.spaceId, state.folderId, state.unbornId]))}`,
         { timeoutMs: 30_000, label: '刷新后卡片拖拽顺序保持持久化' },
       )
 
@@ -380,8 +399,8 @@ async function verify() {
       await page.clickByText('.cc-segmented__item', '列表')
       const rowOrderExpr = `[...document.querySelectorAll('.cc-space-row')].map(n => n.getAttribute('data-space-id'))`
       await page.waitForFunction(
-        `JSON.stringify(${rowOrderExpr}) === ${JSON.stringify(JSON.stringify([state.ordinaryId, state.spaceId, state.folderId]))}`,
-        { timeoutMs: 15_000, label: '列表视图渲染 3 条条目行' },
+        `JSON.stringify(${rowOrderExpr}) === ${JSON.stringify(JSON.stringify([state.ordinaryId, state.spaceId, state.folderId, state.unbornId]))}`,
+        { timeoutMs: 15_000, label: '列表视图渲染 4 条条目行' },
       )
       const rowHeight = await page.evaluate(`document.querySelector('.cc-space-row')?.getBoundingClientRect().height ?? 0`)
       assert.ok(rowHeight >= 54, `列表行高应达到约 1.4 倍（>=54px），实际 ${rowHeight}px`)
@@ -395,23 +414,23 @@ async function verify() {
         `.cc-space-row[data-space-id="${state.ordinaryId}"]`,
       )
       await page.waitForFunction(
-        `JSON.stringify(${rowOrderExpr}) === ${JSON.stringify(JSON.stringify([state.spaceId, state.ordinaryId, state.folderId]))}`,
+        `JSON.stringify(${rowOrderExpr}) === ${JSON.stringify(JSON.stringify([state.spaceId, state.ordinaryId, state.folderId, state.unbornId]))}`,
         { timeoutMs: 15_000, label: '列表拖拽后顺序恢复' },
       )
       await page.navigate(`${baseUrl}/`, { timeoutMs: 45_000 })
       await page.waitForFunction(
-        `JSON.stringify(${rowOrderExpr}) === ${JSON.stringify(JSON.stringify([state.spaceId, state.ordinaryId, state.folderId]))}`,
+        `JSON.stringify(${rowOrderExpr}) === ${JSON.stringify(JSON.stringify([state.spaceId, state.ordinaryId, state.folderId, state.unbornId]))}`,
         { timeoutMs: 30_000, label: '刷新后列表视图偏好与拖拽顺序均保持持久化' },
       )
 
       // 切回卡片视图以供后续整卡点击校验。
       await page.clickByText('.cc-segmented__item', '卡片')
-      await page.waitForFunction(`document.querySelectorAll('.cc-card').length === 3`, {
+      await page.waitForFunction(`document.querySelectorAll('.cc-card').length === 4`, {
         timeoutMs: 15_000,
         label: '切回卡片视图',
       })
 
-      // 点进普通非 Git 文件夹：只显示「文件」页签（隐藏 Git 与分支），无分支下拉框，可直接展开并预览磁盘文件。
+      // 点进普通非 Git 文件夹：只显示「文件」页签，并验证按需文件监听在磁盘变化时原地自动刷新（保留展开与选中状态）。
       await page.clickByText('.cc-card__header', state.folderName)
       await page.waitForFunction(
         'document.querySelector(".cc-files-bar__root-tag")?.textContent?.includes("文件夹根目录")',
@@ -435,10 +454,44 @@ async function verify() {
         'document.querySelector(".cc-files-code")?.textContent?.includes("普通文件夹演示")',
         { timeoutMs: 30_000, label: '普通文件夹成功预览文件内容' },
       )
+      // 不点击手动刷新：直接在磁盘上修改 hello.md 并新增 live-added.md，验证文件页自动原地刷新！
+      fs.writeFileSync(
+        path.join(state.folderRoot, 'docs', 'hello.md'),
+        '# 普通文件夹演示\n\n按需监听已自动原地刷新正文！\n',
+        'utf8',
+      )
+      fs.writeFileSync(path.join(state.folderRoot, 'docs', 'live-added.md'), '# 新增文件\n', 'utf8')
+      await page.waitForFunction(
+        '[...document.querySelectorAll(".cc-files-tree__name")].some(node => node.textContent === "live-added.md")',
+        { timeoutMs: 15_000, label: '磁盘新增文件后已展开目录树自动原地出现 live-added.md' },
+      )
+      await page.waitForFunction(
+        'document.querySelector(".cc-files-code")?.textContent?.includes("按需监听已自动原地刷新正文")',
+        { timeoutMs: 15_000, label: '磁盘修改当前预览文件后正文自动原地更新' },
+      )
       await page.clickByText('.cc-space__bar button', '总览')
-      await page.waitForFunction(`document.querySelectorAll('.cc-card').length === 3`, {
+      await page.waitForFunction(`document.querySelectorAll('.cc-card').length === 4`, {
         timeoutMs: 30_000,
         label: '返回总览页',
+      })
+
+      // 点进 0 提交空仓库：绝不出现红色「检测到工作树异常」横幅，且切到 Git 页签显示温和「尚无提交记录」空态。
+      await page.clickByText('.cc-card__header', state.unbornName)
+      await page.waitForFunction(
+        '[...document.querySelectorAll(".cc-files-tree__name")].some(node => node.textContent === "draft.txt")',
+        { timeoutMs: 30_000, label: '0 提交空仓库文件页正常列出磁盘文件' },
+      )
+      const hasProblemsBanner = await page.evaluate('Boolean(document.querySelector(".cc-problems"))')
+      assert.equal(hasProblemsBanner, false, '0 提交空仓库不得显示红色「检测到工作树异常」横幅')
+      await page.clickByText('.cc-tabs__tab', 'Git')
+      await page.waitForFunction(
+        'document.querySelector(".cc-content")?.textContent?.includes("当前分支尚无提交记录")',
+        { timeoutMs: 15_000, label: '0 提交空仓库 Git 页展示温和空态提示' },
+      )
+      await page.clickByText('.cc-space__bar button', '总览')
+      await page.waitForFunction(`document.querySelectorAll('.cc-card').length === 4`, {
+        timeoutMs: 30_000,
+        label: '从 0 提交空仓库返回总览页',
       })
 
       reporter.fact('overview', {

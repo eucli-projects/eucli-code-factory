@@ -11,6 +11,7 @@ import { useToast } from '../../ui/Toast.tsx'
 export type SpaceItemProps = {
   space: Registration
   draggable: boolean
+  refreshSeq: number
   onOpen: () => void
   onChanged: () => void
   onEditIcon: () => void
@@ -35,7 +36,11 @@ export type SortableItemBinding = {
 }
 
 /** 卡片与列表行共用的单条目状态轮询与取消登记动作，消除双视图逻辑重复。 */
-export function useSpaceItemState(space: Registration, onChanged: () => void): SpaceItemState {
+export function useSpaceItemState(
+  space: Registration,
+  onChanged: () => void,
+  refreshSeq = 0,
+): SpaceItemState {
   const call = useCall()
   const toast = useToast()
   const confirm = useConfirm()
@@ -44,6 +49,7 @@ export function useSpaceItemState(space: Registration, onChanged: () => void): S
     () => call('spaces.status', { space: space.id }),
     POLL.overview,
     'status:' + space.id,
+    refreshSeq,
   )
 
   const unregister = React.useCallback(async () => {

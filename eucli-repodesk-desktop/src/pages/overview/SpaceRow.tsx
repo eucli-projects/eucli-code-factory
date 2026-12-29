@@ -14,12 +14,13 @@ import {
 
 /** SpaceRow 是紧凑列表视图下的单行仓库条目：左侧展示图标，整行可点击进入，支持 @dnd-kit 指针拖拽排序。 */
 export function SpaceRow(props: SpaceItemProps): JSX.Element {
-  const { space, draggable, onOpen, onChanged, onEditIcon } = props
-  const item = useSpaceItemState(space, onChanged)
+  const { space, draggable, refreshSeq, onOpen, onChanged, onEditIcon } = props
+  const item = useSpaceItemState(space, onChanged, refreshSeq)
   const sortable = useSortableSpaceItem(space.id, draggable, onOpen)
   const bad = item.problemCount > 0 || Boolean(item.statusError)
   const rowClass = itemClassName('cc-space-row', bad, draggable, sortable.isDragging)
   const isFolder = item.kind === 'folder'
+  const isUnborn = !isFolder && Boolean(item.statusData?.mainBranch) && !item.statusData?.mainCommit
 
   return (
     <div
@@ -56,7 +57,8 @@ export function SpaceRow(props: SpaceItemProps): JSX.Element {
               '只读文件浏览'
             ) : (
               <>
-                {item.statusData?.mainBranch ?? '—'} <Mono>{shortCommit(item.statusData?.mainCommit)}</Mono>
+                {item.statusData?.mainBranch ?? '—'}{' '}
+                {isUnborn ? <span className="cc-muted">尚无提交</span> : <Mono>{shortCommit(item.statusData?.mainCommit)}</Mono>}
               </>
             )}
           </span>

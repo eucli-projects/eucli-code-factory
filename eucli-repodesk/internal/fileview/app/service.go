@@ -5,6 +5,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"time"
 
 	fileview "eucli-repodesk/internal/fileview/domain"
 )
@@ -26,20 +27,57 @@ type GitTreeReader interface {
 	ReadBlob(ctx context.Context, worktree, commit, relPath string) (fileview.FilePreview, error)
 }
 
-// Deps 汇集文件视图用例依赖的外部能力。
+// Deps 汇集文件视图用例依赖的外部能力与按需监听参数。
 type Deps struct {
-	Resolver TargetResolver
-	Disk     DiskReader
-	Git      GitTreeReader
+	Resolver     TargetResolver
+	Disk         DiskReader
+	Git          GitTreeReader
+	Watch        Watch
+	Debounce     time.Duration
+	PollWait     time.Duration
+	Idle         time.Duration
+	OnWatchError func(error)
 }
 
-// Service 实现目录树与文件预览用例，可并发调用。
+// Service 实现目录树、文件预览与按需目录监听用例，可并发调用。
 type Service struct {
-	d Deps
+	d       Deps
+	watches *fileWatches
 }
 
 // New 创建只读文件视图服务。
-func New(d Deps) *Service { return &Service{d: d} }
+func New(d Deps) *Service {
+	return &Service{d: d, watches: newFileWatches(d)}
+}
+
+// Close 停止全部按需文件监听并释放句柄。
+func (s *Service) Close() {
+	if s.watches != nil {
+		s.watches.close()
+	}
+}
+
+// Changes 按需监听当前浏览的实时磁盘目录：版本号与 since 不同时立即返回，
+// 否则等到目录变化、超时或请求取消；离开页面停止轮询后空闲自动卸载监听。
+func (s *Service) Changes(
+	ctx context.Context,
+	spaceID string,
+	scope fileview.Scope,
+	targetName string,
+	since uint64,
+) (uint64, error) {
+	if s.watches == nil {
+		return 0, fmt.Errorf("文件视图未启用目录监听")
+	}
+	src, err := s.resolveSource(ctx, spaceID, scope, targetName)
+	if err != nil {
+		return 0, err
+	}
+	if src.kind != fileview.SourceDisk {
+		return 0, fmt.Errorf("仅磁盘实时视图支持目录变化监听")
+	}
+	return s.watches.poll(ctx, fileWatchKey{space: spaceID, scope: scope, target: src.targetName}, src.rootDir, since)
+}
 
 // ListTree 列举指定范围下 relPath 目录的直接子项，按 includeIgnored 控制是否折叠常见忽略构建目录。
 func (s *Service) ListTree(

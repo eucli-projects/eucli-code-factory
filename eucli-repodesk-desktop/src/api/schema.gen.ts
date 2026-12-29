@@ -298,6 +298,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/spaces/{id}/files/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 按需监听当前浏览目录的文件变化（长轮询），变化后推进版本号；离开页面后空闲自动释放监听 */
+        get: operations["spaceFileChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1044,6 +1061,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FilePreview"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    spaceFileChanges: {
+        parameters: {
+            query: {
+                /** @description space 表示已登记根目录，target 表示具体工作树目标 */
+                scope: components["schemas"]["FileScope"];
+                /** @description scope 为 target 时必填：工作树分支名或分离头指针目标名 */
+                target?: string;
+                /** @description 上次拿到的版本号；与当前版本不同时立即返回，相同则等到目录变化或超时 */
+                since?: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["SpaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前版本号 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitChanges"];
                 };
             };
             default: components["responses"]["Error"];
