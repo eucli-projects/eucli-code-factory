@@ -287,6 +287,62 @@ export class CdpPage {
     await this.waitForFunction(expression, { timeoutMs, label: `点击 ${selector}` })
   }
 
+  /** 用真实 CDP 鼠标指针事件将源元素拖拽到目标元素中心（驱动 @dnd-kit PointerSensor）。 */
+  async dragBetween(fromSelector, toSelector, { steps = 16, stepDelayMs = 20, timeoutMs = 15_000 } = {}) {
+    const coords = await this.waitForFunction(
+      `(() => {
+        const from = document.querySelector(${JSON.stringify(fromSelector)});
+        const to = document.querySelector(${JSON.stringify(toSelector)});
+        if (!from || !to) return null;
+        const a = from.getBoundingClientRect();
+        const b = to.getBoundingClientRect();
+        if (a.width <= 0 || a.height <= 0 || b.width <= 0 || b.height <= 0) return null;
+        return {
+          x1: Math.round(a.left + a.width / 2),
+          y1: Math.round(a.top + a.height / 2),
+          x2: Math.round(b.left + b.width / 2),
+          y2: Math.round(b.top + b.height / 2),
+        };
+      })()`,
+      { timeoutMs, label: `定位拖拽元素 ${fromSelector} -> ${toSelector}` },
+    )
+    await this.connection.send('Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      x: coords.x1,
+      y: coords.y1,
+      buttons: 0,
+    })
+    await this.connection.send('Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      x: coords.x1,
+      y: coords.y1,
+      button: 'left',
+      buttons: 1,
+      clickCount: 1,
+    })
+    for (let i = 1; i <= steps; i += 1) {
+      const ratio = i / steps
+      const x = Math.round(coords.x1 + (coords.x2 - coords.x1) * ratio)
+      const y = Math.round(coords.y1 + (coords.y2 - coords.y1) * ratio)
+      await this.connection.send('Input.dispatchMouseEvent', {
+        type: 'mouseMoved',
+        x,
+        y,
+        button: 'left',
+        buttons: 1,
+      })
+      await sleep(stepDelayMs)
+    }
+    await this.connection.send('Input.dispatchMouseEvent', {
+      type: 'mouseReleased',
+      x: coords.x2,
+      y: coords.y2,
+      button: 'left',
+      buttons: 0,
+      clickCount: 1,
+    })
+  }
+
   /** 设置 <select> 的值并派发 change，兼容 React 受控组件。 */
   async setSelectValue(selector, value, { timeoutMs = 15_000 } = {}) {
     const expression = `(() => {

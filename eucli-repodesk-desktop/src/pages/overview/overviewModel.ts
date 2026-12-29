@@ -124,6 +124,13 @@ export function computeReorderedIds(
   return sortOrder === 'desc' ? nextVisible.reverse() : nextVisible
 }
 
+export const DRAG_CLICK_SUPPRESS_MS = 250
+
+/** 拖拽刚松手时浏览器可能补发一次合成 click，短窗口内屏蔽以避免误进仓库详情。 */
+export function shouldSuppressClickAfterDrag(now: number, lastDragEndAt: number): boolean {
+  return lastDragEndAt > 0 && now - lastDragEndAt < DRAG_CLICK_SUPPRESS_MS
+}
+
 function pad2(n: number): string {
   return String(n).padStart(2, '0')
 }

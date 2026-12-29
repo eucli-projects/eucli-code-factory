@@ -6,26 +6,34 @@ import { Menu } from '../../ui/Menu.tsx'
 import { Mono } from '../../ui/Mono.tsx'
 import { formatModifiedDate } from './overviewModel.ts'
 import {
+  STOP_ITEM_BUBBLE,
   type SpaceItemProps,
-  dragBindings,
   itemClassName,
+  useSortableSpaceItem,
   useSpaceItemState,
 } from './useSpaceItem.ts'
 
-export type { SpaceItemDragProps, SpaceItemProps } from './useSpaceItem.ts'
+export type { SpaceItemProps } from './useSpaceItem.ts'
 
-/** SpaceCard 是一张仓库/开发空间卡片：轮询其工作树与分支状态，并支持拖拽排序。 */
+/** SpaceCard 是一张仓库/开发空间卡片：整张卡片均可点击进入，支持 @dnd-kit 指针拖拽排序。 */
 export function SpaceCard(props: SpaceItemProps): JSX.Element {
-  const { space, onOpen, onChanged, drag } = props
+  const { space, draggable, onOpen, onChanged } = props
   const item = useSpaceItemState(space, onChanged)
-  const cardClass = itemClassName('cc-card', item.problemCount > 0, drag)
+  const sortable = useSortableSpaceItem(space.id, draggable, onOpen)
+  const cardClass = itemClassName('cc-card', item.problemCount > 0, draggable, sortable.isDragging)
 
   return (
-    <article className={cardClass} {...dragBindings(drag)}>
+    <article
+      ref={sortable.setNodeRef}
+      style={sortable.style}
+      data-space-id={space.id}
+      className={cardClass}
+      {...sortable.interactionProps}
+    >
       <header className="cc-card__header">
         <div className="cc-card__heading">
           <span className="cc-inline">
-            {drag.draggable ? (
+            {draggable ? (
               <span className="cc-drag-handle" title="拖拽调整顺序" aria-hidden="true">
                 ⋮⋮
               </span>
@@ -35,10 +43,12 @@ export function SpaceCard(props: SpaceItemProps): JSX.Element {
           </span>
           <Mono>{space.root}</Mono>
         </div>
-        <Menu items={[{ label: '取消登记', onSelect: item.unregister, danger: true }]} />
+        <div {...STOP_ITEM_BUBBLE}>
+          <Menu items={[{ label: '取消登记', onSelect: item.unregister, danger: true }]} />
+        </div>
       </header>
 
-      <button type="button" className="cc-card__body" onClick={onOpen}>
+      <div className="cc-card__body">
         <dl className="cc-card__stats">
           <div className="cc-card__stat">
             <dt>工作树</dt>
@@ -62,9 +72,13 @@ export function SpaceCard(props: SpaceItemProps): JSX.Element {
             {formatModifiedDate(space.modifiedAt)}
           </span>
         </div>
-      </button>
+      </div>
 
-      {item.statusError ? <CardError error={item.statusError} onRetry={item.refreshStatus} /> : null}
+      {item.statusError ? (
+        <div {...STOP_ITEM_BUBBLE}>
+          <CardError error={item.statusError} onRetry={item.refreshStatus} />
+        </div>
+      ) : null}
     </article>
   )
 }

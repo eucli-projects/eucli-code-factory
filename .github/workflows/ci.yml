@@ -122,3 +122,6 @@ jobs:
 
       - name: Instance, repro & Go E2E verification (verify-instances-local)
         run: go -C .dev-tools run ./cmd/run-actions --root .. verify-instances-local
+
+      - name: Real browser UI & drag-and-drop E2E (verify-console-light)
+        run: node .dev-tools/general-verification-tools/verify-console-light/run.mjs --standalone

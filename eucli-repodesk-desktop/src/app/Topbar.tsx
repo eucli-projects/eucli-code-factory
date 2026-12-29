@@ -38,7 +38,7 @@ function WindowControls({ actions }: { actions: WindowControlActions }): JSX.Ele
   )
 }
 
-/** Topbar 是自绘顶栏：空白处按下左键可拖动窗口，内嵌全局仓库搜索框。 */
+/** Topbar 是自绘顶栏：空白处按下左键可拖动窗口，正中常驻全局仓库搜索框。 */
 export function Topbar(props: TopbarProps): JSX.Element {
   const {
     location,
@@ -60,10 +60,11 @@ export function Topbar(props: TopbarProps): JSX.Element {
 
   return (
     <header className="cc-topbar" onPointerDown={onPointerDown}>
-      <span className="cc-topbar__app">eucli-repodesk</span>
-      <span className="cc-topbar__sep" aria-hidden="true">/</span>
-      <span className="cc-topbar__location" aria-live="polite">{location}</span>
-      <div className="cc-topbar__spacer" />
+      <div className="cc-topbar__left">
+        <span className="cc-topbar__app">eucli-repodesk</span>
+        <span className="cc-topbar__sep" aria-hidden="true">/</span>
+        <span className="cc-topbar__location" aria-live="polite">{location}</span>
+      </div>
       <div className="cc-topbar__search">
         <input
           type="search"
@@ -91,8 +92,10 @@ export function Topbar(props: TopbarProps): JSX.Element {
           </button>
         ) : null}
       </div>
-      <ConnectionPill onOpen={onOpenConnection} />
-      {standalone ? <WindowControls actions={windowActions} /> : null}
+      <div className="cc-topbar__right">
+        <ConnectionPill onOpen={onOpenConnection} />
+        {standalone ? <WindowControls actions={windowActions} /> : null}
+      </div>
     </header>
   )
 }

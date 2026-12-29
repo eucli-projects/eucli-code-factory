@@ -1,5 +1,20 @@
 import * as React from 'react'
-import type { SpaceTab } from '../app/route.ts'
+import {
+  DndContext,
+  type DragEndEvent,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core'
+import {
+  SortableContext,
+  rectSortingStrategy,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable'
+import { DEFAULT_SPACE_TAB, type SpaceTab } from '../app/route.ts'
 import type { Registration } from '../api/types.ts'
 import { useCall } from '../backend/BackendProvider.tsx'
 import { POLL, usePolling } from '../hooks/usePolling.ts'
@@ -17,9 +32,10 @@ import {
   canDragReorder,
   computeReorderedIds,
   filterAndSortSpaces,
+  shouldSuppressClickAfterDrag,
 } from './overview/overviewModel.ts'
 import { loadOverviewPrefs, saveOverviewPrefs } from './overview/overviewPrefs.ts'
-import { SpaceCard, type SpaceItemDragProps } from './overview/SpaceCard.tsx'
+import { SpaceCard } from './overview/SpaceCard.tsx'
 import { SpaceRow } from './overview/SpaceRow.tsx'
 
 export type OverviewPageProps = {
@@ -44,7 +60,7 @@ const SORT_OPTIONS: { value: OverviewSortBy; label: string }[] = [
   { value: 'name', label: '名称' },
 ]
 
-/** OverviewPage 列出全部已登记的开发空间与普通本地 Git 仓库：支持搜索过滤、卡片/列表切换、正交排序与拖拽重排。 */
+/** OverviewPage 列出全部已登记的开发空间与普通本地 Git 仓库：支持搜索过滤、卡片/列表切换、正交排序与 @dnd-kit 拖拽重排。 */
 export function OverviewPage(props: OverviewPageProps): JSX.Element {
   const { onOpenSpace, searchQuery, onClearSearch } = props
   const call = useCall()
@@ -54,8 +70,12 @@ export function OverviewPage(props: OverviewPageProps): JSX.Element {
   const [registerOpen, setRegisterOpen] = React.useState(false)
   const [prefs, setPrefs] = React.useState<OverviewPrefs>(() => loadOverviewPrefs())
   const [pendingOrder, setPendingOrder] = React.useState<PendingOrder | undefined>(undefined)
-  const [draggingId, setDraggingId] = React.useState<string | undefined>(undefined)
-  const [dragOverId, setDragOverId] = React.useState<string | undefined>(undefined)
+  const lastDragEndAtRef = React.useRef(0)
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
 
   const updatePrefs = React.useCallback((patch: Partial<OverviewPrefs>) => {
     setPrefs(current => {
@@ -77,16 +97,12 @@ export function OverviewPage(props: OverviewPageProps): JSX.Element {
     () => filterAndSortSpaces(sourceList, searchQuery, prefs.sortBy, prefs.sortOrder),
     [prefs.sortBy, prefs.sortOrder, searchQuery, sourceList],
   )
+  const visibleIds = React.useMemo(() => visibleList.map(item => item.id), [visibleList])
   const draggable = canDragReorder(searchQuery, prefs.sortBy)
 
   const reorder = React.useCallback(
     async (fromId: string, toId: string) => {
-      const nextServerIds = computeReorderedIds(
-        visibleList.map(item => item.id),
-        fromId,
-        toId,
-        prefs.sortOrder,
-      )
+      const nextServerIds = computeReorderedIds(visibleIds, fromId, toId, prefs.sortOrder)
       if (!nextServerIds) return
       const byId = new Map<string, Registration>(sourceList.map(item => [item.id, item]))
       const nextList = nextServerIds.map(id => byId.get(id)).filter((item): item is Registration => Boolean(item))
@@ -101,32 +117,33 @@ export function OverviewPage(props: OverviewPageProps): JSX.Element {
         toast.error(error, '保存排序失败')
       }
     },
-    [call, prefs.sortOrder, sourceList, spaces, toast, visibleList],
+    [call, prefs.sortOrder, sourceList, spaces, toast, visibleIds],
   )
 
-  const makeDragProps = (spaceId: string): SpaceItemDragProps => ({
-    draggable,
-    dragging: draggingId === spaceId,
-    dragOver: dragOverId === spaceId && draggingId !== spaceId,
-    onDragStart: () => setDraggingId(spaceId),
-    onDragOver: event => {
-      event.preventDefault()
-      if (dragOverId !== spaceId) setDragOverId(spaceId)
+  const handleDragEnd = React.useCallback(
+    (event: DragEndEvent) => {
+      lastDragEndAtRef.current = Date.now()
+      const { active, over } = event
+      if (!over || active.id === over.id) return
+      void reorder(String(active.id), String(over.id))
     },
-    onDrop: event => {
-      event.preventDefault()
-      const from = draggingId
-      setDraggingId(undefined)
-      setDragOverId(undefined)
-      if (from) void reorder(from, spaceId)
+    [reorder],
+  )
+
+  const handleDragCancel = React.useCallback(() => {
+    lastDragEndAtRef.current = Date.now()
+  }, [])
+
+  const openSpace = React.useCallback(
+    (spaceId: string) => {
+      if (shouldSuppressClickAfterDrag(Date.now(), lastDragEndAtRef.current)) return
+      onOpenSpace(spaceId, DEFAULT_SPACE_TAB)
     },
-    onDragEnd: () => {
-      setDraggingId(undefined)
-      setDragOverId(undefined)
-    },
-  })
+    [onOpenSpace],
+  )
 
   const isFiltering = searchQuery.trim() !== ''
+  const strategy = prefs.viewMode === 'list' ? verticalListSortingStrategy : rectSortingStrategy
 
   return (
     <section className="cc-page cc-page--wide">
@@ -187,30 +204,41 @@ export function OverviewPage(props: OverviewPageProps): JSX.Element {
             detail={`未找到包含「${searchQuery.trim()}」的仓库名称或路径`}
             action={<Button onClick={onClearSearch}>清空搜索</Button>}
           />
-        ) : prefs.viewMode === 'list' ? (
-          <div className="cc-space-list">
-            {visibleList.map(space => (
-              <SpaceRow
-                key={space.id}
-                space={space}
-                onOpen={() => onOpenSpace(space.id, 'branches')}
-                onChanged={onRegistered}
-                drag={makeDragProps(space.id)}
-              />
-            ))}
-          </div>
         ) : (
-          <div className="cc-cards">
-            {visibleList.map(space => (
-              <SpaceCard
-                key={space.id}
-                space={space}
-                onOpen={() => onOpenSpace(space.id, 'branches')}
-                onChanged={onRegistered}
-                drag={makeDragProps(space.id)}
-              />
-            ))}
-          </div>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleDragEnd}
+            onDragCancel={handleDragCancel}
+          >
+            <SortableContext items={visibleIds} strategy={strategy}>
+              {prefs.viewMode === 'list' ? (
+                <div className="cc-space-list">
+                  {visibleList.map(space => (
+                    <SpaceRow
+                      key={space.id}
+                      space={space}
+                      draggable={draggable}
+                      onOpen={() => openSpace(space.id)}
+                      onChanged={onRegistered}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="cc-cards">
+                  {visibleList.map(space => (
+                    <SpaceCard
+                      key={space.id}
+                      space={space}
+                      draggable={draggable}
+                      onOpen={() => openSpace(space.id)}
+                      onChanged={onRegistered}
+                    />
+                  ))}
+                </div>
+              )}
+            </SortableContext>
+          </DndContext>
         )}
       </div>
 

@@ -4,28 +4,36 @@ import { Menu } from '../../ui/Menu.tsx'
 import { Mono } from '../../ui/Mono.tsx'
 import { formatModifiedDate } from './overviewModel.ts'
 import {
+  STOP_ITEM_BUBBLE,
   type SpaceItemProps,
-  dragBindings,
   itemClassName,
+  useSortableSpaceItem,
   useSpaceItemState,
 } from './useSpaceItem.ts'
 
-/** SpaceRow 是紧凑列表视图下的单行仓库条目：高密度展示核心信息并支持拖拽排序。 */
+/** SpaceRow 是紧凑列表视图下的单行仓库条目：整行可点击进入，支持 @dnd-kit 指针拖拽排序。 */
 export function SpaceRow(props: SpaceItemProps): JSX.Element {
-  const { space, onOpen, onChanged, drag } = props
+  const { space, draggable, onOpen, onChanged } = props
   const item = useSpaceItemState(space, onChanged)
+  const sortable = useSortableSpaceItem(space.id, draggable, onOpen)
   const bad = item.problemCount > 0 || Boolean(item.statusError)
-  const rowClass = itemClassName('cc-space-row', bad, drag)
+  const rowClass = itemClassName('cc-space-row', bad, draggable, sortable.isDragging)
 
   return (
-    <div className={rowClass} {...dragBindings(drag)}>
-      {drag.draggable ? (
+    <div
+      ref={sortable.setNodeRef}
+      style={sortable.style}
+      data-space-id={space.id}
+      className={rowClass}
+      {...sortable.interactionProps}
+    >
+      {draggable ? (
         <span className="cc-drag-handle cc-space-row__handle" title="拖拽调整顺序" aria-hidden="true">
           ⋮⋮
         </span>
       ) : null}
 
-      <button type="button" className="cc-space-row__main" onClick={onOpen}>
+      <div className="cc-space-row__main">
         <span className="cc-space-row__identity">
           <strong className="cc-space-row__name">{spaceName(space.root)}</strong>
           <Badge tone={item.kind === 'dev-space' ? 'ok' : 'neutral'}>{spaceKindLabel(item.kind)}</Badge>
@@ -46,9 +54,11 @@ export function SpaceRow(props: SpaceItemProps): JSX.Element {
             {formatModifiedDate(space.modifiedAt)}
           </span>
         </span>
-      </button>
+      </div>
 
-      <Menu items={[{ label: '取消登记', onSelect: item.unregister, danger: true }]} />
+      <div {...STOP_ITEM_BUBBLE}>
+        <Menu items={[{ label: '取消登记', onSelect: item.unregister, danger: true }]} />
+      </div>
     </div>
   )
 }
