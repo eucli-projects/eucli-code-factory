@@ -38,7 +38,8 @@ test('应用根目录的应用清单与动作清单合法存在', () => {
   assert.equal(existsSync(rootManifestPath), true)
 
   const app = readJson(path.join(appDir, 'fw-app.json'))
-  assert.equal(app.id, 'eucli-repodesk')
+  assert.equal(app.id, 'eucli-code-factory-console')
+  assert.equal(app.name, 'eucli-repodesk')
   assert.equal(app.type, 'desktop-app')
   assert.equal(app.package.windowsExecutable, 'eucli-repodesk.exe')
   assert.equal(app.package.icon, 'assets/icon.svg')

@@ -212,7 +212,7 @@ mod tests {
     fn valid_state() -> InstanceState {
         InstanceState {
             app_id: APP_ID.to_string(),
-            desktop_identifier: "com.fastwindow.euclirepodesk.dev".to_string(),
+            desktop_identifier: "com.fastwindow.euclicodefactoryconsole.dev".to_string(),
             server_id: SINGLE_INSTANCE_SERVER_ID.to_string(),
             addr: "127.0.0.1:49152".to_string(),
             token: "token".to_string(),
@@ -225,11 +225,11 @@ mod tests {
     fn validates_identifier_specific_state() {
         assert!(is_valid_instance_state(
             &valid_state(),
-            "com.fastwindow.euclirepodesk.dev"
+            "com.fastwindow.euclicodefactoryconsole.dev"
         ));
         assert!(!is_valid_instance_state(
             &valid_state(),
-            "com.fastwindow.euclirepodesk"
+            "com.fastwindow.euclicodefactoryconsole"
         ));
     }
 
@@ -239,14 +239,14 @@ mod tests {
         state.addr = "127.0.0.1:0".to_string();
         assert!(!is_valid_instance_state(
             &state,
-            "com.fastwindow.euclirepodesk.dev"
+            "com.fastwindow.euclicodefactoryconsole.dev"
         ));
 
         let mut state = valid_state();
         state.token = " ".to_string();
         assert!(!is_valid_instance_state(
             &state,
-            "com.fastwindow.euclirepodesk.dev"
+            "com.fastwindow.euclicodefactoryconsole.dev"
         ));
     }
 }

@@ -8,7 +8,6 @@ mod data_dir;
 mod external_link_guard;
 mod fw_window;
 mod launch_config;
-mod legacy_migration;
 mod native_dialog;
 mod shutdown;
 mod single_instance;
@@ -106,11 +105,11 @@ async fn pick_folder(app: tauri::AppHandle, title: String) -> Result<Option<Stri
 fn desktop_identifier_base() -> &'static str {
     #[cfg(debug_assertions)]
     {
-        "com.fastwindow.euclirepodesk.dev"
+        "com.fastwindow.euclicodefactoryconsole.dev"
     }
     #[cfg(not(debug_assertions))]
     {
-        "com.fastwindow.euclirepodesk"
+        "com.fastwindow.euclicodefactoryconsole"
     }
 }
 

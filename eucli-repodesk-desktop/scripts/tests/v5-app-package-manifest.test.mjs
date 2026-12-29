@@ -15,7 +15,8 @@ test('应用清单源位于应用根目录且可完整装载', async () => {
   assert.equal(existsSync(V5_APP_MANIFEST_PATH), true)
 
   const config = await loadAppConfig()
-  assert.equal(config.id, 'eucli-repodesk')
+  assert.equal(config.id, 'eucli-code-factory-console')
+  assert.equal(config.name, 'eucli-repodesk')
   assert.equal(config.type, 'desktop-app')
   assert.equal(config.executable, 'eucli-repodesk.exe')
   assert.equal(config.icon, 'assets/icon.svg')

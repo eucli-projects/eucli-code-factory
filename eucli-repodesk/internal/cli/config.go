@@ -13,50 +13,18 @@ import (
 	"eucli-repodesk/internal/infra/tomlfile"
 )
 
-const (
-	configAppDirName       = "eucli-repodesk"
-	legacyConfigAppDirName = "eucli-code-factory"
-	configFileName         = "client.toml"
-)
-
 // ClientConfig 是客户端配置：服务器地址与 Key。
 type ClientConfig struct {
 	Server string `toml:"server"`
 	Key    string `toml:"key"`
 }
 
-func defaultConfigPathsIn(baseDir string) (currentPath, legacyPath string) {
-	if strings.TrimSpace(baseDir) == "" {
-		return "", ""
+func defaultConfigPath() string {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return ""
 	}
-	return filepath.Join(baseDir, configAppDirName, configFileName),
-		filepath.Join(baseDir, legacyConfigAppDirName, configFileName)
-}
-
-// migrateLegacyConfig 在新默认配置尚未落盘时，非破坏性地迁移旧版客户端配置。
-// 旧文件损坏时快速失败，不静默忽略，也不删除旧配置文件。
-func migrateLegacyConfig(currentPath, legacyPath string) (bool, error) {
-	if currentPath == "" || legacyPath == "" || currentPath == legacyPath {
-		return false, nil
-	}
-	if _, err := os.Stat(currentPath); err == nil {
-		return false, nil
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return false, fmt.Errorf("检查客户端配置 %s 失败：%w", currentPath, err)
-	}
-	if _, err := os.Stat(legacyPath); errors.Is(err, fs.ErrNotExist) {
-		return false, nil
-	} else if err != nil {
-		return false, fmt.Errorf("检查旧版客户端配置 %s 失败：%w", legacyPath, err)
-	}
-	var legacy ClientConfig
-	if err := tomlfile.Read(legacyPath, &legacy); err != nil {
-		return false, fmt.Errorf("迁移旧版客户端配置 %s 失败：%w", legacyPath, err)
-	}
-	if err := saveConfig(currentPath, legacy); err != nil {
-		return false, fmt.Errorf("写入迁移后的客户端配置 %s 失败：%w", currentPath, err)
-	}
-	return true, nil
+	return filepath.Join(dir, "eucli-repodesk", "client.toml")
 }
 
 // loadConfig 读取客户端配置；文件不存在时返回空配置。
