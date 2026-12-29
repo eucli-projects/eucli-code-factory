@@ -2,7 +2,7 @@
 
 # `.dev-tools`：开发工具与纯 Go 测试治理底座
 
-本目录与产品源码及正式发版链路物理隔离。通用测试与治理底座对齐 `eucli-test-base@0.8.0`（纯标准库 Go 模块 `eucli-code-factory-devtools`，零第三方依赖）；仓库专属的 CLI 打包发布工具（`release/eucli-cfd/`）、多场景 Git/服务端测试数据生成器（`eucli-testdata/`）及前端/Rust/桌面实机验证原子（`general-verification-tools/`）挂载在同一隔离区内协同工作。
+本目录与产品源码及正式发版链路物理隔离。通用测试与治理底座对齐 `eucli-test-base@0.8.0`（纯标准库 Go 模块 `eucli-repodesk-devtools`，零第三方依赖）；仓库专属的 CLI 打包发布工具（`release/eucli-rdd/`）、多场景 Git/服务端测试数据生成器（`eucli-testdata/`）及前端/Rust/桌面实机验证原子（`general-verification-tools/`）挂载在同一隔离区内协同工作。
 
 ## 一、纯 Go 底座支撑与编排（对齐 `eucli-test-base@0.8.0`）
 
@@ -21,7 +21,7 @@
 | [cmd/verify-test-system/](cmd/verify-test-system/README.md) | 测试与治理体系合规元自检原子（含 `SIZE-01`、`CI-01/02`、`ISO-*`、`TPL-01`） | 校验仓库测试体系自身是否遵守全部硬规范时 |
 | [cmd/verify-isolation/](cmd/verify-isolation/README.md) | 底座自隔离会话、并发、锁/端口冲突与孙进程树清零验收原子 | 校验隔离底座与零污染承诺时 |
 | [cmd/verify-testdata/](cmd/verify-testdata/README.md) | 底座造数确定性指纹、防重追加、路径守卫与清理验收原子 | 校验测试数据引擎全生命周期契约时 |
-| [cmd/verify-repro-build/](cmd/verify-repro-build/README.md) | 双目录独立缓存逐字节 SHA-256 可复现构建验收原子（核验 `eucli-cf` CLI 可复现构建） | 校验构建可复现性与工作区零污染时 |
+| [cmd/verify-repro-build/](cmd/verify-repro-build/README.md) | 双目录独立缓存逐字节 SHA-256 可复现构建验收原子（核验 `eucli-rd` CLI 可复现构建） | 校验构建可复现性与工作区零污染时 |
 | [cmd/verify-benchmark/](cmd/verify-benchmark/README.md) | 预热多轮中位数/P95 与基线回归性能验收原子 | 验证绝对耗时上限或防止性能静默退化时 |
 
 ## 二、按仓定制占位入口
@@ -31,18 +31,18 @@
 | 占位入口 | 对应场景 |
 | --- | --- |
 | [cmd/verify-data-migration/](cmd/verify-data-migration/README.md) | 数据迁移与故障恢复安全（`server.toml` v1→v3 备份回滚与坏备份故障演练） |
-| [cmd/verify-subprocess-safety/](cmd/verify-subprocess-safety/README.md) | 子进程限流与进程树安全终止（`eucli-cfd-gitview` 与桌面侧车输出限流与防洪） |
+| [cmd/verify-subprocess-safety/](cmd/verify-subprocess-safety/README.md) | 子进程限流与进程树安全终止（`eucli-rdd-gitview` 与桌面侧车输出限流与防洪） |
 | [cmd/verify-security-policy/](cmd/verify-security-policy/README.md) | 安全策略判定验证（`fileview`/`gitview`/外部链接守卫统一对抗矩阵） |
 | [cmd/verify-build-cache/](cmd/verify-build-cache/README.md) | 云端构建缓存配置与同仓互通（`ci.yml` 与两套发版工作流的 Go/Cargo/pnpm 缓存） |
 | [cmd/verify-path-centralization/](cmd/verify-path-centralization/README.md) | 路径与文件名函数化归口（配置/数据/画像/启动文件去硬拼接门禁） |
-| [cmd/verify-visual-tokens/](cmd/verify-visual-tokens/README.md) | 视觉色号与间距设计令牌化（`eucli-cf-console` 样式令牌静态门禁） |
+| [cmd/verify-visual-tokens/](cmd/verify-visual-tokens/README.md) | 视觉色号与间距设计令牌化（`eucli-repodesk-desktop` 样式令牌静态门禁） |
 
 ## 三、仓库专属工具与实机插件
 
 | 路径 | 用途 |
 | --- | --- |
 | [eucli-testdata/README.md](eucli-testdata/README.md) | 业务测试数据生成器：基底服务数据 + 固定 Git 场景 + 双形态登记状态 + 批量多工作树 + 故障样本 |
-| [release/eucli-cfd/README.md](release/eucli-cfd/README.md) | `eucli-cf` CLI 的正式构建校验与体系仓库版本号管理 |
+| [release/eucli-rdd/README.md](release/eucli-rdd/README.md) | `eucli-rd` CLI 的正式构建校验与体系仓库版本号管理 |
 | [general-verification-tools/README.md](general-verification-tools/README.md) | 前端/Rust 静态检查插槽、多栈属性/模糊测试聚合与 `eucli-inst` 隔离实机验收原子 |
 
 ## 常用执行入口

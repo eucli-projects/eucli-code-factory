@@ -1,4 +1,4 @@
-// 真实隔离 eucli-cfd 的启动与收尾：只用自己的数据目录、端口与进程树。
+// 真实隔离 eucli-rdd 的启动与收尾：只用自己的数据目录、端口与进程树。
 // 端口一律由操作系统临时分配，绝不碰宿主机常驻服务（:9371）。
 import fs from 'node:fs'
 import net from 'node:net'
@@ -9,8 +9,8 @@ import {
   serveServer,
   setupServer,
   waitForServer,
-} from '../../general-verification-tools/lib/cfd-stack.mjs'
-import { createCfCli } from '../../general-verification-tools/lib/cf-client.mjs'
+} from '../../general-verification-tools/lib/rdd-stack.mjs'
+import { createRdCli } from '../../general-verification-tools/lib/rd-client.mjs'
 import { terminateProcessTree, waitForPortClosed } from '../../general-verification-tools/lib/process-probe.mjs'
 
 /** 让操作系统分配一个当前空闲的回环端口。 */
@@ -32,7 +32,7 @@ export async function ensureServerData({ bins, repoRoot, serverData }) {
   }
   const port = await findFreePort()
   const profile = await setupServer({
-    cfd: bins.eucliCfd,
+    cfd: bins.eucliRdd,
     serverData,
     apiPort: port,
     repoRoot,
@@ -48,7 +48,7 @@ export async function withServer({ bins, repoRoot, serverData, logsDir, label, t
   const { profile } = readServiceProfile(serverData)
   fs.mkdirSync(logsDir, { recursive: true })
   const { child, logPath } = serveServer({
-    cfd: bins.eucliCfd,
+    cfd: bins.eucliRdd,
     serverData,
     logsDir,
     repoRoot,
@@ -71,7 +71,7 @@ export async function withServer({ bins, repoRoot, serverData, logsDir, label, t
 /** 建立指向隔离服务器的客户端配置，返回真实 CLI 封装。 */
 export async function connectCli({ bins, repoRoot, workDir, base, key }) {
   const configPath = path.join(workDir, 'client.toml')
-  const cli = createCfCli({ cf: bins.eucliCf, configPath, cwd: repoRoot })
+  const cli = createRdCli({ cf: bins.eucliRd, configPath, cwd: repoRoot })
   await cli.configure(base, key)
   return { cli, configPath }
 }

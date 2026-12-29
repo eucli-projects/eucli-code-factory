@@ -1,11 +1,11 @@
 # 服务端 + CLI + GitView 实机验证的隔离租约清单。
 #
 # 只申请命名端口与全套隔离目录，不声明常驻进程：
-# 被测的 eucli-cfd 必须先执行 setup 再常驻 serve，启动顺序由
+# 被测的 eucli-rdd 必须先执行 setup 再常驻 serve，启动顺序由
 # .dev-tools/general-verification-tools/verify-inst-server/server-harness.mjs 自己编排，
 # 收尾时由它结束整棵进程树。eucli-inst 负责端口分配、目录隔离与工作区零污染核验。
 version = 1
-app = "eucli-code-factory-inst-server"
+app = "eucli-repodesk-inst-server"
 
 [resources]
 ports = ["api"]

@@ -1,10 +1,10 @@
 # Console 轻量界面直连档的隔离租约清单。
 #
-# api 供隔离 eucli-cfd 使用，web 供 Vite 使用；控制台后台固定监听 127.0.0.1:0，
+# api 供隔离 eucli-rdd 使用，web 供 Vite 使用；控制台后台固定监听 127.0.0.1:0，
 # 浏览器 CDP 端口由 Chromium/Edge 的 DevToolsActivePort 自行给出，都不需要预分配。
 # 进程栈由 verify-console-light/harness.mjs 按“先 seed、后启动界面”的顺序编排。
 version = 1
-app = "eucli-code-factory-inst-console"
+app = "eucli-repodesk-inst-console"
 
 [resources]
 ports = ["api", "web"]

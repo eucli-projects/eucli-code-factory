@@ -7,7 +7,7 @@ import path from 'node:path'
 import process from 'node:process'
 
 import { attachPageTarget, launchHeadlessBrowser } from '../lib/cdp.mjs'
-import { readServiceProfile } from '../lib/cfd-stack.mjs'
+import { readServiceProfile } from '../lib/rdd-stack.mjs'
 import { sleep, waitForPortClosed } from '../lib/process-probe.mjs'
 import {
   assertRepoRoot,
@@ -339,7 +339,7 @@ async function inspectPage(page, key) {
   assert.equal(snapshot.shell, true, '主容器 .cc-shell 必须存在')
   assert.ok(snapshot.content.length > 0, '主内容区不得为空')
   const leaked = (snapshot.text + '\n' + snapshot.values).includes(key)
-  assert.equal(leaked, false, '页面文本与输入框不得出现隔离 eucli-cfd 的明文 Key')
+  assert.equal(leaked, false, '页面文本与输入框不得出现隔离 eucli-rdd 的明文 Key')
   assert.equal(page.diagnostics.consoleErrors.length, 0, `console error：${JSON.stringify(page.diagnostics.consoleErrors)}`)
   assert.equal(page.diagnostics.pageErrors.length, 0, `未捕获异常：${JSON.stringify(page.diagnostics.pageErrors)}`)
   assert.equal(page.diagnostics.logErrors.length, 0, `error 级日志：${JSON.stringify(page.diagnostics.logErrors)}`)

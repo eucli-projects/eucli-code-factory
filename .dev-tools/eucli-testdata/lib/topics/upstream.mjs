@@ -1,4 +1,4 @@
-// 上游 Git 仓库主题：直接复用 eucli-cf-testdata 的固定场景，不另造一套。
+// 上游 Git 仓库主题：直接复用 eucli-rd-testdata 的固定场景，不另造一套。
 import fs from 'node:fs'
 import path from 'node:path'
 

@@ -40,7 +40,7 @@ export const TOPICS = {
     kind: 'server',
     scenario: null,
     requires: ['gitview'],
-    description: '用真实 eucli-cfd 与 eucli-cf 登记多分支 dev-space（零 .eucli-dev-space）与普通本地 Git 仓库',
+    description: '用真实 eucli-rdd 与 eucli-rd 登记多分支 dev-space（零 .eucli-dev-space）与普通本地 Git 仓库',
   },
   'dirty-worktree': {
     kind: 'dirty',
@@ -64,7 +64,7 @@ export const TOPICS = {
 
 export const PRESETS = {
   minimal: {
-    description: '只铺必备基底：合法 eucli-cfd 数据目录 + 最小上游 Git 仓库',
+    description: '只铺必备基底：合法 eucli-rdd 数据目录 + 最小上游 Git 仓库',
     topics: [],
     base: true,
   },

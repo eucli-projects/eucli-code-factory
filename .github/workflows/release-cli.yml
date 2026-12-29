@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-cli-eucli-code-factory-${{ github.ref_name }}
+  group: release-cli-eucli-repodesk-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -32,7 +32,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: eucli-code-factory/go.mod
+          go-version-file: eucli-repodesk/go.mod
           cache-dependency-path: '**/go.sum'
 
       - name: Setup Node.js
@@ -44,20 +44,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          go -C .dev-tools/release/eucli-cfd run ./cmd/version
+          go -C .dev-tools/release/eucli-rdd run ./cmd/version
 
       - name: Run Go unit and release tool tests
         shell: bash
         run: |
           set -euo pipefail
-          go -C eucli-code-factory test -count=1 -short ./...
-          go -C .dev-tools/release/eucli-cfd test -count=1 ./...
+          go -C eucli-repodesk test -count=1 -short ./...
+          go -C .dev-tools/release/eucli-rdd test -count=1 ./...
 
-      - name: Build and verify eucli-cf CLI (windows-x86_64)
+      - name: Build and verify eucli-rd CLI (windows-x86_64)
         shell: bash
         run: |
           set -euo pipefail
-          go -C .dev-tools/release/eucli-cfd run ./cmd/pack-cli > package-result.json
+          go -C .dev-tools/release/eucli-rdd run ./cmd/pack-cli > package-result.json
           cat package-result.json
           node --input-type=module -e '
             import fs from "node:fs";
@@ -102,7 +102,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: cli-windows-x86_64
-          path: release-cli-artifact/eucli-cf.exe
+          path: release-cli-artifact/eucli-rd.exe
           if-no-files-found: error
           retention-days: 1
 

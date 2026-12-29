@@ -13,7 +13,7 @@ import (
 	"strings"
 	"syscall"
 
-	"eucli-code-factory-devtools/common/toolutil"
+	"eucli-repodesk-devtools/common/toolutil"
 )
 
 var validInstancePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)

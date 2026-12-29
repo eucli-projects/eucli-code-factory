@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // verify-console-desktop-silent 的托管脚本，两种模式：
-//   supervise  把已装配的桌面包（含随包内置 eucli-cfd 与 eucli-cfd-gitview）复制进租约，
+//   supervise  把已装配的桌面包（含随包内置 eucli-rdd 与 eucli-rdd-gitview）复制进租约，
 //              注入隔离 APPDATA / LOCALAPPDATA / WebView2 目录与 CDP 端口，以无可见窗口姿态启动；
 //   verify     附着 WebView2 CDP，核验开箱即用内置服务器直连、零可见窗口、数据落点与整树优雅退出。
 import assert from 'node:assert/strict'
@@ -9,7 +9,7 @@ import path from 'node:path'
 import process from 'node:process'
 
 import { attachPageTarget, waitForJson } from '../lib/cdp.mjs'
-import { readServiceProfile } from '../lib/cfd-stack.mjs'
+import { readServiceProfile } from '../lib/rdd-stack.mjs'
 import {
   assertRepoRoot,
   readJsonIfExists,
@@ -33,7 +33,7 @@ import {
 
 assertRepoRoot(repoRootFrom(import.meta.url))
 const STACK_STATE = 'stack-state.json'
-const DESKTOP_IDENTIFIER_BASE = 'com.fastwindow.euclicodefactoryconsole.dev'
+const DESKTOP_IDENTIFIER_BASE = 'com.fastwindow.euclirepodesk.dev'
 
 const requiredEnv = name => {
   const value = String(process.env[name] || '').trim()
@@ -101,7 +101,7 @@ async function supervise() {
 
   const manifest = readJsonIfExists(path.join(appDir, 'fw-app.json'))
   if (!manifest) throw new Error(`装配包缺少 fw-app.json：${appDir}`)
-  const exeName = String(manifest.package?.windowsExecutable || 'eucli-code-factory-console.exe')
+  const exeName = String(manifest.package?.windowsExecutable || 'eucli-repodesk.exe')
   const appExe = path.join(appDir, exeName)
   assert.equal(fs.existsSync(appExe), true, `装配包缺少可执行文件：${appExe}`)
 
@@ -219,9 +219,9 @@ async function verify() {
       })
       await page.waitForFunction('Boolean(document.querySelector(".cc-shell"))', {
         timeoutMs: 60_000,
-        label: '控制台外壳挂载（Go 侧车与内置 eucli-cfd 自动启动就绪）',
+        label: '控制台外壳挂载（Go 侧车与内置 eucli-rdd 自动启动就绪）',
       })
-      // 无 connection.toml 时自动启动随包内置 eucli-cfd，直接进入总览页，无需手工配置。
+      // 无 connection.toml 时自动启动随包内置 eucli-rdd，直接进入总览页，无需手工配置。
       await page.waitForFunction('document.querySelector(".cc-page__title")?.textContent === "仓库与开发空间"', {
         timeoutMs: 30_000,
         label: '开箱即用直接进入总览页',
@@ -251,7 +251,7 @@ async function verify() {
 
       const appTree = processTree(state.appPid)
       const appPids = appTree.map(entry => entry.pid)
-      assert.ok(appPids.length >= 3, '桌面应用应包含 WebView2、Go 侧车与内置 eucli-cfd 子进程')
+      assert.ok(appPids.length >= 3, '桌面应用应包含 WebView2、Go 侧车与内置 eucli-rdd 子进程')
 
       const visible = []
       const excluded = []
@@ -271,13 +271,13 @@ async function verify() {
       const suffix = process.platform === 'win32' ? '.exe' : ''
       const appProcess = appTree.find(entry => entry.pid === state.appPid)
       assert.equal(appProcess?.path.toLowerCase(), state.appExe.toLowerCase(), '桌面主程序必须来自租约副本')
-      const backend = appTree.find(entry => /eucli-code-factory-console-backend/.test(entry.name || entry.path || ''))
+      const backend = appTree.find(entry => /eucli-repodesk-backend/.test(entry.name || entry.path || ''))
       assert.ok(backend, '必须存在真实 Go 后台侧车进程')
-      const expectedBackend = path.join(state.appDir, `eucli-code-factory-console-backend${suffix}`)
+      const expectedBackend = path.join(state.appDir, `eucli-repodesk-backend${suffix}`)
       assert.equal(backend.path.toLowerCase(), expectedBackend.toLowerCase(), 'Go 侧车必须来自租约内装配副本')
-      const builtinServer = appTree.find(entry => /eucli-cfd(\.exe)?$/i.test(entry.path || entry.name || ''))
-      assert.ok(builtinServer, '必须存在自动拉起的内置 eucli-cfd 进程')
-      const expectedBuiltin = path.join(state.appDir, `eucli-cfd${suffix}`)
+      const builtinServer = appTree.find(entry => /eucli-rdd(\.exe)?$/i.test(entry.path || entry.name || ''))
+      assert.ok(builtinServer, '必须存在自动拉起的内置 eucli-rdd 进程')
+      const expectedBuiltin = path.join(state.appDir, `eucli-rdd${suffix}`)
       assert.equal(builtinServer.path.toLowerCase(), expectedBuiltin.toLowerCase(), '内置服务器必须来自租约内装配副本')
 
       const webview = appTree.filter(entry => /msedgewebview2/i.test(entry.name || entry.path || ''))

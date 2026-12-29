@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 前端与 Rust 静态检查插槽原子：串行执行 Rust（gitview + console-tauri）与前端 TypeScript/ESLint 的全部静态项。
-// Go 静态门禁统一由 .dev-tools/cmd/verify-static-lint 覆盖（含 .dev-tools、eucli-code-factory 与 .dev-tools/release/eucli-cfd）。
+// Go 静态门禁统一由 .dev-tools/cmd/verify-static-lint 覆盖（含 .dev-tools、eucli-repodesk 与 .dev-tools/release/eucli-rdd）。
 // 逐项打印 PASS/FAIL；失败立即中断并以非零退出码结束。
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -14,8 +14,8 @@ import { restoreTauriSchemas, snapshotTauriSchemas } from '../lib/binaries.mjs'
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(scriptDir, '..', '..', '..')
-const consoleDir = path.join(repoRoot, 'eucli-cf-console')
-const gitviewManifest = path.join(repoRoot, 'eucli-cfd-gitview', 'Cargo.toml')
+const consoleDir = path.join(repoRoot, 'eucli-repodesk-desktop')
+const gitviewManifest = path.join(repoRoot, 'eucli-rdd-gitview', 'Cargo.toml')
 const consoleTauriManifest = path.join(consoleDir, 'src-tauri', 'Cargo.toml')
 
 const node = process.execPath
@@ -23,16 +23,16 @@ const cargo = process.env.CARGO_BIN || 'cargo'
 const IS_WINDOWS = process.platform === 'win32'
 
 const TAURI_SIDECAR_NAMES = [
-  'eucli-code-factory-console-backend',
-  'eucli-cfd',
-  'eucli-cfd-gitview',
+  'eucli-repodesk-backend',
+  'eucli-rdd',
+  'eucli-rdd-gitview',
 ]
 
 // Windows 上工作树路径可能过长，Cargo 的链接步骤会报 LNK1104。
 // 目标目录按仓库根路径取短哈希放在系统临时目录，既不写死本机路径，也能复用编译缓存。
 const cargoTargetDir =
   process.env.CARGO_TARGET_DIR ||
-  path.join(os.tmpdir(), `eucli-cf-cargo-${createHash('sha256').update(repoRoot).digest('hex').slice(0, 12)}`)
+  path.join(os.tmpdir(), `eucli-rd-cargo-${createHash('sha256').update(repoRoot).digest('hex').slice(0, 12)}`)
 const cargoEnv = { ...process.env, CARGO_TARGET_DIR: cargoTargetDir }
 
 export const steps = [

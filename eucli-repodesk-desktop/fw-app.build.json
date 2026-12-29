@@ -1,0 +1,68 @@
+{
+  "profiles": {
+    "release": {
+      "build": {
+        "command": "pnpm",
+        "args": [
+          "tauri",
+          "build",
+          "--no-bundle"
+        ]
+      },
+      "stageDir": "dist-app/v5-windows",
+      "files": [
+        {
+          "from": "src-tauri/target/release/eucli-repodesk.exe",
+          "to": "eucli-repodesk.exe"
+        },
+        {
+          "from": "src-tauri/binaries/eucli-repodesk-backend-x86_64-pc-windows-msvc.exe",
+          "to": "eucli-repodesk-backend.exe"
+        },
+        {
+          "from": "src-tauri/binaries/eucli-rdd-x86_64-pc-windows-msvc.exe",
+          "to": "eucli-rdd.exe"
+        },
+        {
+          "from": "src-tauri/binaries/eucli-rdd-gitview-x86_64-pc-windows-msvc.exe",
+          "to": "eucli-rdd-gitview.exe"
+        },
+        {
+          "from": "src-tauri/target/resources/assets",
+          "to": "assets"
+        }
+      ]
+    },
+    "dev": {
+      "build": {
+        "command": "pnpm",
+        "args": [
+          "build:exe:dev"
+        ]
+      },
+      "stageDir": "dist-app/v5-windows-dev",
+      "files": [
+        {
+          "from": "src-tauri/target/debug/eucli-repodesk.exe",
+          "to": "eucli-repodesk.exe"
+        },
+        {
+          "from": "src-tauri/binaries/eucli-repodesk-backend-x86_64-pc-windows-msvc.exe",
+          "to": "eucli-repodesk-backend.exe"
+        },
+        {
+          "from": "src-tauri/binaries/eucli-rdd-x86_64-pc-windows-msvc.exe",
+          "to": "eucli-rdd.exe"
+        },
+        {
+          "from": "src-tauri/binaries/eucli-rdd-gitview-x86_64-pc-windows-msvc.exe",
+          "to": "eucli-rdd-gitview.exe"
+        },
+        {
+          "from": "src-tauri/target/resources/assets",
+          "to": "assets"
+        }
+      ]
+    }
+  }
+}

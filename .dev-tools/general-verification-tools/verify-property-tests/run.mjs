@@ -9,9 +9,9 @@ import { pathToFileURL } from 'node:url'
 import { assertRepoRoot, repoRootFrom, runProcess, sanitizedEnv } from '../lib/runtime.mjs'
 
 const repoRoot = assertRepoRoot(repoRootFrom(import.meta.url))
-const factoryDir = path.join(repoRoot, 'eucli-code-factory')
-const consoleDir = path.join(repoRoot, 'eucli-cf-console')
-const gitviewManifest = path.join(repoRoot, 'eucli-cfd-gitview', 'Cargo.toml')
+const factoryDir = path.join(repoRoot, 'eucli-repodesk')
+const consoleDir = path.join(repoRoot, 'eucli-repodesk-desktop')
+const gitviewManifest = path.join(repoRoot, 'eucli-rdd-gitview', 'Cargo.toml')
 
 const PROPERTY_PACKAGES = [
   './internal/space/domain',

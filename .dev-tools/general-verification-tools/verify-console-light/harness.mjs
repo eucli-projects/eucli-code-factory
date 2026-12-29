@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // verify-console-light 的托管脚本，两种模式：
-//   supervise  在租约内起隔离 eucli-cfd、登记双形态仓库（dev-space + 普通仓库）、拉起真实控制台后台与 Vite；
+//   supervise  在租约内起隔离 eucli-rdd、登记双形态仓库（dev-space + 普通仓库）、拉起真实控制台后台与 Vite；
 //   verify     用无头 Chromium/Edge 经原生 CDP 走完总览、分支表、只读 Git 视图与连接设置。
 //
 // 全部子进程都在 eucli-inst 的 Job Object 内，租约结束时整棵树由内核终止。
@@ -14,8 +14,8 @@ import {
   prepareIsolatedBinaries,
   readServiceProfile,
   startServerStack,
-} from '../lib/cfd-stack.mjs'
-import { createCfCli, gitOutput } from '../lib/cf-client.mjs'
+} from '../lib/rdd-stack.mjs'
+import { createRdCli, gitOutput } from '../lib/rd-client.mjs'
 import { startConsoleStack } from '../lib/console-stack.mjs'
 import {
   assertRepoRoot,
@@ -31,7 +31,7 @@ import {
 import { isProcessAlive, listProcesses, processTree, waitForPortClosed } from '../lib/process-probe.mjs'
 
 const repoRoot = assertRepoRoot(repoRootFrom(import.meta.url))
-const consoleDir = path.join(repoRoot, 'eucli-cf-console')
+const consoleDir = path.join(repoRoot, 'eucli-repodesk-desktop')
 const STACK_STATE = 'stack-state.json'
 
 const requiredEnv = name => {
@@ -66,7 +66,7 @@ async function supervise() {
   })
   const serverData = path.join(ctx.dataDir, 'server')
   const stack = await startServerStack({
-    cfd: bins.eucliCfd,
+    cfd: bins.eucliRdd,
     serverData,
     apiPort: ctx.apiPort,
     logsDir: ctx.logsDir,
@@ -76,13 +76,13 @@ async function supervise() {
   const spacesParent = path.join(ctx.dataDir, 'spaces')
   fs.mkdirSync(spacesParent, { recursive: true })
   const clientConfig = path.join(ctx.tempDir, 'client.toml')
-  const cli = createCfCli({ cf: bins.eucliCf, configPath: clientConfig, cwd: repoRoot })
+  const cli = createRdCli({ cf: bins.eucliRd, configPath: clientConfig, cwd: repoRoot })
   await cli.configure(stack.base, stack.profile.key)
 
   const fixture = await runProcess(
     bins.testdata,
     ['build', '-out', path.join(ctx.tempDir, 'fixture'), '-scenario', 'gitview', '-branches', '1'],
-    { cwd: repoRoot, env: sanitizedEnv(), label: 'eucli-cf-testdata build', timeoutMs: 120_000 },
+    { cwd: repoRoot, env: sanitizedEnv(), label: 'eucli-rd-testdata build', timeoutMs: 120_000 },
   )
   const fixtureInfo = JSON.parse(fixture.stdout)
 
@@ -108,7 +108,7 @@ async function supervise() {
   await runProcess(bins.testdata, ['dirty', '-worktree', worktree], {
     cwd: repoRoot,
     env: sanitizedEnv(),
-    label: 'eucli-cf-testdata dirty',
+    label: 'eucli-rd-testdata dirty',
     timeoutMs: 120_000,
   })
 
@@ -349,7 +349,7 @@ async function verify() {
       const expectedConsole = path.join(
         ctx.tempDir,
         'bin',
-        `eucli-cf-console${process.platform === 'win32' ? '.exe' : ''}`,
+        `eucli-repodesk-desktop${process.platform === 'win32' ? '.exe' : ''}`,
       )
       assert.equal(
         consoleProcess.path.toLowerCase(),
@@ -358,7 +358,7 @@ async function verify() {
       )
       assert.equal(isProcessAlive(state.vitePid), true, 'Vite 进程应仍在运行')
       const gitviewChildren = processTree(state.serverPid, processes).filter(entry =>
-        /eucli-cfd-gitview/.test(entry.path || entry.name || ''),
+        /eucli-rdd-gitview/.test(entry.path || entry.name || ''),
       )
       assert.ok(gitviewChildren.length >= 1, 'Git 标签应触发 GitView 子进程')
 

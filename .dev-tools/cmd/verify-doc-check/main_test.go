@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"eucli-code-factory-devtools/common/toolutil"
+	"eucli-repodesk-devtools/common/toolutil"
 )
 
 func TestVerifyDocCheckHelpAndArgs(t *testing.T) {

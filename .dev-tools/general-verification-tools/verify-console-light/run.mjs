@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // verify-console-light 原子入口：按需构建真实产物，在 eucli-inst 租约内拉起
-// 隔离 eucli-cfd、真实控制台后台与 Vite，再用无头浏览器经原生 CDP 验证界面。
+// 隔离 eucli-rdd、真实控制台后台与 Vite，再用无头浏览器经原生 CDP 验证界面。
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
@@ -13,11 +13,11 @@ import { assertRepoRoot, repoRootFrom } from '../lib/runtime.mjs'
 const repoRoot = assertRepoRoot(repoRootFrom(import.meta.url))
 const manifest = path.join(repoRoot, 'launch', 'eucli-inst-console.toml')
 const harness = path.join(repoRoot, '.dev-tools', 'general-verification-tools', 'verify-console-light', 'harness.mjs')
-const viteEntry = path.join(repoRoot, 'eucli-cf-console', 'node_modules', 'vite', 'bin', 'vite.js')
+const viteEntry = path.join(repoRoot, 'eucli-repodesk-desktop', 'node_modules', 'vite', 'bin', 'vite.js')
 
 const usage = `用法：node .dev-tools/general-verification-tools/verify-console-light/run.mjs [选项]
 
-在 eucli-inst 租约内启动隔离 eucli-cfd、真实控制台后台与 Vite，用无头浏览器验证全部页面。
+在 eucli-inst 租约内启动隔离 eucli-rdd、真实控制台后台与 Vite，用无头浏览器验证全部页面。
 
 选项：
   --skip-build  跳过按需构建，直接使用已有产物
@@ -40,7 +40,7 @@ async function main() {
     return
   }
   if (!fs.existsSync(viteEntry)) {
-    throw new Error(`缺少 ${viteEntry}；请先在 eucli-cf-console 执行 pnpm install`)
+    throw new Error(`缺少 ${viteEntry}；请先在 eucli-repodesk-desktop 执行 pnpm install`)
   }
   await executeManagedAtom({
     repoRoot,

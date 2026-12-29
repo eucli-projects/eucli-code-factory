@@ -7,7 +7,7 @@ import net from 'node:net'
 import process from 'node:process'
 
 const WINDOWS = process.platform === 'win32'
-const POWERSHELL = process.env.EUCLI_CF_POWERSHELL || 'powershell.exe'
+const POWERSHELL = process.env.EUCLI_RD_POWERSHELL || 'powershell.exe'
 
 /** 把 PowerShell 脚本编码成 -EncodedCommand 需要的 UTF-16LE base64。 */
 function encodePowerShell(script) {

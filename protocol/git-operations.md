@@ -4,20 +4,20 @@
 
 ## 一、严格只读原则
 
-CF 对目标仓库与工作树执行的所有 Git 访问均为**严格只读**，且**不调用外部 `git` 命令行**：
+RepoDesk 对目标仓库与工作树执行的所有 Git 访问均为**严格只读**，且**不调用外部 `git` 命令行**：
 
 - 不执行克隆、开分支、退役分支、增删工作树；
 - 不执行暂存、提交、切换分支、合并、变基、推送或拉取；
 - 不修改 `.git` 索引、引用、配置或工作树中的任何文件。
 
-使用者在自己的工作树中自由使用任意 Git 工具与工作流，CF 仅忠实反映仓库当前状态。
+使用者在自己的工作树中自由使用任意 Git 工具与工作流，RepoDesk 仅忠实反映仓库当前状态。
 
 ## 二、两类只读读取机制
 
 | 层次 | 实现 | 职责 |
 |---|---|---|
-| 元数据与布局探测 | `eucli-code-factory/internal/infra/git`（纯 Go） | 直接读取 `.git/HEAD`、`.git/refs/heads/*`、`.git/packed-refs`、`.git/worktrees/*`（含相对路径与绝对路径 `gitdir`），识别 `dev-space` / `repo` 布局与全部目标列表 |
-| 深度 Git 视图 | `eucli-cfd-gitview`（独立 Rust 子进程，基于 `gitoxide`） | 按需计算提交拓扑图（`log`）、单次提交详情与增删行数（`commit`）、已检出工作树的未提交改动（`status`：已暂存 / 未暂存 / 未跟踪）、文件改动前后两侧内容（`file` / `files`），以及指定提交树的只读目录列举（`tree`）与文件内容读取（`blob`） |
+| 元数据与布局探测 | `eucli-repodesk/internal/infra/git`（纯 Go） | 直接读取 `.git/HEAD`、`.git/refs/heads/*`、`.git/packed-refs`、`.git/worktrees/*`（含相对路径与绝对路径 `gitdir`），识别 `dev-space` / `repo` 布局与全部目标列表 |
+| 深度 Git 视图 | `eucli-rdd-gitview`（独立 Rust 子进程，基于 `gitoxide`） | 按需计算提交拓扑图（`log`）、单次提交详情与增删行数（`commit`）、已检出工作树的未提交改动（`status`：已暂存 / 未暂存 / 未跟踪）、文件改动前后两侧内容（`file` / `files`），以及指定提交树的只读目录列举（`tree`）与文件内容读取（`blob`） |
 
 ## 三、工作树与未检出本地分支的能力边界
 

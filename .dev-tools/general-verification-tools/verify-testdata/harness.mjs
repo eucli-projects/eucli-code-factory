@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // verify-testdata 的托管脚本，两种模式：
-//   supervise  在租约内生成 showcase / faults 数据集，拉起隔离 eucli-cfd、真实控制台侧车与 Vite，打印 STACK_READY；
+//   supervise  在租约内生成 showcase / faults 数据集，拉起隔离 eucli-rdd、真实控制台侧车与 Vite，打印 STACK_READY；
 //   verify     做生成器契约自检、showcase 实机装载核对、控制台目检与故障样本负向验证，证据落 testdata-report.json。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -13,8 +13,8 @@ import {
   readServiceProfile,
   serveServer,
   waitForServer,
-} from '../lib/cfd-stack.mjs'
-import { createCfCli } from '../lib/cf-client.mjs'
+} from '../lib/rdd-stack.mjs'
+import { createRdCli } from '../lib/rd-client.mjs'
 import { startConsoleStack } from '../lib/console-stack.mjs'
 import {
   assertRepoRoot,
@@ -41,7 +41,7 @@ import {
 } from './lib/helpers.mjs'
 
 const repoRoot = assertRepoRoot(repoRootFrom(import.meta.url))
-const consoleDir = path.join(repoRoot, 'eucli-cf-console')
+const consoleDir = path.join(repoRoot, 'eucli-repodesk-desktop')
 const generatorCli = path.join(repoRoot, '.dev-tools', 'eucli-testdata', 'cli.mjs')
 const STACK_STATE = 'stack-state.json'
 const REPORT = 'testdata-report.json'
@@ -72,11 +72,11 @@ function leaseBinaries(tempDir) {
   const dir = path.join(tempDir, 'bin')
   const paths = {
     dir,
-    eucliCfd: path.join(dir, `eucli-cfd${EXE}`),
-    eucliCf: path.join(dir, `eucli-cf${EXE}`),
-    testdata: path.join(dir, `eucli-cf-testdata${EXE}`),
-    gitview: path.join(dir, `eucli-cfd-gitview${EXE}`),
-    consoleBackend: path.join(dir, `eucli-cf-console${EXE}`),
+    eucliRdd: path.join(dir, `eucli-rdd${EXE}`),
+    eucliRd: path.join(dir, `eucli-rd${EXE}`),
+    testdata: path.join(dir, `eucli-rd-testdata${EXE}`),
+    gitview: path.join(dir, `eucli-rdd-gitview${EXE}`),
+    consoleBackend: path.join(dir, `eucli-repodesk-backend${EXE}`),
   }
   for (const [key, file] of Object.entries(paths)) {
     if (key !== 'dir' && !fs.existsSync(file)) throw new Error(`租约 bin 缺少产物 ${key}：${file}`)
@@ -127,7 +127,7 @@ async function supervise() {
   })
   const viteEntry = path.join(consoleDir, 'node_modules', 'vite', 'bin', 'vite.js')
   if (!fs.existsSync(viteEntry)) {
-    throw new Error(`找不到 Vite：${viteEntry}；请先在 eucli-cf-console 执行 pnpm install`)
+    throw new Error(`找不到 Vite：${viteEntry}；请先在 eucli-repodesk-desktop 执行 pnpm install`)
   }
 
   const showcase = datasetPath(ctx, 'showcase')
@@ -149,7 +149,7 @@ async function supervise() {
 
   fs.mkdirSync(ctx.logsDir, { recursive: true })
   const { child: server, logPath: serverLog } = serveServer({
-    cfd: bins.eucliCfd,
+    cfd: bins.eucliRdd,
     serverData,
     logsDir: ctx.logsDir,
     repoRoot,
@@ -187,7 +187,7 @@ async function supervise() {
   })
 
   for (const [label, child, log] of [
-    ['隔离 eucli-cfd', server, serverLog],
+    ['隔离 eucli-rdd', server, serverLog],
     ['控制台后台', consoleStack.backend, consoleStack.consoleLog],
     ['Vite', consoleStack.vite, consoleStack.viteLog],
   ]) {
@@ -311,7 +311,7 @@ async function verifyShowcaseCli(ctx, state) {
   const profile = readServiceProfile(state.serverData).profile
   assert.equal(profile.port, ctx.apiPort)
   const clientConfig = path.join(ctx.tempDir, 'showcase-client.toml')
-  const cli = createCfCli({ cf: path.join(ctx.tempDir, 'bin', `eucli-cf${EXE}`), configPath: clientConfig, cwd: repoRoot })
+  const cli = createRdCli({ cf: path.join(ctx.tempDir, 'bin', `eucli-rd${EXE}`), configPath: clientConfig, cwd: repoRoot })
   await cli.configure(`http://127.0.0.1:${ctx.apiPort}`, profile.key)
 
   const spaces = await cli.json(['space', 'list'])
@@ -418,7 +418,7 @@ async function verifyConsole(ctx, reporter, state, fixture) {
 
     const leaseBin = path.join(ctx.tempDir, 'bin').toLowerCase()
     const gitviewPids = processTree(state.serverPid).filter(entry =>
-      /eucli-cfd-gitview/.test(entry.path || entry.name || ''),
+      /eucli-rdd-gitview/.test(entry.path || entry.name || ''),
     )
     assert.ok(gitviewPids.length >= 1, 'Git 标签应触发 GitView 子进程')
     assert.equal(
@@ -489,7 +489,7 @@ async function verifyFaults(ctx, reporter, state) {
   const profile = JSON.parse(fs.readFileSync(profileFile, 'utf8'))
   fs.mkdirSync(ctx.logsDir, { recursive: true })
   const { child: server, logPath } = serveServer({
-    cfd: path.join(ctx.tempDir, 'bin', `eucli-cfd${EXE}`),
+    cfd: path.join(ctx.tempDir, 'bin', `eucli-rdd${EXE}`),
     serverData: relocated.serverData,
     logsDir: ctx.logsDir,
     repoRoot,
@@ -498,8 +498,8 @@ async function verifyFaults(ctx, reporter, state) {
   const negative = { rejections: [] }
   try {
     await waitForServer({ apiPort: ctx.faultsPort, key: profile.key, logPath })
-    const cli = createCfCli({
-      cf: path.join(ctx.tempDir, 'bin', `eucli-cf${EXE}`),
+    const cli = createRdCli({
+      cf: path.join(ctx.tempDir, 'bin', `eucli-rd${EXE}`),
       configPath: path.join(ctx.tempDir, 'fault-space-client.toml'),
       cwd: repoRoot,
     })
@@ -535,8 +535,8 @@ async function verifyFaults(ctx, reporter, state) {
   negative.sha256 = { files: after.count, ok: after.ok }
 
   const profile2 = readServiceProfile(state.serverData).profile
-  const cli2 = createCfCli({
-    cf: path.join(ctx.tempDir, 'bin', `eucli-cf${EXE}`),
+  const cli2 = createRdCli({
+    cf: path.join(ctx.tempDir, 'bin', `eucli-rd${EXE}`),
     configPath: path.join(ctx.tempDir, 'showcase-recheck.toml'),
     cwd: repoRoot,
   })

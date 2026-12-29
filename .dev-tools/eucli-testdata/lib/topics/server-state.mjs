@@ -1,5 +1,5 @@
 // server-state：构造标准多分支 dev-space（不含 .eucli-dev-space）与普通本地 Git 仓库，
-// 并用真实隔离 eucli-cfd 与 eucli-cf 完成只读登记。
+// 并用真实隔离 eucli-rdd 与 eucli-rd 完成只读登记。
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -119,7 +119,7 @@ export async function runServerStateTopic(ctx) {
   await disableAutocrlf(ordinaryRoot)
   await git(['branch', 'feat/local-only', 'HEAD'], { cwd: ordinaryRoot })
 
-  // 3. 通过真实 eucli-cfd 与 eucli-cf 登记两者（不创建 .eucli-dev-space）。
+  // 3. 通过真实 eucli-rdd 与 eucli-rd 登记两者（不创建 .eucli-dev-space）。
   let devSpaceReg
   let repoReg
   await withServer(

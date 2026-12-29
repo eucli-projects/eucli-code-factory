@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"eucli-code-factory-devtools/common/toolutil"
+	"eucli-repodesk-devtools/common/toolutil"
 )
 
 type archiveEntry struct {

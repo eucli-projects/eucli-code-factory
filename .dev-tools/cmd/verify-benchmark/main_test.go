@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"eucli-code-factory-devtools/common/localinst"
+	"eucli-repodesk-devtools/common/localinst"
 )
 
 type benchReport struct {

@@ -14,7 +14,7 @@ import { assertRepoRoot, readJsonIfExists, repoRootFrom } from '../lib/runtime.m
 const repoRoot = assertRepoRoot(repoRootFrom(import.meta.url))
 const manifest = path.join(repoRoot, 'launch', 'eucli-inst-console.toml')
 const harness = path.join(repoRoot, '.dev-tools', 'general-verification-tools', 'verify-console-property', 'harness.mjs')
-const viteEntry = path.join(repoRoot, 'eucli-cf-console', 'node_modules', 'vite', 'bin', 'vite.js')
+const viteEntry = path.join(repoRoot, 'eucli-repodesk-desktop', 'node_modules', 'vite', 'bin', 'vite.js')
 const REPORT_NAME = 'console-property-report.json'
 
 const usage = `用法：node .dev-tools/general-verification-tools/verify-console-property/run.mjs [选项]
@@ -60,7 +60,7 @@ async function main() {
     return
   }
   if (!fs.existsSync(viteEntry)) {
-    throw new Error(`缺少 ${viteEntry}；请先在 eucli-cf-console 执行 pnpm install`)
+    throw new Error(`缺少 ${viteEntry}；请先在 eucli-repodesk-desktop 执行 pnpm install`)
   }
   const summary = await executeManagedAtom({
     repoRoot,
