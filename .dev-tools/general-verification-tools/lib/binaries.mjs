@@ -20,7 +20,7 @@ function shortHash(repoRoot) {
 
 /** 全部 Go/Rust/控制台后台产物的稳定存放目录。 */
 export function binaryDir(repoRoot) {
-  return path.join(os.tmpdir(), `eucli-cf-verify-bin-${shortHash(repoRoot)}`)
+  return path.join(os.tmpdir(), `eucli-rd-verify-bin-${shortHash(repoRoot)}`)
 }
 
 /** 实机验证需要的四个 Go 可执行文件与一个 Rust 子进程。 */
@@ -28,11 +28,11 @@ export function binaryPaths(repoRoot) {
   const dir = binaryDir(repoRoot)
   return {
     dir,
-    eucliCfd: path.join(dir, `eucli-cfd${EXE}`),
-    eucliCf: path.join(dir, `eucli-cf${EXE}`),
-    consoleBackend: path.join(dir, `eucli-cf-console${EXE}`),
-    testdata: path.join(dir, `eucli-cf-testdata${EXE}`),
-    gitview: path.join(dir, `eucli-cfd-gitview${EXE}`),
+    eucliRdd: path.join(dir, `eucli-rdd${EXE}`),
+    eucliRd: path.join(dir, `eucli-rd${EXE}`),
+    consoleBackend: path.join(dir, `eucli-repodesk-backend${EXE}`),
+    testdata: path.join(dir, `eucli-rd-testdata${EXE}`),
+    gitview: path.join(dir, `eucli-rdd-gitview${EXE}`),
   }
 }
 
@@ -106,7 +106,7 @@ function runBuild(command, args, { cwd, env, label }) {
 // ---------------------------------------------------------------------------
 
 function goSources(repoRoot) {
-  const factory = path.join(repoRoot, 'eucli-code-factory')
+  const factory = path.join(repoRoot, 'eucli-repodesk')
   return [
     path.join(factory, 'go.mod'),
     path.join(factory, 'go.sum'),
@@ -118,7 +118,7 @@ function goSources(repoRoot) {
 function ensureGoBinaries(repoRoot, { skipBuild }) {
   const paths = binaryPaths(repoRoot)
   const sources = goSources(repoRoot)
-  if (!skipBuild && !isFresh(paths.eucliCfd, sources)) {
+  if (!skipBuild && !isFresh(paths.eucliRdd, sources)) {
     fs.mkdirSync(paths.dir, { recursive: true })
     runBuild(
       'go',
@@ -127,21 +127,21 @@ function ensureGoBinaries(repoRoot, { skipBuild }) {
         '-trimpath',
         '-o',
         paths.dir,
-        './cmd/eucli-cfd',
-        './cmd/eucli-cf',
-        './cmd/eucli-cf-console',
-        './cmd/eucli-cf-testdata',
+        './cmd/eucli-rdd',
+        './cmd/eucli-rd',
+        './cmd/eucli-repodesk-backend',
+        './cmd/eucli-rd-testdata',
       ],
       {
-        cwd: path.join(repoRoot, 'eucli-code-factory'),
+        cwd: path.join(repoRoot, 'eucli-repodesk'),
         env: { ...process.env, GOTOOLCHAIN: 'local' },
-        label: 'eucli-cfd / eucli-cf / 控制台后台 / 测试数据生成器',
+        label: 'eucli-rdd / eucli-rd / 控制台后台 / 测试数据生成器',
       },
     )
   }
   for (const [name, file] of Object.entries({
-    eucliCfd: paths.eucliCfd,
-    eucliCf: paths.eucliCf,
+    eucliRdd: paths.eucliRdd,
+    eucliRd: paths.eucliRd,
     consoleBackend: paths.consoleBackend,
     testdata: paths.testdata,
   })) {
@@ -155,7 +155,7 @@ function ensureGoBinaries(repoRoot, { skipBuild }) {
 // ---------------------------------------------------------------------------
 
 function rustSources(repoRoot) {
-  const crate = path.join(repoRoot, 'eucli-cfd-gitview')
+  const crate = path.join(repoRoot, 'eucli-rdd-gitview')
   return [
     path.join(crate, 'Cargo.toml'),
     path.join(crate, 'Cargo.lock'),
@@ -167,7 +167,7 @@ function ensureGitview(repoRoot, { skipBuild }) {
   const paths = binaryPaths(repoRoot)
   const sources = rustSources(repoRoot)
   if (!skipBuild && !isFresh(paths.gitview, sources)) {
-    const targetDir = path.join(os.tmpdir(), `eucli-cf-cargo-${shortHash(repoRoot)}`)
+    const targetDir = path.join(os.tmpdir(), `eucli-rd-cargo-${shortHash(repoRoot)}`)
     fs.mkdirSync(paths.dir, { recursive: true })
     runBuild(
       'cargo',
@@ -176,21 +176,21 @@ function ensureGitview(repoRoot, { skipBuild }) {
         '--release',
         '--locked',
         '--manifest-path',
-        path.join(repoRoot, 'eucli-cfd-gitview', 'Cargo.toml'),
+        path.join(repoRoot, 'eucli-rdd-gitview', 'Cargo.toml'),
         '--target-dir',
         targetDir,
       ],
       {
         cwd: repoRoot,
         env: { ...process.env, CARGO_TARGET_DIR: targetDir },
-        label: 'eucli-cfd-gitview',
+        label: 'eucli-rdd-gitview',
       },
     )
-    const built = path.join(targetDir, 'release', `eucli-cfd-gitview${EXE}`)
-    requireFile(built, 'eucli-cfd-gitview 构建产物')
+    const built = path.join(targetDir, 'release', `eucli-rdd-gitview${EXE}`)
+    requireFile(built, 'eucli-rdd-gitview 构建产物')
     fs.copyFileSync(built, paths.gitview)
   }
-  requireFile(paths.gitview, 'Rust 产物 eucli-cfd-gitview')
+  requireFile(paths.gitview, 'Rust 产物 eucli-rdd-gitview')
   return paths
 }
 
@@ -209,23 +209,23 @@ const TAURI_SCHEMA_DIR = path.join('src-tauri', 'gen', 'schemas')
 
 /** 默认的 dev 装配包目录（v5-windows-dev/package）。 */
 export function defaultConsoleAppDir(repoRoot) {
-  return path.join(repoRoot, 'eucli-cf-console', 'dist-app', 'v5-windows-dev', 'package')
+  return path.join(repoRoot, 'eucli-repodesk-desktop', 'dist-app', 'v5-windows-dev', 'package')
 }
 
 function consoleAppSources(repoRoot) {
   return [
-    path.join(repoRoot, 'eucli-cf-console', 'src'),
-    path.join(repoRoot, 'eucli-cf-console', 'src-tauri', 'src'),
-    path.join(repoRoot, 'eucli-code-factory', 'cmd', 'eucli-cf-console'),
-    path.join(repoRoot, 'eucli-code-factory', 'cmd', 'eucli-cfd'),
-    path.join(repoRoot, 'eucli-code-factory', 'internal'),
-    path.join(repoRoot, 'eucli-cfd-gitview', 'src'),
+    path.join(repoRoot, 'eucli-repodesk-desktop', 'src'),
+    path.join(repoRoot, 'eucli-repodesk-desktop', 'src-tauri', 'src'),
+    path.join(repoRoot, 'eucli-repodesk', 'cmd', 'eucli-repodesk-desktop'),
+    path.join(repoRoot, 'eucli-repodesk', 'cmd', 'eucli-rdd'),
+    path.join(repoRoot, 'eucli-repodesk', 'internal'),
+    path.join(repoRoot, 'eucli-rdd-gitview', 'src'),
   ]
 }
 
 /** 判定装配包是否缺失或陈旧。 */
 export function consoleAppStale(repoRoot, appDir = defaultConsoleAppDir(repoRoot)) {
-  const executable = path.join(appDir, `eucli-code-factory-console${EXE}`)
+  const executable = path.join(appDir, `eucli-repodesk${EXE}`)
   if (!fs.existsSync(executable)) return { stale: true, reason: '缺少装配包可执行文件' }
   if (fs.statSync(executable).mtimeMs < latestMtime(consoleAppSources(repoRoot))) {
     return { stale: true, reason: '源码比装配包新' }
@@ -235,7 +235,7 @@ export function consoleAppStale(repoRoot, appDir = defaultConsoleAppDir(repoRoot
 
 /** 快照 tauri-build 可能改写的已跟踪 schema 文件。 */
 export function snapshotTauriSchemas(repoRoot) {
-  const dir = path.join(repoRoot, 'eucli-cf-console', TAURI_SCHEMA_DIR)
+  const dir = path.join(repoRoot, 'eucli-repodesk-desktop', TAURI_SCHEMA_DIR)
   if (!fs.existsSync(dir)) return []
   return fs
     .readdirSync(dir)
@@ -288,9 +288,9 @@ function moveIntoShortTarget(targetPath, shortTarget) {
  * 已存在的真实目录先整体迁入短路径，保留既有缓存，不再退回长路径。
  */
 function prepareCargoTarget(repoRoot) {
-  const consoleDir = path.join(repoRoot, 'eucli-cf-console')
+  const consoleDir = path.join(repoRoot, 'eucli-repodesk-desktop')
   const targetPath = path.join(consoleDir, 'src-tauri', 'target')
-  const shortTarget = path.join(os.tmpdir(), `eucli-cf-tauri-${shortHash(repoRoot)}`)
+  const shortTarget = path.join(os.tmpdir(), `eucli-rd-tauri-${shortHash(repoRoot)}`)
   if (fs.existsSync(targetPath)) {
     const stat = fs.lstatSync(targetPath)
     if (stat.isSymbolicLink()) {
@@ -323,7 +323,7 @@ export function ensureConsoleApp(repoRoot, { skipBuild = false, appDir } = {}) {
     const env = { ...process.env }
     if (cargo.cargoTargetDir) env.CARGO_TARGET_DIR = cargo.cargoTargetDir
     try {
-      runBuild('pnpm', ['--dir', path.join(repoRoot, 'eucli-cf-console'), 'run', 'build:app:dev'], {
+      runBuild('pnpm', ['--dir', path.join(repoRoot, 'eucli-repodesk-desktop'), 'run', 'build:app:dev'], {
         cwd: repoRoot,
         env,
         label: '控制台桌面装配包（dev）',
@@ -335,7 +335,7 @@ export function ensureConsoleApp(repoRoot, { skipBuild = false, appDir } = {}) {
       }
     }
   }
-  const executable = path.join(targetAppDir, `eucli-code-factory-console${EXE}`)
+  const executable = path.join(targetAppDir, `eucli-repodesk${EXE}`)
   requireFile(executable, '桌面装配包可执行文件')
   return { appDir: targetAppDir, executable, built: freshness.stale }
 }

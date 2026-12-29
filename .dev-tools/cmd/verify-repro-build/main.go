@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"eucli-code-factory-devtools/common/actionrunner"
-	"eucli-code-factory-devtools/common/localinst"
-	"eucli-code-factory-devtools/common/toolutil"
+	"eucli-repodesk-devtools/common/actionrunner"
+	"eucli-repodesk-devtools/common/localinst"
+	"eucli-repodesk-devtools/common/toolutil"
 )
 
 const (

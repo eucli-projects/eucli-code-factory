@@ -10,7 +10,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"eucli-code-factory-devtools/common/actionrunner"
+	"eucli-repodesk-devtools/common/actionrunner"
 )
 
 func main() {

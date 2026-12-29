@@ -20,7 +20,7 @@ const usage = `用法：node .dev-tools/general-verification-tools/verify-consol
 
 选项：
   --skip-build           跳过装配包构建，直接使用已有产物
-  --app-dir <目录>       使用指定装配包目录（默认 eucli-cf-console/dist-app/v5-windows-dev/package）
+  --app-dir <目录>       使用指定装配包目录（默认 eucli-repodesk-desktop/dist-app/v5-windows-dev/package）
   -h, --help             显示本帮助`
 
 export function parseArgs(argv) {

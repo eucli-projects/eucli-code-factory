@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"eucli-code-factory-devtools/common/toolutil"
+	"eucli-repodesk-devtools/common/toolutil"
 )
 
 func TestVerifyVisualTokensPlaceholder(t *testing.T) {

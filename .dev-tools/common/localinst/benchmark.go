@@ -8,7 +8,7 @@ import (
 	"sort"
 	"time"
 
-	"eucli-code-factory-devtools/common/toolutil"
+	"eucli-repodesk-devtools/common/toolutil"
 )
 
 // BenchmarkOptions configures warmup + multi-round percentile benchmark verification.

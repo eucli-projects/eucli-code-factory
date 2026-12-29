@@ -15,7 +15,7 @@
 | Git 视图 | 切换分支目标、切换「未提交改动」/「提交历史」、展开提交、查看文件 diff |
 | 连接设置 | 进入连接设置页并确认打码 Key 展示 |
 
-每一步均断言 `.cc-shell` 存在、`.cc-content` 非空、页面文本与输入框不含隔离 `eucli-cfd` 明文 Key，且全程 0 console error / 0 pageerror / 0 error 级日志。
+每一步均断言 `.cc-shell` 存在、`.cc-content` 非空、页面文本与输入框不含隔离 `eucli-rdd` 明文 Key，且全程 0 console error / 0 pageerror / 0 error 级日志。
 
 ## 用法
 

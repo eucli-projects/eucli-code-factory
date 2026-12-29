@@ -1,3 +1,3 @@
-module eucli-code-factory-devtools
+module eucli-repodesk-devtools
 
 go 1.24

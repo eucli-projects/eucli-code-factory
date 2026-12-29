@@ -6,7 +6,7 @@ import (
 	"runtime"
 	"strings"
 
-	"eucli-code-factory-devtools/common/toolutil"
+	"eucli-repodesk-devtools/common/toolutil"
 )
 
 // ValidateSafeTargetDir enforces the full union of safety guards before any write or clean:

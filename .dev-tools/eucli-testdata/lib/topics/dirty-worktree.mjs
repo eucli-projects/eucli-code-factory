@@ -1,5 +1,5 @@
 // dirty-worktree：在 server-state 留出的分支工作树上造全套未提交改动。
-// 复用 eucli-cf-testdata dirty，再用同一条 verify 只读核对，两次结果必须一致。
+// 复用 eucli-rd-testdata dirty，再用同一条 verify 只读核对，两次结果必须一致。
 import { fromManifestPath, toManifestPath } from '../dataset.mjs'
 import { isWorktreeClean } from '../git.mjs'
 import { applyDirty, verifyDirty } from '../testdata.mjs'

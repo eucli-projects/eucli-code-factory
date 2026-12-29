@@ -1,0 +1,71 @@
+import type { ConnectionMode, ConnectionView } from './console.ts'
+import type {
+  FilePreview,
+  FileScope,
+  FileTree,
+  GitChanges,
+  GitCommitDetail,
+  GitFilePair,
+  GitFilesResult,
+  GitLogPage,
+  GitTargetList,
+  GitWorktreeStatus,
+  Ping,
+  Registration,
+  Status,
+} from './types.ts'
+
+type None = Record<string, never>
+type SpaceArg = { space: string }
+
+/** 控制台后台的方法表：与 eucli-repodesk/internal/console/methods.go 及 gitview.go 逐条一致。 */
+export type Methods = {
+  'connection.get': { params: None; result: ConnectionView }
+  'connection.save': {
+    params: { mode?: ConnectionMode; server?: string; key?: string }
+    result: ConnectionView
+  }
+  'server.ping': { params: None; result: Ping }
+  'spaces.list': { params: None; result: Registration[] }
+  'spaces.register': { params: { path: string }; result: Registration }
+  'spaces.unregister': { params: SpaceArg; result: Record<string, never> }
+  'spaces.status': { params: SpaceArg; result: Status }
+  'gitview.targets': { params: SpaceArg; result: GitTargetList }
+  'gitview.log': {
+    params: SpaceArg & { target?: string; skip?: number; limit?: number }
+    result: GitLogPage
+  }
+  'gitview.commit': { params: SpaceArg & { commit: string }; result: GitCommitDetail }
+  'gitview.status': { params: SpaceArg & { target: string }; result: GitWorktreeStatus }
+  'gitview.file': {
+    params: SpaceArg & {
+      side: 'commit' | 'staged' | 'unstaged'
+      target?: string
+      commit?: string
+      path: string
+      oldPath?: string
+    }
+    result: GitFilePair
+  }
+  'gitview.files': {
+    params: SpaceArg & {
+      side: 'commit' | 'staged' | 'unstaged'
+      target?: string
+      commit?: string
+      items: { path: string; oldPath?: string }[]
+    }
+    result: GitFilesResult
+  }
+  'gitview.changes': { params: SpaceArg & { target: string; since?: number }; result: GitChanges }
+  'files.tree': {
+    params: SpaceArg & { scope: FileScope; target?: string; path?: string; includeIgnored?: boolean }
+    result: FileTree
+  }
+  'files.content': {
+    params: SpaceArg & { scope: FileScope; target?: string; path: string }
+    result: FilePreview
+  }
+}
+
+export type MethodName = keyof Methods
+export type Call = <M extends MethodName>(method: M, params: Methods[M]['params']) => Promise<Methods[M]['result']>

@@ -3,19 +3,19 @@
 # 开发运行产物（基础包等），不进源码
 .dev-workspace/
 
-# eucli-code-factory-console：依赖与构建产物
-eucli-cf-console/node_modules/
-eucli-cf-console/dist/
-eucli-cf-console/dist-app/
-eucli-cf-console/src-tauri/target/
-eucli-cf-console/src-tauri/binaries/
-eucli-cf-console/.tmp/
+# eucli-repodesk：依赖与构建产物
+eucli-repodesk-desktop/node_modules/
+eucli-repodesk-desktop/dist/
+eucli-repodesk-desktop/dist-app/
+eucli-repodesk-desktop/src-tauri/target/
+eucli-repodesk-desktop/src-tauri/binaries/
+eucli-repodesk-desktop/.tmp/
 
 # 控制台启动配置：由 launch/launch.example.json 在开分支时渲染，各分支的值不同
-eucli-cf-console/launch/launch.local.json
+eucli-repodesk-desktop/launch/launch.local.json
 
 # 开发启动时的输出日志（调试用，不入库）
-eucli-cf-console/*.log
+eucli-repodesk-desktop/*.log
 
-# eucli-cfd-gitview：Rust 构建产物
-eucli-cfd-gitview/target/
+# eucli-rdd-gitview：Rust 构建产物
+eucli-rdd-gitview/target/

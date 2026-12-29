@@ -9,7 +9,7 @@ import (
 	"os"
 	"strings"
 
-	"eucli-code-factory-devtools/common/toolutil"
+	"eucli-repodesk-devtools/common/toolutil"
 )
 
 var lintBaselineNotice = toolutil.BaselineNoticeSpec{

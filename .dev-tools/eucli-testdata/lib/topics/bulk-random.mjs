@@ -1,5 +1,5 @@
 // bulk-random：固定种子的批量多工作树压力数据。工作树与提交全部由真实 git 写盘，
-// 空间由真实 eucli-cfd / eucli-cf 登记；同一批次的计划与内容摘要可复现，追加时批次递增。
+// 空间由真实 eucli-rdd / eucli-rd 登记；同一批次的计划与内容摘要可复现，追加时批次递增。
 import fs from 'node:fs'
 import path from 'node:path'
 

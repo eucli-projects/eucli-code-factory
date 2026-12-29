@@ -1,4 +1,4 @@
-// 生成器端到端单元测试：真实 eucli-cfd / eucli-cf-testdata 写盘，覆盖四个预设、
+// 生成器端到端单元测试：真实 eucli-rdd / eucli-rd-testdata 写盘，覆盖四个预设、
 // 确定性、追加、重置、陌生目录防线与非法路径。全部产物落在系统临时目录。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -26,7 +26,7 @@ after(() => {
 function cliEnv() {
   const env = {}
   for (const [key, value] of Object.entries(process.env)) {
-    if (key.startsWith('EUCLI_CF_')) continue
+    if (key.startsWith('EUCLI_RD_')) continue
     env[key] = value
   }
   env.EUCLI_TESTDATA_BIN_DIR = binaries.dir

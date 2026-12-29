@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	"eucli-code-factory-devtools/common/toolutil"
+	"eucli-repodesk-devtools/common/toolutil"
 )
 
 const (

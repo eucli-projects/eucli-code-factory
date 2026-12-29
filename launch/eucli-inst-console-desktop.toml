@@ -3,7 +3,7 @@
 # 只申请 WebView2 的 CDP 端口；桌面装配副本、WebView2 缓存与单实例状态
 # 全部落在租约目录内，由 verify-console-desktop-silent/harness.mjs 注入。
 version = 1
-app = "eucli-code-factory-inst-console-desktop"
+app = "eucli-repodesk-inst-console-desktop"
 
 [resources]
 ports = ["cdp"]

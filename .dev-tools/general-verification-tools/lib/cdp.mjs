@@ -316,19 +316,19 @@ function abortError() {
 // 浏览器启动与目标附着
 // ---------------------------------------------------------------------------
 
-/** 找到可用的 Chromium/Edge；可用 EUCLI_CF_BROWSER 覆盖。 */
+/** 找到可用的 Chromium/Edge；可用 EUCLI_RD_BROWSER 覆盖。 */
 export function findBrowserExecutable() {
-  if (process.env.EUCLI_CF_BROWSER) {
-    if (!fs.existsSync(process.env.EUCLI_CF_BROWSER)) {
-      throw new Error(`EUCLI_CF_BROWSER 指向的文件不存在：${process.env.EUCLI_CF_BROWSER}`)
+  if (process.env.EUCLI_RD_BROWSER) {
+    if (!fs.existsSync(process.env.EUCLI_RD_BROWSER)) {
+      throw new Error(`EUCLI_RD_BROWSER 指向的文件不存在：${process.env.EUCLI_RD_BROWSER}`)
     }
-    return process.env.EUCLI_CF_BROWSER
+    return process.env.EUCLI_RD_BROWSER
   }
   if (process.platform !== 'win32') {
     for (const candidate of ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser']) {
       if (fs.existsSync(candidate)) return candidate
     }
-    throw new Error('找不到 Chromium/Chrome；可用 EUCLI_CF_BROWSER 指定路径')
+    throw new Error('找不到 Chromium/Chrome；可用 EUCLI_RD_BROWSER 指定路径')
   }
   const candidates = [
     path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
@@ -339,7 +339,7 @@ export function findBrowserExecutable() {
   for (const candidate of candidates) {
     if (fs.existsSync(candidate)) return candidate
   }
-  throw new Error('找不到 Edge/Chrome；可用 EUCLI_CF_BROWSER 指定浏览器路径')
+  throw new Error('找不到 Edge/Chrome；可用 EUCLI_RD_BROWSER 指定浏览器路径')
 }
 
 /** 等待 DevToolsActivePort 出现并解析端口。 */

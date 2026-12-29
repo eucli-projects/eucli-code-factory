@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"eucli-code-factory-devtools/common/toolutil"
+	"eucli-repodesk-devtools/common/toolutil"
 )
 
 // VersionSource records a single project version declared by a present manifest.

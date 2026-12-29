@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"eucli-code-factory-devtools/common/toolutil"
+	"eucli-repodesk-devtools/common/toolutil"
 )
 
 func TestSelfRepoPassesMetaAuditCleanly(t *testing.T) {

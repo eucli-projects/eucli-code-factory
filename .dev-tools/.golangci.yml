@@ -39,7 +39,7 @@ linters:
           files:
             - "$all"
           deny:
-            - pkg: "eucli-code-factory-devtools/cmd/"
+            - pkg: "eucli-repodesk-devtools/cmd/"
               desc: "禁止同级命令/验证原子互相导入；公共逻辑须抽离至 .dev-tools/common/"
     forbidigo:
       forbid:

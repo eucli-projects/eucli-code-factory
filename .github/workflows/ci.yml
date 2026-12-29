@@ -40,12 +40,12 @@ jobs:
         with:
           node-version: '24'
           cache: 'pnpm'
-          cache-dependency-path: eucli-cf-console/pnpm-lock.yaml
+          cache-dependency-path: eucli-repodesk-desktop/pnpm-lock.yaml
 
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: eucli-code-factory/go.mod
+          go-version-file: eucli-repodesk/go.mod
           cache-dependency-path: '**/go.sum'
 
       - name: Setup Rust toolchain
@@ -57,8 +57,8 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
-            eucli-cfd-gitview
-            eucli-cf-console/src-tauri
+            eucli-rdd-gitview
+            eucli-repodesk-desktop/src-tauri
 
       - name: Install golangci-lint
         uses: golangci/golangci-lint-action@v9
@@ -112,7 +112,7 @@ jobs:
           $binDir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       - name: Install console dependencies
-        run: pnpm --dir eucli-cf-console install --frozen-lockfile
+        run: pnpm --dir eucli-repodesk-desktop install --frozen-lockfile
 
       - name: Static checks (verify-static)
         run: go -C .dev-tools run ./cmd/run-actions --root .. verify-static

@@ -8,8 +8,8 @@
 | --- | --- | --- |
 | Go 属性测试 | 四个核心包的 `TestProperty*`（固定种子 `20261212`） | `go test -v` 的 `--- PASS: TestProperty*` |
 | Go 模糊测试 | 四个 `Fuzz*` 目标，每个 `-fuzztime=2s` | 每个目标最后一条 `execs:` 累加 |
-| Rust 属性测试 | `eucli-cfd-gitview` 的 `proptest`（`--locked`，禁用失败持久化） | `cargo test -- property` 的通过数 |
-| Console 属性测试 | `eucli-cf-console` 的 `fast-check`（种子 `20261212`） | `node --test` 的 `pass` 数 |
+| Rust 属性测试 | `eucli-rdd-gitview` 的 `proptest`（`--locked`，禁用失败持久化） | `cargo test -- property` 的通过数 |
+| Console 属性测试 | `eucli-repodesk-desktop` 的 `fast-check`（种子 `20261212`） | `node --test` 的 `pass` 数 |
 
 ## 覆盖范围
 

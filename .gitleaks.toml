@@ -25,6 +25,6 @@ paths = [
   '''(?:^|[\\/])go\.sum$''',
 ]
 regexes = [
-  # eucli-code-factory/internal/console/connection_test.go 中两处人工核实的合成 Key。
+  # eucli-repodesk/internal/console/connection_test.go 中两处人工核实的合成 Key。
   '''^abcdef123456$''',
 ]

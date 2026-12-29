@@ -15,7 +15,7 @@ const harness = path.join(repoRoot, '.dev-tools', 'general-verification-tools', 
 
 const usage = `用法：node .dev-tools/general-verification-tools/verify-inst-server/run.mjs [选项]
 
-在 eucli-inst 租约内启动隔离的 eucli-cfd + eucli-cfd-gitview，验证鉴权、CLI 工作流与 GitView。
+在 eucli-inst 租约内启动隔离的 eucli-rdd + eucli-rdd-gitview，验证鉴权、CLI 工作流与 GitView。
 
 选项：
   --skip-build  跳过按需构建，直接使用已有产物

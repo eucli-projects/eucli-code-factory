@@ -1,10 +1,10 @@
 # 测试数据生成与装载验证的隔离租约清单。
 #
-# api 供 showcase 数据集里的隔离 eucli-cfd 使用，web 供 Vite 使用，
+# api 供 showcase 数据集里的隔离 eucli-rdd 使用，web 供 Vite 使用，
 # faults 供故障样本的负向验证服务使用；三组数据目录与日志全部落在租约内。
 # 托管进程先完成数据集生成并拉起 showcase 栈，再运行被测命令做核对。
 version = 1
-app = "eucli-code-factory-inst-testdata"
+app = "eucli-repodesk-inst-testdata"
 
 [resources]
 ports = ["api", "web", "faults"]

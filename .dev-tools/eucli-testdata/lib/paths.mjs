@@ -1,5 +1,5 @@
 // 输出目录的强路径防线：拒绝空路径、源码树内/包含源码树的目录、系统目录、
-// 用户主目录本身、宿主机 eucli-cfd 数据目录与已存在的普通文件。
+// 用户主目录本身、宿主机 eucli-rdd 数据目录与已存在的普通文件。
 //
 // 判定一律先规范到真实路径：目标尚不存在时，取最近的已存在祖先做 realpath，
 // 再把剩余段接回去。这样父目录上的符号链接/目录联接无法把生成内容带出防线。
@@ -16,10 +16,10 @@ export function findRepoRoot(start) {
   let dir = path.resolve(start)
   for (;;) {
     const manifest = path.join(dir, 'eucli-run.json')
-    const module = path.join(dir, 'eucli-code-factory', 'go.mod')
+    const module = path.join(dir, 'eucli-repodesk', 'go.mod')
     if (fs.existsSync(manifest) && fs.existsSync(module)) return dir
     const parent = path.dirname(dir)
-    if (parent === dir) throw new Error(`无法从 ${start} 向上找到仓库根（缺少 eucli-run.json 或 eucli-code-factory/go.mod）`)
+    if (parent === dir) throw new Error(`无法从 ${start} 向上找到仓库根（缺少 eucli-run.json 或 eucli-repodesk/go.mod）`)
     dir = parent
   }
 }
@@ -107,7 +107,7 @@ export function resolveSafeOutput(raw, {
   }
   for (const dir of hostDirs) {
     if (isWithin(dir, target, platform) || isWithin(target, dir, platform)) {
-      throw new UsageError(`输出目录不能与宿主机 eucli-cfd 数据目录重叠：${target}（数据目录 ${dir}）`)
+      throw new UsageError(`输出目录不能与宿主机 eucli-rdd 数据目录重叠：${target}（数据目录 ${dir}）`)
     }
   }
   for (const dir of forbidden) {
@@ -144,13 +144,13 @@ function dataDirFromCommandLine(executable, commandLine, platform) {
 function parseWindowsProcesses() {
   const script = [
     'Get-CimInstance Win32_Process |',
-    "Where-Object { $_.Name -eq 'eucli-cfd.exe' } |",
+    "Where-Object { $_.Name -eq 'eucli-rdd.exe' } |",
     'Select-Object ProcessId,ExecutablePath,CommandLine |',
     'ConvertTo-Json -Compress',
   ].join(' ')
   const encoded = Buffer.from(script, 'utf16le').toString('base64')
   const result = spawnSync(
-    process.env.EUCLI_CF_POWERSHELL || 'powershell.exe',
+    process.env.EUCLI_RD_POWERSHELL || 'powershell.exe',
     ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
     { encoding: 'utf8', windowsHide: true, maxBuffer: 8 * 1024 * 1024 },
   )
@@ -172,7 +172,7 @@ function parsePosixProcesses() {
   if (result.status !== 0) throw new Error(`ps 退出码 ${result.status}`)
   return String(result.stdout || '')
     .split(/\r?\n/)
-    .filter(line => /(^|[/\\])eucli-cfd(\s|$)/.test(line))
+    .filter(line => /(^|[/\\])eucli-rdd(\s|$)/.test(line))
     .map(line => {
       const executable = line.trim().split(/\s+/)[0]
       return { executable, commandLine: line }
@@ -180,7 +180,7 @@ function parsePosixProcesses() {
 }
 
 /**
- * 探测本机正在运行的 eucli-cfd 数据目录（只读）。
+ * 探测本机正在运行的 eucli-rdd 数据目录（只读）。
  * 排除源码仓库与系统临时目录内的进程，避免把验证用临时服务器当成宿主机服务。
  */
 export function detectHostDataDirs({
@@ -203,6 +203,6 @@ export function detectHostDataDirs({
     }
     return { dirs, warning: '' }
   } catch (error) {
-    return { dirs: [], warning: `无法探测宿主机 eucli-cfd 数据目录：${error.message}` }
+    return { dirs: [], warning: `无法探测宿主机 eucli-rdd 数据目录：${error.message}` }
   }
 }

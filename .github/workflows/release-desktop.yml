@@ -1,0 +1,148 @@
+name: Release Desktop
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '仅构建与离线校验预演（不上传 Release、不写远端索引）'
+        type: boolean
+        required: false
+        default: false
+      force:
+        description: '覆写同版本 Release 资产与索引快照'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-desktop-eucli-repodesk-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build & Package Windows Console App
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 11.22.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+          cache-dependency-path: eucli-repodesk-desktop/pnpm-lock.yaml
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: eucli-repodesk/go.mod
+          cache-dependency-path: '**/go.sum'
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            eucli-repodesk-desktop/src-tauri
+            eucli-rdd-gitview
+
+      - name: Install console dependencies
+        run: pnpm --dir eucli-repodesk-desktop install --frozen-lockfile
+
+      - name: Check version consistency
+        run: pnpm --dir eucli-repodesk-desktop run apps:version:check
+
+      - name: Run console typecheck and unit tests
+        run: |
+          pnpm --dir eucli-repodesk-desktop run typecheck
+          pnpm --dir eucli-repodesk-desktop run test
+
+      - name: Build and package Windows console app
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm --dir eucli-repodesk-desktop run --silent build:app:package > package-result.json
+          cat package-result.json
+          node --input-type=module -e '
+            import fs from "node:fs";
+            import path from "node:path";
+
+            const resultFile = "package-result.json";
+            try {
+              const raw = fs.readFileSync(resultFile, "utf8").trim();
+              const lines = raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+              const payload = lines.at(-1);
+              if (!payload) {
+                throw new Error("build:app:package produced empty stdout");
+              }
+              const parsed = JSON.parse(payload);
+              const zipPath = typeof parsed.zipPath === "string" ? parsed.zipPath.trim() : "";
+              if (!zipPath) {
+                throw new Error(`build:app:package output missing zipPath: ${payload}`);
+              }
+              if (!zipPath.toLowerCase().endsWith(".zip")) {
+                throw new Error(`Expected .zip artifact, got: ${zipPath}`);
+              }
+              if (!fs.existsSync(zipPath)) {
+                throw new Error(`Packaged ZIP does not exist: ${zipPath}`);
+              }
+              const stat = fs.statSync(zipPath);
+              if (!stat.isFile() || stat.size === 0) {
+                throw new Error(`Packaged ZIP is empty or not a file: ${zipPath}`);
+              }
+
+              const pkgDir = path.resolve("eucli-repodesk-desktop", "dist-app", "v5-windows", "package");
+              for (const bin of [
+                "eucli-repodesk.exe",
+                "eucli-repodesk-backend.exe",
+                "eucli-rdd.exe",
+                "eucli-rdd-gitview.exe",
+              ]) {
+                const binPath = path.join(pkgDir, bin);
+                if (!fs.existsSync(binPath) || fs.statSync(binPath).size === 0) {
+                  throw new Error(`Packaged directory missing bundled binary: ${binPath}`);
+                }
+              }
+
+              const outDir = path.resolve("release-raw-artifact");
+              fs.rmSync(outDir, { recursive: true, force: true });
+              fs.mkdirSync(outDir, { recursive: true });
+              const dest = path.join(outDir, path.basename(zipPath));
+              fs.copyFileSync(zipPath, dest);
+              console.log(`Staged raw app artifact: ${dest} (${stat.size} bytes)`);
+            } finally {
+              fs.rmSync(resultFile, { force: true });
+            }
+          '
+
+      - name: Upload raw Windows console artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: fw-app-raw
+          path: release-raw-artifact
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    name: Publish FastWindow Console App Release
+    needs: [build]
+    permissions:
+      contents: write
+    uses: eucli-projects/fast-window-release-workflows/.github/workflows/release-fw-app.yml@main
+    with:
+      app_dir: eucli-repodesk-desktop
+      dry_run: ${{ inputs.dry_run }}
+      force: ${{ inputs.force }}
+    secrets:
+      INDEX_REPO_TOKEN: ${{ secrets.INDEX_REPO_TOKEN }}

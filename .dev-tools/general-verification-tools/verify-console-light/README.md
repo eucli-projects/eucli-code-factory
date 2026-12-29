@@ -2,7 +2,7 @@
 
 # verify-console-light：控制台轻量界面直连档
 
-在 `eucli-inst` 租约内同时拉起隔离 `eucli-cfd`、真实 `eucli-cf-console` Go 侧车与 Vite（受控浏览器直连适配层），用无头 Chromium/Edge 经原生 CDP 走完总览（双形态卡片）、分支与工作树表、只读 Git 视图与连接设置。
+在 `eucli-inst` 租约内同时拉起隔离 `eucli-rdd`、真实 `eucli-repodesk-desktop` Go 侧车与 Vite（受控浏览器直连适配层），用无头 Chromium/Edge 经原生 CDP 走完总览（双形态卡片）、分支与工作树表、只读 Git 视图与连接设置。
 
 ## 验证内容
 

@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"eucli-code-factory-devtools/common/toolutil"
+	"eucli-repodesk-devtools/common/toolutil"
 )
 
 var (

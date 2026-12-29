@@ -87,7 +87,7 @@ export async function startConsoleStack({
     cwd: tempDir,
     env: sanitizedEnv({ FW_APP_SESSION_TOKEN: token, FW_APP_DATA_DIR: consoleData }),
     logPath: consoleLog,
-    label: 'eucli-cf-console backend',
+    label: 'eucli-repodesk-backend',
   })
   const ready = await waitForConsoleReady(consoleLog)
   const devEndpointFile = path.join(tempDir, DEV_ENDPOINT)
@@ -98,7 +98,7 @@ export async function startConsoleStack({
   })
 
   if (!fs.existsSync(viteEntry)) {
-    throw new Error(`找不到 Vite：${viteEntry}；请先在 eucli-cf-console 执行 pnpm install`)
+    throw new Error(`找不到 Vite：${viteEntry}；请先在 eucli-repodesk-desktop 执行 pnpm install`)
   }
   const viteLog = path.join(logsDir, 'vite.log')
   const vite = spawnLogged(
@@ -107,16 +107,16 @@ export async function startConsoleStack({
     {
       cwd: consoleDir,
       env: sanitizedEnv({
-        EUCLI_CF_CONSOLE_BROWSER_DIRECT: '1',
-        EUCLI_CF_CONSOLE_VITE_CACHE_DIR: path.join(tempDir, 'vite-cache'),
-        EUCLI_CF_CONSOLE_DEV_ENDPOINT_FILE: devEndpointFile,
+        EUCLI_REPODESK_BROWSER_DIRECT: '1',
+        EUCLI_REPODESK_VITE_CACHE_DIR: path.join(tempDir, 'vite-cache'),
+        EUCLI_REPODESK_DEV_ENDPOINT_FILE: devEndpointFile,
       }),
       logPath: viteLog,
       label: 'vite',
     },
   )
   await waitForHttp(`http://127.0.0.1:${webPort}/`)
-  const endpointResponse = await fetch(`http://127.0.0.1:${webPort}/__eucli_cf_console_dev_endpoint`)
+  const endpointResponse = await fetch(`http://127.0.0.1:${webPort}/__eucli_repodesk_dev_endpoint`)
   if (!endpointResponse.ok) {
     throw new Error(`开发端点返回 HTTP ${endpointResponse.status}：${await endpointResponse.text()}`)
   }

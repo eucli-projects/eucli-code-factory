@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// eucli-testdata 统一入口：生成可观察、可复现的 CF 测试数据集。
+// eucli-testdata 统一入口：生成可观察、可复现的 RepoDesk 测试数据集。
 //
-// 生成内容全部由真实契约写盘：基底服务数据来自 eucli-cfd setup，上游仓库与脏改动
-// 来自 eucli-cf-testdata，服务端状态来自隔离 eucli-cfd + eucli-cf。
+// 生成内容全部由真实契约写盘：基底服务数据来自 eucli-rdd setup，上游仓库与脏改动
+// 来自 eucli-rd-testdata，服务端状态来自隔离 eucli-rdd + eucli-rd。
 // 本文件只做参数解析与结果输出；能力清单、路径防线、主题实现分别在 lib/ 下。
 import fs from 'node:fs'
 import os from 'node:os'

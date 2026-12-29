@@ -4,7 +4,7 @@
 //   verify     作为 eucli-inst run 的被测命令，走完鉴权、双形态登记、只读 CLI/GitView 与进程树收尾。
 //
 // 该进程由 eucli-inst 的 Job Object 托管，租约结束时整棵树由内核终止；
-// verify 仍会先主动结束 eucli-cfd 并核验端口关闭与进程退净。
+// verify 仍会先主动结束 eucli-rdd 并核验端口关闭与进程退净。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -14,8 +14,8 @@ import {
   prepareIsolatedBinaries,
   readServiceProfile,
   startServerStack,
-} from '../lib/cfd-stack.mjs'
-import { API_VERSION, createApi, createCfCli, gitOutput } from '../lib/cf-client.mjs'
+} from '../lib/rdd-stack.mjs'
+import { API_VERSION, createApi, createRdCli, gitOutput } from '../lib/rd-client.mjs'
 import {
   assertRepoRoot,
   readJsonIfExists,
@@ -67,7 +67,7 @@ async function supervise() {
     sourceDir: process.env.EUCLI_VERIFY_BIN_DIR,
   })
   const stack = await startServerStack({
-    cfd: bins.eucliCfd,
+    cfd: bins.eucliRdd,
     serverData,
     apiPort: ctx.apiPort,
     logsDir: ctx.logsDir,
@@ -103,10 +103,10 @@ async function verify() {
   const suffix = process.platform === 'win32' ? '.exe' : ''
   const paths = {
     binDir,
-    cfd: path.join(binDir, `eucli-cfd${suffix}`),
-    cf: path.join(binDir, `eucli-cf${suffix}`),
-    testdata: path.join(binDir, `eucli-cf-testdata${suffix}`),
-    gitview: path.join(binDir, `eucli-cfd-gitview${suffix}`),
+    cfd: path.join(binDir, `eucli-rdd${suffix}`),
+    cf: path.join(binDir, `eucli-rd${suffix}`),
+    testdata: path.join(binDir, `eucli-rd-testdata${suffix}`),
+    gitview: path.join(binDir, `eucli-rdd-gitview${suffix}`),
     clientConfig: path.join(ctx.tempDir, 'client.toml'),
   }
   const { profile } = readServiceProfile(state.serverData)
@@ -115,7 +115,7 @@ async function verify() {
 
   const base = `http://127.0.0.1:${ctx.apiPort}`
   const client = createApi({ base, key: profile.key })
-  const cli = createCfCli({ cf: paths.cf, configPath: paths.clientConfig, cwd: repoRoot })
+  const cli = createRdCli({ cf: paths.cf, configPath: paths.clientConfig, cwd: repoRoot })
   const reporter = new Reporter('verify-inst-server', { evidenceDir: ctx.evidenceDir })
   let finished = false
 
@@ -161,7 +161,7 @@ async function verify() {
       const fixture = await runProcess(
         paths.testdata,
         ['build', '-out', fixtureRoot, '-scenario', 'gitview', '-branches', '1'],
-        { cwd: repoRoot, env: sanitizedEnv(), label: 'eucli-cf-testdata build', timeoutMs: 120_000 },
+        { cwd: repoRoot, env: sanitizedEnv(), label: 'eucli-rd-testdata build', timeoutMs: 120_000 },
       )
       const fixtureInfo = JSON.parse(fixture.stdout)
       assert.equal(fs.existsSync(fixtureInfo.repo), true)
@@ -247,7 +247,7 @@ async function verify() {
       const dirty = await runProcess(paths.testdata, ['dirty', '-worktree', worktree], {
         cwd: repoRoot,
         env: sanitizedEnv(),
-        label: 'eucli-cf-testdata dirty',
+        label: 'eucli-rd-testdata dirty',
         timeoutMs: 120_000,
       })
       assert.equal(dirty.code, 0)
@@ -284,9 +284,9 @@ async function verify() {
       assert.equal(unauthorized.status, 401)
 
       const gitviewProcesses = processTree(state.serverPid).filter(entry =>
-        /eucli-cfd-gitview/.test(entry.path || entry.name || ''),
+        /eucli-rdd-gitview/.test(entry.path || entry.name || ''),
       )
-      assert.ok(gitviewProcesses.length >= 1, 'GitView 子进程应作为 eucli-cfd 的后代运行')
+      assert.ok(gitviewProcesses.length >= 1, 'GitView 子进程应作为 eucli-rdd 的后代运行')
       const binPrefix = binDir.toLowerCase()
       assert.equal(
         gitviewProcesses.every(entry => entry.path.toLowerCase().startsWith(binPrefix)),
@@ -313,8 +313,8 @@ async function verify() {
       const beforePids = processTree(state.serverPid).map(item => item.pid)
       assert.ok(beforePids.includes(state.serverPid))
       terminateProcessTree(state.serverPid)
-      await waitForPortClosed(ctx.apiPort, { timeoutMs: 15_000, label: 'eucli-cfd API 端口' })
-      await waitForPidsGone(beforePids, { timeoutMs: 15_000, label: 'eucli-cfd / eucli-cfd-gitview 进程树' })
+      await waitForPortClosed(ctx.apiPort, { timeoutMs: 15_000, label: 'eucli-rdd API 端口' })
+      await waitForPidsGone(beforePids, { timeoutMs: 15_000, label: 'eucli-rdd / eucli-rdd-gitview 进程树' })
 
       const binPrefix = binDir.toLowerCase()
       const leftovers = listProcesses().filter(entry => entry.path.toLowerCase().startsWith(binPrefix))

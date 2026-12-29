@@ -10,7 +10,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"eucli-code-factory-devtools/common/ciroute"
+	"eucli-repodesk-devtools/common/ciroute"
 )
 
 func main() {

@@ -1,10 +1,10 @@
 {
-  "id": "eucli-cf",
-  "name": "eucli-cf",
-  "description": "eucli-code-factory 的命令行客户端：仓库与开发空间登记、只读分支与 Git 查询",
+  "id": "eucli-repodesk",
+  "name": "eucli-repodesk",
+  "description": "eucli-repodesk 的命令行客户端（eucli-rd）：仓库与开发空间登记、只读分支与 Git 查询",
   "versionSource": "release.json",
   "package": {
-    "windowsExecutable": "eucli-cf.exe"
+    "windowsExecutable": "eucli-rd.exe"
   },
   "verify": {
     "versionArgs": ["version"]
