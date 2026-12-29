@@ -139,7 +139,9 @@ test('faults：损坏样本内容固定、哈希清单自洽且不含基底', { 
   const notARepo = manifest.spaces.find(space => space.role === 'not-a-repo')
   const brokenHead = manifest.spaces.find(space => space.role === 'broken-head')
   const healthy = manifest.spaces.find(space => space.role === 'healthy')
-  assert.equal(fs.existsSync(path.join(spaceRoot, ...notARepo.root.split('/'), '.git')), false)
+  const notARepoGit = path.join(spaceRoot, ...notARepo.root.split('/'), '.git')
+  assert.equal(fs.statSync(notARepoGit).isFile(), true)
+  assert.ok(fs.readFileSync(notARepoGit, 'utf8').includes('broken-worktree-pointer'))
   assert.ok(
     fs.readFileSync(path.join(spaceRoot, ...brokenHead.root.split('/'), '.git', 'HEAD'), 'utf8').includes('corrupted-head'),
   )

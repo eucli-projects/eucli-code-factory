@@ -47,7 +47,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库 */
+        /** 登记已有的 xxx-dev-space 开发空间、普通本地 Git 仓库或普通非 Git 文件夹 */
         post: operations["registerSpace"];
         delete?: never;
         options?: never;
@@ -311,10 +311,10 @@ export interface components {
             apiVersion: string;
         };
         /**
-         * @description dev-space 表示 xxx-dev-space 多分支目录布局；repo 表示普通本地 Git 仓库
+         * @description dev-space 表示 xxx-dev-space 多分支目录布局；repo 表示普通本地 Git 仓库；folder 表示不含 Git 仓库的普通本地文件夹
          * @enum {string}
          */
-        SpaceKind: "dev-space" | "repo";
+        SpaceKind: "dev-space" | "repo" | "folder";
         Registration: {
             id: string;
             root: string;
@@ -365,9 +365,9 @@ export interface components {
             kind: components["schemas"]["SpaceKind"];
             /** @description 自定义 SVG 图标源码；未设置时省略 */
             iconSvg?: string;
-            /** @description 主 Git 仓库工作树目录 */
+            /** @description 主 Git 仓库工作树目录；普通非 Git 文件夹时为空字符串 */
             repoRoot: string;
-            /** @description 主工作树当前分支名（分离头指针时为目标名） */
+            /** @description 主工作树当前分支名（分离头指针时为目标名）；普通非 Git 文件夹时为空字符串 */
             mainBranch: string;
             /** @description 主工作树当前 HEAD 提交号 */
             mainCommit?: string;

@@ -40,6 +40,15 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
   const branchCount = status.data?.branches.length ?? 0
   const problems = status.data?.problems ?? []
   const kind = status.data?.kind
+  const isFolder = kind === 'folder'
+  const effectiveTab: SpaceTab = isFolder ? 'files' : tab
+  const tabItems = isFolder
+    ? [{ id: 'files', label: '文件' }]
+    : [
+        { id: 'files', label: '文件' },
+        { id: 'git', label: 'Git' },
+        { id: 'branches', label: `分支（${branchCount}）` },
+      ]
 
   return (
     <section className="cc-page cc-page--wide">
@@ -54,15 +63,7 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
           <h1 className="cc-page__title">{status.data ? spaceName(status.data.root) : '仓库详情'}</h1>
           {kind ? <Badge tone={kind === 'dev-space' ? 'ok' : 'neutral'}>{spaceKindLabel(kind)}</Badge> : null}
         </span>
-        <Tabs
-          items={[
-            { id: 'files', label: '文件' },
-            { id: 'git', label: 'Git' },
-            { id: 'branches', label: `分支（${branchCount}）` },
-          ]}
-          value={tab}
-          onChange={id => onTabChange(id as SpaceTab)}
-        />
+        <Tabs items={tabItems} value={effectiveTab} onChange={id => onTabChange(id as SpaceTab)} />
       </header>
 
       {problems.length > 0 ? (
@@ -81,13 +82,13 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
       <div className="cc-page__body">
         {status.loading ? (
           <Loading />
-        ) : tab === 'branches' ? (
+        ) : effectiveTab === 'branches' ? (
           <BranchesTab
             status={status.data}
             onInspectGit={targetName => onTabChange('git', targetName)}
             onInspectFiles={targetName => onTabChange('files', targetName)}
           />
-        ) : tab === 'git' ? (
+        ) : effectiveTab === 'git' ? (
           <GitTab key={initialTarget ?? ''} space={spaceId} call={call} initialTarget={initialTarget} />
         ) : (
           <FilesTab
@@ -95,7 +96,7 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
             space={spaceId}
             status={status.data}
             call={call}
-            initialTarget={initialTarget}
+            initialTarget={isFolder ? undefined : initialTarget}
           />
         )}
       </div>

@@ -17,7 +17,7 @@ const (
 )
 
 // InspectLayout 纯粹从目录结构与 .git 元数据识别 root 属于哪种受支持形态，
-// 返回形态（dev-space 或 repo）与主 Git 仓库目录。不读取也不创建任何 .eucli-dev-space/ 文件。
+// 返回形态（dev-space、repo 或 folder）与主 Git 仓库目录（folder 时为空）。不读取也不创建任何 .eucli-dev-space/ 文件。
 func (r Reader) InspectLayout(root string) (space.Kind, string, error) {
 	cleanRoot := filepath.Clean(root)
 	st, err := os.Stat(cleanRoot)
@@ -45,11 +45,11 @@ func (r Reader) InspectLayout(root string) (space.Kind, string, error) {
 		return "", "", fmt.Errorf("%s 的 .git 不是有效的主仓库目录", cleanRoot)
 	}
 
-	// 情况 2：检查是否为 xxx-dev-space 多分支目录结构。
-	return inspectDevSpaceLayout(cleanRoot)
+	// 情况 2：检查是否为 xxx-dev-space 多分支目录结构，否则按普通本地文件夹识别。
+	return inspectDevSpaceOrFolderLayout(cleanRoot)
 }
 
-func inspectDevSpaceLayout(root string) (space.Kind, string, error) {
+func inspectDevSpaceOrFolderLayout(root string) (space.Kind, string, error) {
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return "", "", fmt.Errorf("读取目录 %s 失败：%w", root, err)
@@ -82,13 +82,22 @@ func inspectDevSpaceLayout(root string) (space.Kind, string, error) {
 	sort.Strings(candidates)
 
 	if len(candidates) == 0 {
-		return "", "", fmt.Errorf("%s 既不是 Git 仓库，也不包含可识别的主源码仓库目录", root)
+		return space.KindFolder, "", nil
 	}
 
 	baseName := filepath.Base(root)
 	hasSuffix := strings.HasSuffix(strings.ToLower(baseName), devSpaceSuffix)
+	var withWorktrees []string
+	for _, cand := range candidates {
+		if hasLinkedWorktreeUnder(cand, root) {
+			withWorktrees = append(withWorktrees, cand)
+		}
+	}
+	if !hasSuffix && !hasWorktreesDir && !hasManagementDir && len(withWorktrees) == 0 {
+		return space.KindFolder, "", nil
+	}
 
-	chosen, err := pickDevSpaceRepo(root, baseName, hasSuffix, hasWorktreesDir, hasManagementDir, candidates)
+	chosen, err := pickDevSpaceRepo(root, baseName, hasSuffix, candidates, withWorktrees)
 	if err != nil {
 		return "", "", err
 	}
@@ -100,27 +109,14 @@ func inspectDevSpaceLayout(root string) (space.Kind, string, error) {
 
 func pickDevSpaceRepo(
 	root, baseName string,
-	hasSuffix, hasWorktreesDir, hasManagementDir bool,
-	candidates []string,
+	hasSuffix bool,
+	candidates, withWorktrees []string,
 ) (string, error) {
 	if len(candidates) == 1 {
-		repo := candidates[0]
-		if hasSuffix || hasWorktreesDir || hasManagementDir || hasLinkedWorktreeUnder(repo, root) {
-			return repo, nil
-		}
-		return "", fmt.Errorf(
-			"%s 下找到 Git 仓库 %s，但当前目录不符合 dev-space 布局（缺少 -dev-space 后缀、worktrees/、management/ 或关联工作树）；如需直接登记该仓库，请使用路径 %s",
-			root, filepath.Base(repo), repo,
-		)
+		return candidates[0], nil
 	}
 
 	// 多个候选 Git 仓库时，优先按关联工作树归属消歧，其次按 <name>-dev-space 前缀消歧。
-	var withWorktrees []string
-	for _, cand := range candidates {
-		if hasLinkedWorktreeUnder(cand, root) {
-			withWorktrees = append(withWorktrees, cand)
-		}
-	}
 	if len(withWorktrees) == 1 {
 		return withWorktrees[0], nil
 	}

@@ -54,7 +54,7 @@ type Service struct {
 // New 创建仓库登记服务。
 func New(d Deps) *Service { return &Service{d: d} }
 
-// Register 登记已有的 xxx-dev-space 目录或普通本地 Git 仓库。
+// Register 登记已有的 xxx-dev-space 目录、普通本地 Git 仓库或普通非 Git 文件夹。
 // 若该规范路径已登记，则幂等返回既有登记记录（不产生重复 ID）。
 func (s *Service) Register(root string) (space.Registration, error) {
 	if !filepath.IsAbs(root) {
@@ -66,7 +66,7 @@ func (s *Service) Register(root string) (space.Registration, error) {
 	}
 	kind, _, err := s.d.Inspector.InspectLayout(canonical)
 	if err != nil {
-		return space.Registration{}, fmt.Errorf("%s 不是有效的开发空间或 Git 仓库：%w", canonical, err)
+		return space.Registration{}, fmt.Errorf("%s 无法登记：%w", canonical, err)
 	}
 
 	s.mu.Lock()
@@ -245,9 +245,23 @@ func (s *Service) Open(id space.ID) (Opened, error) {
 	return Opened{}, fmt.Errorf("仓库或开发空间 %s 未登记", id)
 }
 
-// Status 返回已登记开发空间或普通 Git 仓库的只读状态（主分支、全部工作树与本地分支）。
+// Status 返回已登记开发空间、普通 Git 仓库或普通本地文件夹的只读状态。
 func (s *Service) Status(ctx context.Context, id space.ID) (space.Status, error) {
-	opened, mainBranch, mainCommit, targets, problems, err := s.inspect(ctx, id)
+	opened, err := s.Open(id)
+	if err != nil {
+		return space.Status{}, err
+	}
+	if opened.Kind == space.KindFolder {
+		return space.Status{
+			ID:       opened.Registration.ID.String(),
+			Root:     opened.Registration.Root,
+			Kind:     space.KindFolder,
+			IconSVG:  opened.Registration.IconSVG,
+			Branches: []space.BranchTarget{},
+			Problems: []string{},
+		}, nil
+	}
+	mainBranch, mainCommit, targets, problems, err := s.inspectGit(ctx, opened)
 	if err != nil {
 		return space.Status{}, err
 	}
@@ -265,31 +279,35 @@ func (s *Service) Status(ctx context.Context, id space.ID) (space.Status, error)
 }
 
 // Targets 返回已登记开发空间或仓库中可查看的全部目标（主工作树、其余工作树与未检出本地分支）。
+// 普通非 Git 文件夹不含 Git 仓库，直接返回清晰错误。
 func (s *Service) Targets(ctx context.Context, id space.ID) ([]space.BranchTarget, error) {
-	_, _, _, targets, _, err := s.inspect(ctx, id)
+	opened, err := s.Open(id)
+	if err != nil {
+		return nil, err
+	}
+	if opened.Kind == space.KindFolder {
+		return nil, fmt.Errorf("目录 %s 为普通文件夹，不含 Git 仓库", opened.Registration.Root)
+	}
+	_, _, targets, _, err := s.inspectGit(ctx, opened)
 	if err != nil {
 		return nil, err
 	}
 	return targets, nil
 }
 
-func (s *Service) inspect(ctx context.Context, id space.ID) (
-	Opened, string, string, []space.BranchTarget, []string, error,
+func (s *Service) inspectGit(ctx context.Context, opened Opened) (
+	string, string, []space.BranchTarget, []string, error,
 ) {
-	opened, err := s.Open(id)
-	if err != nil {
-		return Opened{}, "", "", nil, nil, err
-	}
 	worktrees, gitDir, err := s.d.Git.InspectWorktrees(ctx, opened.RepoRoot)
 	if err != nil {
-		return Opened{}, "", "", nil, nil, err
+		return "", "", nil, nil, err
 	}
 	locals, err := s.d.Git.LocalBranches(ctx, opened.RepoRoot)
 	if err != nil {
-		return Opened{}, "", "", nil, nil, err
+		return "", "", nil, nil, err
 	}
 	mainBranch, mainCommit, targets, problems := space.BuildTargets(gitDir, worktrees, locals)
-	return opened, mainBranch, mainCommit, targets, problems, nil
+	return mainBranch, mainCommit, targets, problems, nil
 }
 
 // Area 是目录在已登记仓库或开发空间中的位置。
@@ -344,7 +362,7 @@ func (s *Service) Resolve(ctx context.Context, dir string) (Location, error) {
 	if best != nil {
 		return *best, nil
 	}
-	return Location{}, fmt.Errorf("%s 不在任何已登记的开发空间或 Git 仓库内", canonicalDir)
+	return Location{}, fmt.Errorf("%s 不在任何已登记的目录、开发空间或 Git 仓库内", canonicalDir)
 }
 
 func (s *Service) resolveInSpace(ctx context.Context, reg space.Registration, canonicalDir string) (Location, string, bool) {
@@ -354,8 +372,10 @@ func (s *Service) resolveInSpace(ctx context.Context, reg space.Registration, ca
 	}
 	reg.Kind = kind
 
-	if loc, matched, ok := s.resolveByWorktrees(ctx, reg, repoRoot, canonicalDir); ok {
-		return loc, matched, true
+	if kind != space.KindFolder && repoRoot != "" {
+		if loc, matched, ok := s.resolveByWorktrees(ctx, reg, repoRoot, canonicalDir); ok {
+			return loc, matched, true
+		}
 	}
 
 	rootPath := s.canonicalOrClean(reg.Root)

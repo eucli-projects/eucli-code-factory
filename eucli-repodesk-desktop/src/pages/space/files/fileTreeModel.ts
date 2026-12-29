@@ -1,4 +1,5 @@
 import type { BranchStatus, FileEntry, FileScope, FileSourceKind, Status } from '../../../api/types.ts'
+import { spaceRootLabel } from '../../../format.ts'
 
 export type FileViewChoice = {
   scope: FileScope
@@ -63,7 +64,7 @@ export function branchFilesViewable(branch: BranchStatus): { viewable: boolean; 
 
 /** 根据空间状态构造全部视图选项：根目录在前，其后为全部已检出工作树与未检出本地分支。 */
 export function buildViewOptions(status: Status | undefined): FileViewOption[] {
-  const rootTitle = status?.kind === 'dev-space' ? '空间根目录' : '仓库根目录'
+  const rootTitle = spaceRootLabel(status?.kind)
   const options: FileViewOption[] = [
     {
       value: encodeViewChoice('space', ''),

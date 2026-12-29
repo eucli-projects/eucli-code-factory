@@ -19,6 +19,7 @@ export function SpaceRow(props: SpaceItemProps): JSX.Element {
   const sortable = useSortableSpaceItem(space.id, draggable, onOpen)
   const bad = item.problemCount > 0 || Boolean(item.statusError)
   const rowClass = itemClassName('cc-space-row', bad, draggable, sortable.isDragging)
+  const isFolder = item.kind === 'folder'
 
   return (
     <div
@@ -45,13 +46,19 @@ export function SpaceRow(props: SpaceItemProps): JSX.Element {
           </span>
         </span>
         <span className="cc-space-row__meta">
-          <span className="cc-space-row__metric" title="工作树 / 分支">
-            {item.statusData ? `${item.worktreeCount} / ${item.branchCount}` : '—'}
+          <span className="cc-space-row__metric" title={isFolder ? '非 Git 目录' : '工作树 / 分支'}>
+            {isFolder ? '—' : item.statusData ? `${item.worktreeCount} / ${item.branchCount}` : '—'}
           </span>
           {item.problemCount > 0 ? <Badge tone="bad">异常 {item.problemCount}</Badge> : null}
           {item.statusError ? <Badge tone="bad">读取失败</Badge> : null}
           <span className="cc-space-row__branch">
-            {item.statusData?.mainBranch ?? '—'} <Mono>{shortCommit(item.statusData?.mainCommit)}</Mono>
+            {isFolder ? (
+              '只读文件浏览'
+            ) : (
+              <>
+                {item.statusData?.mainBranch ?? '—'} <Mono>{shortCommit(item.statusData?.mainCommit)}</Mono>
+              </>
+            )}
           </span>
           <span className="cc-space-row__modified" title="根目录修改时间">
             {formatModifiedDate(space.modifiedAt)}

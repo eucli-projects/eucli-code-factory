@@ -37,15 +37,15 @@ const usage = `用法：eucli-rd [--config 客户端配置文件] <命令>
   client show
 连接：
   ping                              检查服务器连接、Key 与接口版本
-仓库与开发空间登记（不修改磁盘目录，不创建 .eucli-dev-space）：
-  space list                        列出已登记的开发空间与 Git 仓库
-  space register <路径>             登记 xxx-dev-space 目录或普通本地 Git 仓库
+仓库与目录登记（不修改磁盘目录，不创建 .eucli-dev-space）：
+  space list                        列出已登记的开发空间、Git 仓库与普通文件夹
+  space register <路径>             登记 xxx-dev-space 目录、普通本地 Git 仓库或普通非 Git 文件夹
   space unregister [--space ID]     取消登记（不删除磁盘文件）
   space icon set [--space ID] (--svg '<svg...>' | --file <SVG文件> | --stdin)
-                                    设置已登记仓库/开发空间的自定义 SVG 图标
+                                    设置已登记仓库/开发空间/文件夹的自定义 SVG 图标
   space icon get [--space ID]       查看当前自定义 SVG 图标
   space icon clear [--space ID]     清除自定义图标，恢复默认占位
-  status [--space ID]               查看已登记仓库/开发空间的主分支、全部工作树与本地分支
+  status [--space ID]               查看已登记条目的形态与分支/工作树状态
 只读 Git 查询（不指定 --space 时由当前目录推断）：
   git targets [--space ID]          列出可查看的目标（主工作树、关联工作树与本地分支）
   git log [--target <分支>] [--skip N] [--limit N] [--space ID]

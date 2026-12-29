@@ -316,6 +316,18 @@
   gap: 22px;
 }
 
+.cc-card__folder-hint {
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  line-height: 28px;
+}
+
+.cc-files-bar__root-tag {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cc-text);
+}
+
 .cc-card__meta-actions {
   display: inline-flex;
   align-items: center;

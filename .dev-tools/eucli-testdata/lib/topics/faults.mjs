@@ -79,9 +79,10 @@ export async function runCorruptSpaceTopic(ctx) {
     },
   )
 
-  // 2. 停服后把前两个改坏：一个移除 .git，一个损坏 .git/HEAD。
+  // 2. 停服后把前两个改坏：一个把 .git 替换成非法普通文件，一个损坏 .git/HEAD。
   fs.rmSync(path.join(notARepoDir, '.git'), { recursive: true, force: true })
-  fs.writeFileSync(path.join(notARepoDir, 'CORRUPT_NOTE.txt'), 'removed .git directory for negative verification\n', 'utf8')
+  fs.writeFileSync(path.join(notARepoDir, '.git'), 'gitdir: ./broken-worktree-pointer\n', 'utf8')
+  fs.writeFileSync(path.join(notARepoDir, 'CORRUPT_NOTE.txt'), 'replaced .git directory with invalid .git file for negative verification\n', 'utf8')
   fs.writeFileSync(path.join(brokenHeadDir, '.git', 'HEAD'), 'corrupted-head-without-valid-ref\n', 'utf8')
   fs.writeFileSync(path.join(brokenHeadDir, 'CORRUPT_NOTE.txt'), 'corrupted .git/HEAD for negative verification\n', 'utf8')
 
@@ -94,8 +95,8 @@ export async function runCorruptSpaceTopic(ctx) {
         role: 'not-a-repo',
         spaceId: spaces['not-a-repo'].spaceId,
         root: sampleRelative(spaces['not-a-repo']),
-        corrupt: 'removed-.git',
-        expect: '未识别',
+        corrupt: 'invalid-.git-file',
+        expect: '不是有效的主仓库目录',
       },
       {
         role: 'broken-head',

@@ -3,7 +3,7 @@ info:
   title: eucli-repodesk
   description: |
     eucli-rdd（服务器）与客户端之间的接口约定，是两者之间接口的唯一定义。
-    定位为多分支仓库登记与只读 Git 查看服务，支持登记 xxx-dev-space 多分支目录与普通本地 Git 仓库。
+    定位为多分支仓库、本地目录登记与只读文件/Git 查看服务，支持登记 xxx-dev-space 多分支目录、普通本地 Git 仓库与普通非 Git 文件夹。
     每个请求都必须携带：
     - Authorization: Bearer <Key>
     - X-Eucli-Api-Version: 接口版本（见 internal/api 中的 APIVersion）
@@ -39,7 +39,7 @@ paths:
   /v1/spaces/register:
     post:
       operationId: registerSpace
-      summary: 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库
+      summary: 登记已有的 xxx-dev-space 开发空间、普通本地 Git 仓库或普通非 Git 文件夹
       requestBody:
         required: true
         content:
@@ -387,8 +387,8 @@ components:
         apiVersion: { type: string }
     SpaceKind:
       type: string
-      enum: [dev-space, repo]
-      description: dev-space 表示 xxx-dev-space 多分支目录布局；repo 表示普通本地 Git 仓库
+      enum: [dev-space, repo, folder]
+      description: dev-space 表示 xxx-dev-space 多分支目录布局；repo 表示普通本地 Git 仓库；folder 表示不含 Git 仓库的普通本地文件夹
     Registration:
       type: object
       required: [id, root]
@@ -448,8 +448,8 @@ components:
         root: { type: string }
         kind: { $ref: "#/components/schemas/SpaceKind" }
         iconSvg: { type: string, description: 自定义 SVG 图标源码；未设置时省略 }
-        repoRoot: { type: string, description: 主 Git 仓库工作树目录 }
-        mainBranch: { type: string, description: 主工作树当前分支名（分离头指针时为目标名） }
+        repoRoot: { type: string, description: 主 Git 仓库工作树目录；普通非 Git 文件夹时为空字符串 }
+        mainBranch: { type: string, description: 主工作树当前分支名（分离头指针时为目标名）；普通非 Git 文件夹时为空字符串 }
         mainCommit: { type: string, description: 主工作树当前 HEAD 提交号 }
         branches:
           type: array

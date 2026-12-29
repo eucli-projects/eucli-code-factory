@@ -205,6 +205,7 @@ func (e LocationArea) Valid() bool {
 // Defines values for SpaceKind.
 const (
 	DevSpace SpaceKind = "dev-space"
+	Folder   SpaceKind = "folder"
 	Repo     SpaceKind = "repo"
 )
 
@@ -212,6 +213,8 @@ const (
 func (e SpaceKind) Valid() bool {
 	switch e {
 	case DevSpace:
+		return true
+	case Folder:
 		return true
 	case Repo:
 		return true
@@ -543,7 +546,7 @@ type Registration struct {
 	IconSvg *string `json:"iconSvg,omitempty"`
 	Id      string  `json:"id"`
 
-	// Kind dev-space 表示 xxx-dev-space 多分支目录布局；repo 表示普通本地 Git 仓库
+	// Kind dev-space 表示 xxx-dev-space 多分支目录布局；repo 表示普通本地 Git 仓库；folder 表示不含 Git 仓库的普通本地文件夹
 	Kind *SpaceKind `json:"kind,omitempty"`
 
 	// ModifiedAt 已登记根目录文件夹的最后修改时间（Unix 毫秒）；目录暂不可读时省略
@@ -561,7 +564,7 @@ type SetSpaceIconRequest struct {
 	IconSvg string `json:"iconSvg"`
 }
 
-// SpaceKind dev-space 表示 xxx-dev-space 多分支目录布局；repo 表示普通本地 Git 仓库
+// SpaceKind dev-space 表示 xxx-dev-space 多分支目录布局；repo 表示普通本地 Git 仓库；folder 表示不含 Git 仓库的普通本地文件夹
 type SpaceKind string
 
 // Status defines model for Status.
@@ -572,17 +575,17 @@ type Status struct {
 	IconSvg *string `json:"iconSvg,omitempty"`
 	Id      string  `json:"id"`
 
-	// Kind dev-space 表示 xxx-dev-space 多分支目录布局；repo 表示普通本地 Git 仓库
+	// Kind dev-space 表示 xxx-dev-space 多分支目录布局；repo 表示普通本地 Git 仓库；folder 表示不含 Git 仓库的普通本地文件夹
 	Kind SpaceKind `json:"kind"`
 
-	// MainBranch 主工作树当前分支名（分离头指针时为目标名）
+	// MainBranch 主工作树当前分支名（分离头指针时为目标名）；普通非 Git 文件夹时为空字符串
 	MainBranch string `json:"mainBranch"`
 
 	// MainCommit 主工作树当前 HEAD 提交号
 	MainCommit *string  `json:"mainCommit,omitempty"`
 	Problems   []string `json:"problems"`
 
-	// RepoRoot 主 Git 仓库工作树目录
+	// RepoRoot 主 Git 仓库工作树目录；普通非 Git 文件夹时为空字符串
 	RepoRoot string `json:"repoRoot"`
 	Root     string `json:"root"`
 }
@@ -793,14 +796,14 @@ type ClientInterface interface {
 	// Corresponds with PUT /v1/spaces/order (the `ReorderSpaces` operationId).
 	ReorderSpaces(ctx context.Context, body ReorderSpacesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// RegisterSpaceWithBody 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库
+	// RegisterSpaceWithBody 登记已有的 xxx-dev-space 开发空间、普通本地 Git 仓库或普通非 Git 文件夹
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /v1/spaces/register (the `RegisterSpace` operationId).
 	RegisterSpaceWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// RegisterSpace 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库
+	// RegisterSpace 登记已有的 xxx-dev-space 开发空间、普通本地 Git 仓库或普通非 Git 文件夹
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -995,7 +998,7 @@ func (c *Client) ReorderSpaces(ctx context.Context, body ReorderSpacesJSONReques
 	return c.Client.Do(req)
 }
 
-// RegisterSpaceWithBody 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库
+// RegisterSpaceWithBody 登记已有的 xxx-dev-space 开发空间、普通本地 Git 仓库或普通非 Git 文件夹
 //
 // Takes any type of body and a specified content type.
 //
@@ -1012,7 +1015,7 @@ func (c *Client) RegisterSpaceWithBody(ctx context.Context, contentType string, 
 	return c.Client.Do(req)
 }
 
-// RegisterSpace 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库
+// RegisterSpace 登记已有的 xxx-dev-space 开发空间、普通本地 Git 仓库或普通非 Git 文件夹
 //
 // Takes a body of the `application/json` content type.
 //
@@ -2281,14 +2284,14 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /v1/spaces/order (the `ReorderSpaces` operationId).
 	ReorderSpacesWithResponse(ctx context.Context, body ReorderSpacesJSONRequestBody, reqEditors ...RequestEditorFn) (*ReorderSpacesResponse, error)
 
-	// RegisterSpaceWithBodyWithResponse 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库
+	// RegisterSpaceWithBodyWithResponse 登记已有的 xxx-dev-space 开发空间、普通本地 Git 仓库或普通非 Git 文件夹
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /v1/spaces/register (the `RegisterSpace` operationId).
 	RegisterSpaceWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RegisterSpaceResponse, error)
 
-	// RegisterSpaceWithResponse 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库
+	// RegisterSpaceWithResponse 登记已有的 xxx-dev-space 开发空间、普通本地 Git 仓库或普通非 Git 文件夹
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -3342,7 +3345,7 @@ func (c *ClientWithResponses) ReorderSpacesWithResponse(ctx context.Context, bod
 	return ParseReorderSpacesResponse(rsp)
 }
 
-// RegisterSpaceWithBodyWithResponse 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库
+// RegisterSpaceWithBodyWithResponse 登记已有的 xxx-dev-space 开发空间、普通本地 Git 仓库或普通非 Git 文件夹
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -3355,7 +3358,7 @@ func (c *ClientWithResponses) RegisterSpaceWithBodyWithResponse(ctx context.Cont
 	return ParseRegisterSpaceResponse(rsp)
 }
 
-// RegisterSpaceWithResponse 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库
+// RegisterSpaceWithResponse 登记已有的 xxx-dev-space 开发空间、普通本地 Git 仓库或普通非 Git 文件夹
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4173,7 +4176,7 @@ type ServerInterface interface {
 	// ReorderSpaces 按指定顺序重排已登记的开发空间与 Git 仓库列表
 	// (PUT /v1/spaces/order)
 	ReorderSpaces(w http.ResponseWriter, r *http.Request)
-	// RegisterSpace 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库
+	// RegisterSpace 登记已有的 xxx-dev-space 开发空间、普通本地 Git 仓库或普通非 Git 文件夹
 	// (POST /v1/spaces/register)
 	RegisterSpace(w http.ResponseWriter, r *http.Request)
 	// UnregisterSpace 取消登记，不删除磁盘上的仓库或开发空间
@@ -5756,7 +5759,7 @@ type StrictServerInterface interface {
 	// ReorderSpaces 按指定顺序重排已登记的开发空间与 Git 仓库列表
 	// (PUT /v1/spaces/order)
 	ReorderSpaces(ctx context.Context, request ReorderSpacesRequestObject) (ReorderSpacesResponseObject, error)
-	// RegisterSpace 登记已有的 xxx-dev-space 开发空间或普通本地 Git 仓库
+	// RegisterSpace 登记已有的 xxx-dev-space 开发空间、普通本地 Git 仓库或普通非 Git 文件夹
 	// (POST /v1/spaces/register)
 	RegisterSpace(ctx context.Context, request RegisterSpaceRequestObject) (RegisterSpaceResponseObject, error)
 	// UnregisterSpace 取消登记，不删除磁盘上的仓库或开发空间
