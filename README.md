@@ -110,5 +110,5 @@
 <!-- edm-dep: eucli-run.json @ 88ba655512fd -->
 <!-- edm-dep: eucli-repodesk/go.mod @ 88ba655512fd -->
 <!-- edm-dep: eucli-rdd-gitview/Cargo.toml @ 88ba655512fd -->
-<!-- edm-dep: eucli-repodesk-desktop/package.json @ e792d1ebc504 -->
+<!-- edm-dep: eucli-repodesk-desktop/package.json @ a7fff13f5db7 -->
 <!-- edm-dep: eucli-cli.json @ 88ba655512fd -->
