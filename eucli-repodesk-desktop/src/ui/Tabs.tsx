@@ -1,10 +1,16 @@
 export type TabItem = { id: string; label: string }
 
-/** Tabs 是横向标签页。 */
-export function Tabs(props: { items: TabItem[]; value: string; onChange: (id: string) => void }): JSX.Element {
-  const { items, value, onChange } = props
+/** Tabs 支持横向标签页或仓库侧边栏纵向导航。 */
+export function Tabs(props: {
+  items: TabItem[]
+  value: string
+  orientation?: 'horizontal' | 'vertical'
+  onChange: (id: string) => void
+}): JSX.Element {
+  const { items, value, orientation = 'horizontal', onChange } = props
+  const rootClass = orientation === 'vertical' ? 'cc-tabs cc-tabs--vertical' : 'cc-tabs'
   return (
-    <div className="cc-tabs" role="tablist">
+    <div className={rootClass} role="tablist" aria-orientation={orientation}>
       {items.map(item => (
         <button
           key={item.id}

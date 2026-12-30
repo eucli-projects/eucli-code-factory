@@ -517,17 +517,49 @@
   min-height: 0;
 }
 
-/* 顶部两行：第一行分支下拉，第二行视图切换，都靠左。 */
+/* Git 视图控制区（归入仓库左侧侧边栏）：纵向排列分支选择与模式切换。 */
 .cc-git-tab__bar {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
+  align-items: stretch;
+  gap: 10px;
   flex: none;
 }
 
 .cc-git-tab__bar .cc-git__picker {
-  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  min-width: 0;
+}
+
+.cc-git-tab__bar .cc-git__picker > span {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--cc-text-muted);
+}
+
+.cc-git-tab__bar .cc-git__picker select {
+  width: 100%;
+  min-width: 0;
+}
+
+.cc-git-tab__bar .cc-segmented {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  width: 100%;
+}
+
+.cc-git-tab__bar .cc-segmented__item {
+  padding: 5px 8px;
+  font-size: 12px;
+  text-align: center;
+}
+
+.cc-git-tab__hint {
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 /* 未提交改动：已暂存与未暂存两组之间留点空隙，其余沿用提交历史那套文件行样式。 */

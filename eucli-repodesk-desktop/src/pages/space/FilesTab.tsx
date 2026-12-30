@@ -22,6 +22,7 @@ import {
   resolveActiveOption,
 } from './files/fileTreeModel.ts'
 import { useFileEditor } from './files/useFileEditor.ts'
+import { SpaceWorkspaceLayout } from './SpaceShell.tsx'
 
 export type FilesTabProps = {
   space: string
@@ -30,14 +31,16 @@ export type FilesTabProps = {
   initialTarget?: string
   onDirectoryChanged?: () => void
   onDirtyChange?: (dirty: boolean) => void
+  sidebarHeader: React.ReactNode
+  banners?: React.ReactNode
 }
 
 /**
  * FilesTab 提供目录树浏览、实时文件预览与轻量文本编辑（Ctrl+S 保存及外部修改冲突二选一）：
- * 覆盖空间根目录、已检出工作树（实时磁盘，按需监听原地刷新）与未检出本地分支（只读 Git 快照）。
+ * 视图选择、忽略目录开关、刷新与路径面包屑全部归入仓库左侧侧边栏，右侧全高呈现目录树与编辑区。
  */
 export function FilesTab(props: FilesTabProps): JSX.Element {
-  const { space, status, call, initialTarget, onDirectoryChanged, onDirtyChange } = props
+  const { space, status, call, initialTarget, onDirectoryChanged, onDirtyChange, sidebarHeader, banners } = props
   const toast = useToast()
   const confirm = useConfirm()
 
@@ -264,82 +267,86 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
   const sourceKind = rootTree.data?.source ?? active.source
   const snapshotCommit = rootTree.data?.commit
 
+  const sidebarControls = (
+    <FilesSidebarControls
+      status={status}
+      options={options}
+      active={active}
+      sourceKind={sourceKind}
+      snapshotCommit={snapshotCommit}
+      includeIgnored={includeIgnored}
+      rootHiddenCount={rootHiddenCount}
+      selectedPath={selectedPath}
+      onSelectView={handleSelectView}
+      onToggleIgnored={handleToggleIgnored}
+      onRefresh={handleRefresh}
+      onCopy={handleCopy}
+    />
+  )
+
   return (
-    <div className="cc-files-tab" tabIndex={-1} onKeyDown={handleTabKeyDown}>
-      <FilesToolbar
-        status={status}
-        options={options}
-        active={active}
-        sourceKind={sourceKind}
-        snapshotCommit={snapshotCommit}
-        includeIgnored={includeIgnored}
-        rootHiddenCount={rootHiddenCount}
-        selectedPath={selectedPath}
-        onSelectView={handleSelectView}
-        onToggleIgnored={handleToggleIgnored}
-        onRefresh={handleRefresh}
-        onCopy={handleCopy}
-      />
+    <SpaceWorkspaceLayout sidebarHeader={sidebarHeader} sidebarExtra={sidebarControls} banners={banners}>
+      <div className="cc-files-tab" tabIndex={-1} onKeyDown={handleTabKeyDown}>
+        {!active.viewable ? (
+          <div className="cc-files-unavailable">
+            <EmptyState
+              title="当前目标不可查看文件"
+              detail={active.disabledReason ?? '请切换到空间根目录或其他可查看的分支。'}
+            />
+          </div>
+        ) : (
+          <div className="cc-files-split">
+            <aside className="cc-files-split__side">
+              <FileTreePane
+                nodes={flatNodes}
+                loading={rootTree.loading}
+                error={rootTree.error}
+                selectedPath={selectedPath}
+                includeIgnored={includeIgnored}
+                onRetryRoot={rootTree.refresh}
+                onSelectEntry={handleSelectEntry}
+                onRetryDir={dirPath => fetchDir(dirPath, active.scope, active.target, includeIgnored, genRef.current)}
+                onRevealIgnored={() => handleToggleIgnored(true)}
+              />
+            </aside>
+            <section className="cc-files-split__main">
+              <FilePreviewPane
+                selectedPath={selectedPath}
+                preview={preview.data}
+                loading={preview.loading}
+                error={preview.error}
+                editable={editor.editable}
+                editorText={editor.editorText}
+                isDirty={editor.isDirty}
+                diskChanged={editor.diskChanged}
+                saving={editor.saving}
+                onRetry={preview.refresh}
+                onCopy={handleCopy}
+                onDraftChange={editor.handleDraftChange}
+                onSave={editor.handleSave}
+                onDiscard={editor.handleDiscard}
+              />
+            </section>
+          </div>
+        )}
 
-      {!active.viewable ? (
-        <div className="cc-files-unavailable">
-          <EmptyState
-            title="当前目标不可查看文件"
-            detail={active.disabledReason ?? '请切换到空间根目录或其他可查看的分支。'}
+        {editor.conflict ? (
+          <FileConflictDialog
+            path={editor.conflict.path}
+            myContent={editor.conflict.myContent}
+            conflict={editor.conflict.conflict}
+            resolving={editor.saving}
+            onUseDisk={editor.handleUseDisk}
+            onKeepMine={editor.handleKeepMine}
+            onCancel={editor.handleCancelConflict}
           />
-        </div>
-      ) : (
-        <div className="cc-files-split">
-          <aside className="cc-files-split__side">
-            <FileTreePane
-              nodes={flatNodes}
-              loading={rootTree.loading}
-              error={rootTree.error}
-              selectedPath={selectedPath}
-              includeIgnored={includeIgnored}
-              onRetryRoot={rootTree.refresh}
-              onSelectEntry={handleSelectEntry}
-              onRetryDir={dirPath => fetchDir(dirPath, active.scope, active.target, includeIgnored, genRef.current)}
-              onRevealIgnored={() => handleToggleIgnored(true)}
-            />
-          </aside>
-          <section className="cc-files-split__main">
-            <FilePreviewPane
-              selectedPath={selectedPath}
-              preview={preview.data}
-              loading={preview.loading}
-              error={preview.error}
-              editable={editor.editable}
-              editorText={editor.editorText}
-              isDirty={editor.isDirty}
-              diskChanged={editor.diskChanged}
-              saving={editor.saving}
-              onRetry={preview.refresh}
-              onCopy={handleCopy}
-              onDraftChange={editor.handleDraftChange}
-              onSave={editor.handleSave}
-              onDiscard={editor.handleDiscard}
-            />
-          </section>
-        </div>
-      )}
-
-      {editor.conflict ? (
-        <FileConflictDialog
-          path={editor.conflict.path}
-          myContent={editor.conflict.myContent}
-          conflict={editor.conflict.conflict}
-          resolving={editor.saving}
-          onUseDisk={editor.handleUseDisk}
-          onKeepMine={editor.handleKeepMine}
-          onCancel={editor.handleCancelConflict}
-        />
-      ) : null}
-    </div>
+        ) : null}
+      </div>
+    </SpaceWorkspaceLayout>
   )
 }
 
-type FilesToolbarProps = {
+type FilesSidebarControlsProps = {
   status: Status | undefined
   options: ReturnType<typeof buildViewOptions>
   active: ReturnType<typeof resolveActiveOption>
@@ -354,7 +361,7 @@ type FilesToolbarProps = {
   onCopy: (text: string, label: string) => void
 }
 
-function FilesToolbar(props: FilesToolbarProps): JSX.Element {
+function FilesSidebarControls(props: FilesSidebarControlsProps): JSX.Element {
   const {
     status,
     options,
@@ -376,64 +383,75 @@ function FilesToolbar(props: FilesToolbarProps): JSX.Element {
     sourceKind === 'disk' ? '磁盘实时' : `Git 快照${snapshotCommit ? ` · ${shortCommit(snapshotCommit)}` : ''}`
 
   return (
-    <header className="cc-files-bar">
-      <div className="cc-files-bar__row">
-        {isPlainFolder ? (
-          <span className="cc-files-bar__root-tag">{rootLabel}</span>
-        ) : (
-          <label className="cc-git__picker cc-files-bar__picker">
-            <span>视图</span>
-            <select value={active.value} onChange={event => onSelectView(event.target.value)}>
-              {options.map(option => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <Badge tone={sourceKind === 'disk' ? 'ok' : 'neutral'}>{sourceLabel}</Badge>
-        <label className="cc-files-toggle">
-          <input
-            type="checkbox"
-            checked={includeIgnored}
-            onChange={event => onToggleIgnored(event.target.checked)}
-          />
-          <span>显示忽略目录</span>
-          {!includeIgnored && rootHiddenCount > 0 ? (
-            <span className="cc-muted">（根目录已折叠 {rootHiddenCount} 项）</span>
-          ) : null}
+    <div className="cc-files-bar">
+      {isPlainFolder ? (
+        <span className="cc-files-bar__root-tag">{rootLabel}</span>
+      ) : (
+        <label className="cc-files-bar__picker">
+          <span className="cc-files-bar__label">视图</span>
+          <select value={active.value} onChange={event => onSelectView(event.target.value)}>
+            {options.map(option => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
         </label>
-        <div className="cc-files-bar__spacer" />
-        <Button variant="secondary" onClick={onRefresh} disabled={!active.viewable}>
+      )}
+
+      <div className="cc-files-bar__status-row">
+        <Badge tone={sourceKind === 'disk' ? 'ok' : 'neutral'}>{sourceLabel}</Badge>
+        <Button variant="secondary" className="cc-files-bar__refresh" onClick={onRefresh} disabled={!active.viewable}>
           刷新
         </Button>
       </div>
 
+      <label className="cc-files-toggle">
+        <input
+          type="checkbox"
+          checked={includeIgnored}
+          onChange={event => onToggleIgnored(event.target.checked)}
+        />
+        <span className="cc-files-toggle__text">
+          <span>显示忽略目录</span>
+          {!includeIgnored && rootHiddenCount > 0 ? (
+            <span className="cc-muted">已折叠 {rootHiddenCount} 项</span>
+          ) : null}
+        </span>
+      </label>
+
       <div className="cc-files-crumb" aria-label="当前路径">
-        <span className="cc-files-crumb__root">{active.scope === 'space' ? rootLabel : active.target}</span>
-        {crumbs.map(seg => (
-          <React.Fragment key={seg.path}>
-            <span className="cc-files-crumb__sep" aria-hidden="true">
-              /
-            </span>
-            <span className={seg.isLast ? 'cc-files-crumb__current' : 'cc-files-crumb__part'}>{seg.label}</span>
-          </React.Fragment>
-        ))}
-        {selectedPath ? (
-          <button
-            type="button"
-            className="cc-files-tree__link cc-files-crumb__copy"
-            onClick={() => onCopy(selectedPath, '路径')}
-          >
-            复制路径
-          </button>
+        <div className="cc-files-crumb__head">
+          <span className="cc-files-crumb__root">{active.scope === 'space' ? rootLabel : active.target}</span>
+          {selectedPath ? (
+            <button
+              type="button"
+              className="cc-files-tree__link cc-files-crumb__copy"
+              onClick={() => onCopy(selectedPath, '路径')}
+            >
+              复制路径
+            </button>
+          ) : null}
+        </div>
+        {crumbs.length > 0 ? (
+          <div className="cc-files-crumb__trail">
+            {crumbs.map((seg, idx) => (
+              <React.Fragment key={seg.path}>
+                {idx > 0 ? (
+                  <span className="cc-files-crumb__sep" aria-hidden="true">
+                    /
+                  </span>
+                ) : null}
+                <span className={seg.isLast ? 'cc-files-crumb__current' : 'cc-files-crumb__part'}>{seg.label}</span>
+              </React.Fragment>
+            ))}
+          </div>
         ) : (
-          <span className="cc-files-crumb__hint">
+          <div className="cc-files-crumb__hint">
             <Mono>{status?.root ?? ''}</Mono>
-          </span>
+          </div>
         )}
       </div>
-    </header>
+    </div>
   )
 }

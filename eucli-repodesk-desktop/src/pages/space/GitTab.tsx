@@ -9,6 +9,7 @@ import { Segmented } from '../../ui/Segmented.tsx'
 import { ChangesPanel } from './git/ChangesPanel.tsx'
 import { CommitDetailPanel, HistoryPanel } from './git/HistoryPanel.tsx'
 import type { Selection } from './git/HistoryPanel.tsx'
+import { SpaceWorkspaceLayout } from './SpaceShell.tsx'
 
 export type GitTabProps = {
   space: string
@@ -16,6 +17,8 @@ export type GitTabProps = {
   initialTarget?: string
   /** 由 SpacePage 传入的分支快照指纹：分支新增/移除或提交号变化时自动同步目标列表。 */
   targetsHint?: string
+  sidebarHeader: React.ReactNode
+  banners?: React.ReactNode
 }
 
 type Mode = 'changes' | 'history'
@@ -34,11 +37,10 @@ function resolveCurrentTarget(list: GitTarget[], selected: string): GitTarget | 
 }
 
 /**
- * GitTab 是只读 Git 视图：支持全部工作树（提交历史 + 未提交改动）以及未检出本地分支（提交历史）。
- * 全部只读，不提供任何提交、暂存、切换分支操作。
+ * GitTab 是只读 Git 视图：分支选择与视图模式切换归入仓库左侧侧边栏，右侧全高展示改动与提交历史。
  */
 export function GitTab(props: GitTabProps): JSX.Element {
-  const { space, call, initialTarget, targetsHint = '' } = props
+  const { space, call, initialTarget, targetsHint = '', sidebarHeader, banners } = props
   const targets = useGitData(() => call('gitview.targets', { space }), `targets:${space}:${targetsHint}`)
   const [target, setTarget] = React.useState(initialTarget ?? '')
   const [mode, setMode] = React.useState<Mode>('changes')
@@ -60,45 +62,68 @@ export function GitTab(props: GitTabProps): JSX.Element {
     setSelection({ commit: '', file: '' })
   }, [space, current?.name])
 
-  if (targets.error) return <ErrorBanner error={targets.error} onRetry={targets.refresh} />
-  if (targets.loading && list.length === 0) return <Loading />
-  if (!current) return <EmptyState title="没有可查看的分支" detail="该仓库目前没有可读取的工作树或本地分支。" />
+  if (targets.error) {
+    return (
+      <SpaceWorkspaceLayout sidebarHeader={sidebarHeader} banners={banners}>
+        <ErrorBanner error={targets.error} onRetry={targets.refresh} />
+      </SpaceWorkspaceLayout>
+    )
+  }
+  if (targets.loading && list.length === 0) {
+    return (
+      <SpaceWorkspaceLayout sidebarHeader={sidebarHeader} banners={banners}>
+        <Loading />
+      </SpaceWorkspaceLayout>
+    )
+  }
+  if (!current) {
+    return (
+      <SpaceWorkspaceLayout sidebarHeader={sidebarHeader} banners={banners}>
+        <EmptyState title="没有可查看的分支" detail="该仓库目前没有可读取的工作树或本地分支。" />
+      </SpaceWorkspaceLayout>
+    )
+  }
 
   const hasWorktree = current.checkedOut && Boolean(current.worktree)
   const effectiveMode: Mode = hasWorktree ? mode : 'history'
 
+  const sidebarControls = (
+    <GitSidebarControls
+      list={list}
+      current={current}
+      hasWorktree={hasWorktree}
+      mode={effectiveMode}
+      onSelectTarget={setTarget}
+      onSelectMode={setMode}
+    />
+  )
+
   return (
-    <div className="cc-git-tab">
-      <GitTabToolbar
-        list={list}
-        current={current}
-        hasWorktree={hasWorktree}
-        mode={effectiveMode}
-        onSelectTarget={setTarget}
-        onSelectMode={setMode}
-      />
-      {isUnborn ? (
-        <EmptyState
-          title="当前分支尚无提交记录"
-          detail="该仓库刚刚初始化、还没有产生首次提交；提交后将自动展示工作区改动与提交历史，现在可先在「文件」页签浏览全部磁盘文件。"
-        />
-      ) : (
-        <GitTabBody
-          space={space}
-          call={call}
-          target={current.name}
-          head={head}
-          version={version}
-          mode={effectiveMode}
-          selection={selection}
-          onSelect={setSelection}
-        />
-      )}
-    </div>
+    <SpaceWorkspaceLayout sidebarHeader={sidebarHeader} sidebarExtra={sidebarControls} banners={banners}>
+      <div className="cc-git-tab">
+        {isUnborn ? (
+          <EmptyState
+            title="当前分支尚无提交记录"
+            detail="该仓库刚刚初始化、还没有产生首次提交；提交后将自动展示工作区改动与提交历史，现在可先在「文件」页签浏览全部磁盘文件。"
+          />
+        ) : (
+          <GitTabBody
+            space={space}
+            call={call}
+            target={current.name}
+            head={head}
+            version={version}
+            mode={effectiveMode}
+            selection={selection}
+            onSelect={setSelection}
+          />
+        )}
+      </div>
+    </SpaceWorkspaceLayout>
   )
 }
 
-function GitTabToolbar(props: {
+function GitSidebarControls(props: {
   list: GitTarget[]
   current: GitTarget
   hasWorktree: boolean
@@ -115,7 +140,7 @@ function GitTabToolbar(props: {
     : [{ value: 'history', label: '提交历史' }]
 
   return (
-    <header className="cc-git-tab__bar">
+    <div className="cc-git-tab__bar">
       <label className="cc-git__picker">
         <span>分支</span>
         <select value={current.name} onChange={event => onSelectTarget(event.target.value)}>
@@ -132,13 +157,13 @@ function GitTabToolbar(props: {
         value={mode}
         onChange={value => onSelectMode(value as Mode)}
       />
-      {!hasWorktree ? <span className="cc-muted">该分支未检出到工作树，仅展示提交历史</span> : null}
+      {!hasWorktree ? <span className="cc-muted cc-git-tab__hint">该分支未检出到工作树，仅展示提交历史</span> : null}
       {current.problem ? (
         <p className="cc-git__problem" role="alert">
           这个目标当前不可查看：{current.problem}
         </p>
       ) : null}
-    </header>
+    </div>
   )
 }
 
