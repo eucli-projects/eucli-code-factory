@@ -549,6 +549,26 @@ async function verify() {
         'document.querySelector(".cc-files-editor__input")?.value?.includes("演示分支")',
         { timeoutMs: 30_000, label: '工作树实时文本文件进入可编辑代码视图' },
       )
+      // 校验预览头部收紧为单行：移除重复的文件名次行，大小与行数紧跟来源徽标右侧。
+      const previewHeaderLayout = await page.evaluate(`(() => {
+        const titleStats = document.querySelector('.cc-files-preview__title-row .cc-files-preview__stats');
+        const hasRedundantMetaRow = Boolean(document.querySelector('.cc-files-preview__meta'));
+        const headRect = document.querySelector('.cc-files-preview__head')?.getBoundingClientRect();
+        const badgeRect = document.querySelector('.cc-files-preview__title-row .cc-badge')?.getBoundingClientRect();
+        const statsRect = titleStats?.getBoundingClientRect();
+        return {
+          inTitleRow: Boolean(titleStats && /\\d+\\s*行/.test(titleStats.textContent || '')),
+          hasRedundantMetaRow,
+          compactHeadHeight: Boolean(headRect && headRect.height <= 56),
+          alignedRightOfBadge: Boolean(badgeRect && statsRect && statsRect.left >= badgeRect.right - 2 && Math.abs(statsRect.top - badgeRect.top) <= 12),
+        };
+      })()`)
+      assert.deepEqual(previewHeaderLayout, {
+        inTitleRow: true,
+        hasRedundantMetaRow: false,
+        compactHeadHeight: true,
+        alignedRightOfBadge: true,
+      })
 
       const featureFile = path.join(state.worktree, 'notes', 'feature.md')
       const setEditorValue = async nextValue => {
