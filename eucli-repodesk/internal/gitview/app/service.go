@@ -12,9 +12,9 @@ import (
 	gitview "eucli-repodesk/internal/gitview/domain"
 )
 
-// Targets 列出仓库中可查看的目标：主工作树在前，随后是其余工作树与未检出本地分支。
+// Targets 列出目录（及可选子仓库）中可查看的目标：主工作树在前，随后是其余工作树与未检出本地分支。
 type Targets interface {
-	Targets(ctx context.Context, spaceID string) ([]gitview.Target, error)
+	Targets(ctx context.Context, spaceID, repoID string) ([]gitview.Target, error)
 }
 
 // Reader 读取仓库。worktree 是仓库内任一工作树的路径；提交类查询与具体工作树无关。
@@ -56,17 +56,17 @@ func New(d Deps) *Service {
 func (s *Service) Close() { s.watches.close() }
 
 // Targets 列出可查看的目标。
-func (s *Service) Targets(ctx context.Context, spaceID string) ([]gitview.Target, error) {
-	return s.d.Targets.Targets(ctx, spaceID)
+func (s *Service) Targets(ctx context.Context, spaceID, repoID string) ([]gitview.Target, error) {
+	return s.d.Targets.Targets(ctx, spaceID, repoID)
 }
 
 // Log 返回提交图的一页：target 为空时从全部目标的 HEAD 出发，否则只从该目标出发。
-func (s *Service) Log(ctx context.Context, spaceID string, target string, skip, limit int) (gitview.LogPage, error) {
+func (s *Service) Log(ctx context.Context, spaceID, repoID, target string, skip, limit int) (gitview.LogPage, error) {
 	skip, limit, err := gitview.LogWindow(skip, limit)
 	if err != nil {
 		return gitview.LogPage{}, err
 	}
-	targets, main, err := s.targets(ctx, spaceID)
+	targets, main, err := s.targets(ctx, spaceID, repoID)
 	if err != nil {
 		return gitview.LogPage{}, err
 	}
@@ -78,11 +78,11 @@ func (s *Service) Log(ctx context.Context, spaceID string, target string, skip, 
 }
 
 // Commit 返回一次提交的详情与文件改动。提交内容不可变，结果按仓库与提交号缓存。
-func (s *Service) Commit(ctx context.Context, spaceID string, commit string) (gitview.CommitDetail, error) {
+func (s *Service) Commit(ctx context.Context, spaceID, repoID, commit string) (gitview.CommitDetail, error) {
 	if err := gitview.ValidateCommit(commit); err != nil {
 		return gitview.CommitDetail{}, err
 	}
-	_, main, err := s.targets(ctx, spaceID)
+	_, main, err := s.targets(ctx, spaceID, repoID)
 	if err != nil {
 		return gitview.CommitDetail{}, err
 	}
@@ -99,8 +99,8 @@ func (s *Service) Commit(ctx context.Context, spaceID string, commit string) (gi
 }
 
 // Status 返回目标工作树的未提交改动；未检出的本地分支没有工作树，直接返回清晰说明。
-func (s *Service) Status(ctx context.Context, spaceID string, target string) (gitview.WorktreeStatus, error) {
-	t, err := s.viewableWorktree(ctx, spaceID, target)
+func (s *Service) Status(ctx context.Context, spaceID, repoID, target string) (gitview.WorktreeStatus, error) {
+	t, err := s.viewableWorktree(ctx, spaceID, repoID, target)
 	if err != nil {
 		return gitview.WorktreeStatus{}, err
 	}
@@ -108,11 +108,11 @@ func (s *Service) Status(ctx context.Context, spaceID string, target string) (gi
 }
 
 // File 返回文件改动前后的两份内容。
-func (s *Service) File(ctx context.Context, spaceID string, q gitview.FileQuery) (gitview.FilePair, error) {
+func (s *Service) File(ctx context.Context, spaceID, repoID string, q gitview.FileQuery) (gitview.FilePair, error) {
 	if err := q.Validate(); err != nil {
 		return gitview.FilePair{}, err
 	}
-	worktree, err := s.fileWorktree(ctx, spaceID, q.Scope)
+	worktree, err := s.fileWorktree(ctx, spaceID, repoID, q.Scope)
 	if err != nil {
 		return gitview.FilePair{}, err
 	}
@@ -120,11 +120,11 @@ func (s *Service) File(ctx context.Context, spaceID string, q gitview.FileQuery)
 }
 
 // Files 一次取多个文件的内容。范围参数只校验一次，逐个文件由读取器处理。
-func (s *Service) Files(ctx context.Context, spaceID string, q gitview.FilesQuery) ([]gitview.FileContent, error) {
+func (s *Service) Files(ctx context.Context, spaceID, repoID string, q gitview.FilesQuery) ([]gitview.FileContent, error) {
 	if err := q.Validate(); err != nil {
 		return nil, err
 	}
-	worktree, err := s.fileWorktree(ctx, spaceID, q.Scope)
+	worktree, err := s.fileWorktree(ctx, spaceID, repoID, q.Scope)
 	if err != nil {
 		return nil, err
 	}
@@ -133,15 +133,15 @@ func (s *Service) Files(ctx context.Context, spaceID string, q gitview.FilesQuer
 
 // fileWorktree 定位范围参数该用哪个工作树：
 // 提交中的文件内容与具体工作树无关，统一走主工作树；暂存与未暂存走目标自己的工作树。
-func (s *Service) fileWorktree(ctx context.Context, spaceID string, scope gitview.FileScope) (string, error) {
+func (s *Service) fileWorktree(ctx context.Context, spaceID, repoID string, scope gitview.FileScope) (string, error) {
 	if scope.Side == gitview.SideCommit {
-		_, main, err := s.targets(ctx, spaceID)
+		_, main, err := s.targets(ctx, spaceID, repoID)
 		if err != nil {
 			return "", err
 		}
 		return main.Worktree, nil
 	}
-	t, err := s.viewableWorktree(ctx, spaceID, scope.Target)
+	t, err := s.viewableWorktree(ctx, spaceID, repoID, scope.Target)
 	if err != nil {
 		return "", err
 	}
@@ -150,16 +150,16 @@ func (s *Service) fileWorktree(ctx context.Context, spaceID string, scope gitvie
 
 // Changes 是长轮询：目标的版本号与 since 不同时立即返回当前版本号，否则等到有变化或超时。
 // 既支持已检出工作树（监听工作区状态与 HEAD），也支持未检出本地分支（监听分支引用 HEAD 变化）。
-func (s *Service) Changes(ctx context.Context, spaceID string, target string, since uint64) (uint64, error) {
-	t, err := s.viewable(ctx, spaceID, target)
+func (s *Service) Changes(ctx context.Context, spaceID, repoID, target string, since uint64) (uint64, error) {
+	t, err := s.viewable(ctx, spaceID, repoID, target)
 	if err != nil {
 		return 0, err
 	}
-	return s.watches.poll(ctx, watchKey{space: spaceID, target: t.Name}, t, since)
+	return s.watches.poll(ctx, watchKey{space: spaceID, repo: repoID, target: t.Name}, t, since)
 }
 
-func (s *Service) targets(ctx context.Context, spaceID string) ([]gitview.Target, gitview.Target, error) {
-	targets, err := s.d.Targets.Targets(ctx, spaceID)
+func (s *Service) targets(ctx context.Context, spaceID, repoID string) ([]gitview.Target, gitview.Target, error) {
+	targets, err := s.d.Targets.Targets(ctx, spaceID, repoID)
 	if err != nil {
 		return nil, gitview.Target{}, err
 	}
@@ -171,11 +171,11 @@ func (s *Service) targets(ctx context.Context, spaceID string) ([]gitview.Target
 }
 
 // viewable 返回指定目标，并要求它当前可读到 HEAD（支持已检出工作树与未检出本地分支）。
-func (s *Service) viewable(ctx context.Context, spaceID string, name string) (gitview.Target, error) {
+func (s *Service) viewable(ctx context.Context, spaceID, repoID, name string) (gitview.Target, error) {
 	if name == "" {
 		return gitview.Target{}, fmt.Errorf("缺少参数 target")
 	}
-	targets, err := s.d.Targets.Targets(ctx, spaceID)
+	targets, err := s.d.Targets.Targets(ctx, spaceID, repoID)
 	if err != nil {
 		return gitview.Target{}, err
 	}
@@ -193,8 +193,8 @@ func (s *Service) viewable(ctx context.Context, spaceID string, name string) (gi
 }
 
 // viewableWorktree 返回指定目标，并要求它已检出到工作树且当前可查看。
-func (s *Service) viewableWorktree(ctx context.Context, spaceID string, name string) (gitview.Target, error) {
-	t, err := s.viewable(ctx, spaceID, name)
+func (s *Service) viewableWorktree(ctx context.Context, spaceID, repoID, name string) (gitview.Target, error) {
+	t, err := s.viewable(ctx, spaceID, repoID, name)
 	if err != nil {
 		return gitview.Target{}, err
 	}

@@ -119,6 +119,7 @@ export function hasExternalDiskChange(
 /** buildSaveParams 构造 files.save 请求参数，自动按原文件换行风格还原正文。 */
 export function buildSaveParams(args: {
   space: string
+  repo?: string
   scope: FileScope
   target: string | undefined
   path: string
@@ -128,6 +129,7 @@ export function buildSaveParams(args: {
   force?: boolean
 }): {
   space: string
+  repo?: string
   scope: FileScope
   target?: string
   path: string
@@ -137,6 +139,7 @@ export function buildSaveParams(args: {
 } {
   return {
     space: args.space,
+    repo: args.scope === 'target' ? args.repo : undefined,
     scope: args.scope,
     target: args.scope === 'target' ? args.target : undefined,
     path: args.path,

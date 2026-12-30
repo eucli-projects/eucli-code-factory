@@ -315,13 +315,13 @@ async function verifyShowcaseCli(ctx, state) {
   await cli.configure(`http://127.0.0.1:${ctx.apiPort}`, profile.key)
 
   const spaces = await cli.json(['space', 'list'])
-  assert.equal(spaces.length, 2, 'showcase 数据集应登记 1 个 dev-space 与 1 个普通 Git 仓库')
-  assert.ok(spaces.some(s => s.id === serverState.spaceId && s.kind === 'dev-space'))
+  assert.equal(spaces.length, 2, 'showcase 数据集应登记 2 个有效 Git 目录')
+  assert.ok(spaces.some(s => s.id === serverState.spaceId && s.kind === 'repo'))
   assert.ok(spaces.some(s => s.id === serverState.repoSpaceId && s.kind === 'repo'))
 
   const status = await cli.json(['status', '--space', serverState.spaceId])
   assert.equal(status.id, serverState.spaceId)
-  assert.equal(status.kind, 'dev-space')
+  assert.equal(status.kind, 'repo')
   assert.equal(status.mainBranch, 'main')
   assert.deepEqual(status.problems, [])
   for (const branch of serverState.branches) {
@@ -356,7 +356,7 @@ async function verifyConsole(ctx, reporter, state, fixture) {
       timeoutMs: 45_000,
       label: '控制台外壳挂载',
     })
-    await page.waitForFunction('document.querySelector(".cc-page__title")?.textContent?.includes("仓库与开发空间")', {
+    await page.waitForFunction('document.querySelector(".cc-page__title")?.textContent?.includes("仓库与目录")', {
       timeoutMs: 30_000,
       label: '总览页标题',
     })
@@ -432,7 +432,7 @@ async function verifyConsole(ctx, reporter, state, fixture) {
       'GitView 必须来自租约内的隔离副本',
     )
 
-    await page.clickByText('.cc-sidebar__item', '连接设置')
+    await page.clickSelector('.cc-topbar__settings-btn')
     await page.waitForFunction('document.querySelector(".cc-page__title")?.textContent === "连接设置"', {
       timeoutMs: 30_000,
       label: '连接设置页',
@@ -523,7 +523,7 @@ async function verifyFaults(ctx, reporter, state) {
 
     const healthy = faultManifest.spaces.find(space => space.role === 'healthy')
     const status = await cli.json(['status', '--space', healthy.spaceId])
-    assert.equal(status.kind, 'dev-space')
+    assert.equal(status.kind, 'repo')
     assert.deepEqual(status.problems, [])
     for (const branch of healthy.branches) {
       assert.ok(status.targets.some(target => target.name === branch), `健康空间缺少分支 ${branch}`)

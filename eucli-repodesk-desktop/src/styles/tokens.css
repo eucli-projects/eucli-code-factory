@@ -1,22 +1,15 @@
+/* 非色值设计令牌：尺寸、圆角与排版体系。全部颜色严禁写死在此，统一由 src/theme/ThemeStyle.tsx 注入 :root。 */
+
 :root {
-  --cc-primary: #1f5f4f;
-  --cc-primary-strong: #174a3d;
-  --cc-primary-soft: #e3efe9;
-  --cc-accent: #d08a2c;
-  --cc-accent-soft: #f8ecd9;
-  --cc-bad: #b4442f;
-  --cc-bad-soft: #f6e1dc;
-  --cc-bg: #f6f4ef;
-  --cc-surface: #ffffff;
-  --cc-surface-alt: #faf8f3;
-  --cc-border: #e3ded2;
-  --cc-text: #2b2b2b;
-  --cc-text-muted: #6b665a;
-  --cc-radius: 8px;
-  --cc-radius-lg: 12px;
-  --cc-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-  --cc-font: "Microsoft YaHei UI", "PingFang SC", "Segoe UI", sans-serif;
-  --cc-font-mono: "Cascadia Mono", Consolas, monospace;
-  --cc-topbar-h: 44px;
-  --cc-space-sidebar-w: 236px;
+  --cc-radius-sm: 10px;
+  --cc-radius: 12px;
+  --cc-radius-lg: 16px;
+  --cc-radius-xl: 20px;
+  --cc-radius-pill: 999px;
+  --cc-font: "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --cc-font-mono: "Cascadia Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --cc-topbar-h: 46px;
+  --cc-space-sidebar-w: 244px;
+  --cc-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --cc-spring: cubic-bezier(0.34, 1.38, 0.64, 1);
 }

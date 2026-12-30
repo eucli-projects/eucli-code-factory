@@ -1,4 +1,4 @@
-/* 文件视图：左侧仓库侧边栏承载视图控制，右侧双栏全高呈现目录树与编辑/预览区。 */
+/* 文件视图：左侧仓库侧边栏承载视图控制与动画开关，右侧无外框双浮卡全高呈现目录树与编辑/预览区 */
 
 .cc-files-tab {
   display: flex;
@@ -23,25 +23,28 @@
 
 .cc-files-bar__label {
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--cc-text-muted);
 }
 
 .cc-files-bar__picker select {
   width: 100%;
   min-width: 0;
-  padding: 6px 8px;
+  padding: 7px 10px;
   border: 1px solid var(--cc-border);
-  border-radius: var(--cc-radius);
-  background: var(--cc-surface);
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-input-bg);
   color: var(--cc-text);
   font-family: inherit;
   font-size: 12px;
+  cursor: pointer;
+  transition: background-color 140ms var(--cc-ease), box-shadow 140ms var(--cc-ease);
 }
 
 .cc-files-bar__picker select:focus {
   outline: none;
-  border-color: var(--cc-primary);
+  background: var(--cc-input-focus-bg);
+  box-shadow: 0 0 0 3px var(--cc-accent-soft);
 }
 
 .cc-files-bar__status-row {
@@ -53,38 +56,24 @@
 }
 
 .cc-files-bar__refresh {
-  padding: 4px 10px;
+  min-height: 28px;
+  padding: 3px 12px;
   font-size: 12px;
 }
 
-.cc-files-toggle {
-  display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  font-size: 12px;
-  color: var(--cc-text);
-  cursor: pointer;
-  user-select: none;
-}
-
-.cc-files-toggle input {
-  margin-top: 2px;
-}
-
-.cc-files-toggle__text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  line-height: 1.35;
+.cc-files-toggle-card {
+  padding: 9px 11px;
+  border-radius: var(--cc-radius);
+  background: var(--cc-surface-muted);
 }
 
 .cc-files-crumb {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px 10px;
+  padding: 10px 11px;
   border-radius: var(--cc-radius);
-  background: var(--cc-surface-alt);
+  background: var(--cc-surface-muted);
   font-size: 12px;
 }
 
@@ -96,8 +85,8 @@
 }
 
 .cc-files-crumb__root {
-  font-weight: 600;
-  color: var(--cc-primary-strong);
+  font-weight: 700;
+  color: var(--cc-accent);
   overflow-wrap: anywhere;
 }
 
@@ -111,7 +100,7 @@
 }
 
 .cc-files-crumb__sep {
-  color: var(--cc-text-muted);
+  color: var(--cc-disabled-text);
 }
 
 .cc-files-crumb__part {
@@ -142,12 +131,13 @@
   justify-content: center;
   border-radius: var(--cc-radius-lg);
   background: var(--cc-surface);
+  box-shadow: var(--cc-card-shadow);
 }
 
-/* 左右双栏：各占独立滚动空间，用底色差与留白建立层次。 */
+/* 左右双栏浮卡：零外框，用柔和圆角、留白与环境阴影建立层次 */
 .cc-files-split {
   display: grid;
-  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  grid-template-columns: minmax(224px, 304px) minmax(0, 1fr);
   gap: 14px;
   flex: 1;
   min-height: 0;
@@ -159,10 +149,18 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
+  border: 1px solid var(--cc-border);
   border-radius: var(--cc-radius-lg);
   background: var(--cc-surface);
-  box-shadow: var(--cc-shadow);
+  box-shadow: var(--cc-card-shadow);
   overflow: hidden;
+}
+
+.cc-shell[data-wallpaper-active="true"] .cc-files-split__side,
+.cc-shell[data-wallpaper-active="true"] .cc-files-split__main {
+  background: color-mix(in srgb, var(--cc-surface) 88%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 /* 左侧目录树 */
@@ -170,7 +168,7 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 8px;
+  padding: 10px 8px;
 }
 
 .cc-files-tree__state {
@@ -191,24 +189,26 @@
   align-items: center;
   gap: 6px;
   width: 100%;
-  padding: 5px 8px 5px calc(8px + var(--cc-tree-depth, 0) * 16px);
+  padding: 6px 9px 6px calc(9px + var(--cc-tree-depth, 0) * 16px);
   border: 0;
-  border-radius: var(--cc-radius);
+  border-radius: var(--cc-radius-sm);
   background: transparent;
   color: var(--cc-text);
   font: inherit;
   font-size: 12.5px;
   text-align: left;
   cursor: pointer;
+  transition: background-color 130ms var(--cc-ease), color 130ms var(--cc-ease);
 }
 
 .cc-files-tree__row:hover {
-  background: var(--cc-surface-alt);
+  background: var(--cc-hover-bg);
 }
 
-.cc-files-tree__row--active {
-  background: var(--cc-primary-soft);
-  color: var(--cc-primary-strong);
+.cc-files-tree__row--active,
+.cc-files-tree__row--active:hover {
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent);
   font-weight: 600;
 }
 
@@ -227,34 +227,30 @@
 
 .cc-files-tree__glyph {
   flex: none;
-  width: 18px;
-  height: 18px;
-  line-height: 18px;
-  border-radius: 4px;
+  width: 19px;
+  height: 19px;
+  line-height: 19px;
+  border-radius: 6px;
   text-align: center;
   font-family: var(--cc-font-mono);
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .cc-files-tree__glyph--dir {
-  background: var(--cc-primary-soft);
-  color: var(--cc-primary-strong);
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent);
 }
 
 .cc-files-tree__glyph--file {
-  background: var(--cc-surface-alt);
+  background: var(--cc-surface-muted);
   color: var(--cc-text-muted);
 }
 
-.cc-files-tree__glyph--symlink {
-  background: var(--cc-accent-soft);
-  color: var(--cc-accent);
-}
-
+.cc-files-tree__glyph--symlink,
 .cc-files-tree__glyph--submodule {
-  background: var(--cc-accent-soft);
-  color: var(--cc-accent);
+  background: var(--cc-secondary-soft);
+  color: var(--cc-secondary);
 }
 
 .cc-files-tree__name {
@@ -268,11 +264,12 @@
 
 .cc-files-tree__tag {
   flex: none;
-  padding: 0 5px;
-  border-radius: 4px;
-  background: var(--cc-surface-alt);
+  padding: 1px 6px;
+  border-radius: var(--cc-radius-pill);
+  background: var(--cc-surface-muted);
   color: var(--cc-text-muted);
   font-size: 10px;
+  font-weight: 600;
 }
 
 .cc-files-tree__size {
@@ -280,6 +277,7 @@
   color: var(--cc-text-muted);
   font-family: var(--cc-font-mono);
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
 .cc-files-tree__meta {
@@ -292,21 +290,22 @@
 }
 
 .cc-files-tree__meta--error {
-  color: var(--cc-bad);
+  color: var(--cc-danger);
 }
 
 .cc-files-tree__link {
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--cc-primary);
+  color: var(--cc-accent);
   font: inherit;
   font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .cc-files-tree__link:hover {
-  color: var(--cc-primary-strong);
+  color: var(--cc-accent-hover);
   text-decoration: underline;
 }
 
@@ -330,7 +329,7 @@
   gap: 10px;
   flex-wrap: wrap;
   padding: 8px 14px;
-  background: var(--cc-surface-alt);
+  background: var(--cc-surface-muted);
   flex: none;
 }
 
@@ -343,7 +342,7 @@
 .cc-files-preview__name {
   margin: 0;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   overflow-wrap: anywhere;
 }
 
@@ -359,7 +358,7 @@
 .cc-files-preview__actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex: none;
 }
 
@@ -386,7 +385,7 @@
   flex-wrap: wrap;
   padding: 10px 14px;
   border-radius: var(--cc-radius);
-  background: var(--cc-surface-alt);
+  background: var(--cc-surface-muted);
 }
 
 /* 只读行号代码视图 */
@@ -425,8 +424,8 @@
 }
 
 .cc-files-preview__shortcut {
-  padding: 1px 6px;
-  border-radius: 4px;
+  padding: 2px 7px;
+  border-radius: var(--cc-radius-pill);
   background: var(--cc-surface);
   color: var(--cc-text-muted);
   font-family: var(--cc-font-mono);
@@ -451,7 +450,7 @@
   font-size: 12px;
   line-height: 20px;
   color: var(--cc-text-muted);
-  background: var(--cc-surface-alt);
+  background: var(--cc-surface-muted);
   user-select: none;
   white-space: pre;
 }
@@ -493,9 +492,9 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 10px 12px;
+  padding: 11px 14px;
   border-radius: var(--cc-radius);
-  background: var(--cc-surface-alt);
+  background: var(--cc-surface-muted);
   flex: none;
 }
 
@@ -516,9 +515,9 @@
   display: flex;
   align-items: baseline;
   gap: 8px;
-  padding: 6px 12px;
-  border-radius: var(--cc-radius);
-  background: var(--cc-surface-alt);
+  padding: 7px 12px;
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-surface-muted);
   font-size: 12.5px;
 }
 
@@ -529,7 +528,7 @@
   flex-direction: column;
   border-radius: var(--cc-radius);
   overflow: hidden;
-  background: var(--cc-surface-alt);
+  background: var(--cc-surface-muted);
 }
 
 .cc-file-conflict__cards {
@@ -545,9 +544,9 @@
   flex-direction: column;
   gap: 8px;
   min-height: 0;
-  padding: 12px;
+  padding: 14px;
   border-radius: var(--cc-radius);
-  background: var(--cc-surface-alt);
+  background: var(--cc-surface-muted);
 }
 
 .cc-file-conflict__card-head {
@@ -561,10 +560,11 @@
   flex: 1;
   min-height: 0;
   margin: 0;
-  padding: 10px 12px;
+  padding: 12px;
   overflow: auto;
-  border-radius: var(--cc-radius);
-  background: var(--cc-surface);
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-code-bg);
+  color: var(--cc-code-text);
   font-family: var(--cc-font-mono);
   font-size: 12px;
   line-height: 1.55;

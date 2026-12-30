@@ -13,12 +13,14 @@ import {
 const SEED = 20261212
 const OPTIONS = { seed: SEED, numRuns: 200 }
 
-void test('encodeViewChoice 与 decodeViewChoice 对任意目标名保持无损往返', () => {
+void test('encodeViewChoice 与 decodeViewChoice 对任意子仓库与目标名保持无损往返', () => {
+  const noNul = fc.string().filter(s => !s.includes('\u0000'))
   fc.assert(
-    fc.property(fc.constantFrom('space' as const, 'target' as const), fc.string(), (scope, target) => {
+    fc.property(fc.constantFrom('space' as const, 'target' as const), noNul, noNul, (scope, repo, target) => {
+      const normalizedRepo = scope === 'space' ? '' : repo
       const normalizedTarget = scope === 'space' ? '' : target
-      const decoded = decodeViewChoice(encodeViewChoice(scope, normalizedTarget))
-      return decoded.scope === scope && decoded.target === normalizedTarget
+      const decoded = decodeViewChoice(encodeViewChoice(scope, normalizedRepo, normalizedTarget))
+      return decoded.scope === scope && decoded.repo === normalizedRepo && decoded.target === normalizedTarget
     }),
     OPTIONS,
   )
@@ -41,7 +43,7 @@ void test('breadcrumbSegments 的最后一段始终还原原始规范路径', ()
   )
 })
 
-void test('flattenTree 在无展开目录时条目数恒等于根目录条目数加可选折叠提示', () => {
+void test('flattenTree 在无展开目录时条目数恒等于根目录条目数且不插入折叠提示行', () => {
   const entryArb: fc.Arbitrary<FileEntry> = fc.record({
     name: fc.stringMatching(/^[A-Za-z0-9._-]{1,10}$/),
     path: fc.stringMatching(/^[A-Za-z0-9._-]{1,10}$/),
@@ -49,10 +51,9 @@ void test('flattenTree 在无展开目录时条目数恒等于根目录条目数
     ignored: fc.boolean(),
   })
   fc.assert(
-    fc.property(fc.array(entryArb, { maxLength: 20 }), fc.nat({ max: 10 }), fc.boolean(), (entries, hidden, include) => {
-      const nodes = flattenTree(entries, hidden, new Set(), new Map(), include)
-      const expectFolded = !include && hidden > 0 ? 1 : 0
-      return nodes.length === entries.length + expectFolded
+    fc.property(fc.array(entryArb, { maxLength: 20 }), entries => {
+      const nodes = flattenTree(entries, new Set(), new Map())
+      return nodes.length === entries.length && nodes.every(node => node.kind === 'entry')
     }),
     OPTIONS,
   )

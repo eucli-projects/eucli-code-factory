@@ -47,6 +47,7 @@ const BATCH_SIZE = 200
  */
 export function useFileContents(
   space: string,
+  repo: string | undefined,
   kind: DiffSide,
   target: string,
   commit: string,
@@ -55,7 +56,7 @@ export function useFileContents(
 ): FileContents {
   const call = useCall()
   const [state, setState] = React.useState<FileContents>({ entries: new Map(), error: undefined, loading: true })
-  const scopeKey = [space, kind, target, commit, changes.map(fileKey).join('|')].join('\u0000')
+  const scopeKey = [space, repo ?? '', kind, target, commit, changes.map(fileKey).join('|')].join('\u0000')
   const key = `${scopeKey}\u0000${String(refreshKey)}`
   const lastScopeRef = React.useRef<string | null>(null)
 
@@ -79,6 +80,7 @@ export function useFileContents(
           slices.map(async slice => {
             const result = await call('gitview.files', {
               space,
+              repo,
               side: kind,
               target: kind === 'commit' ? undefined : target,
               commit: kind === 'commit' ? commit : undefined,

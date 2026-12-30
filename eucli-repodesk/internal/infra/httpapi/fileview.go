@@ -32,6 +32,7 @@ func (s *Server) SpaceFileTree(ctx context.Context, req api.SpaceFileTreeRequest
 	listing, err := svc.ListTree(
 		ctx,
 		id,
+		deref(p.Repo),
 		fileview.Scope(p.Scope),
 		deref(p.Target),
 		deref(p.Path),
@@ -52,6 +53,7 @@ func (s *Server) SpaceFileTree(ctx context.Context, req api.SpaceFileTreeRequest
 	}
 	return api.SpaceFileTree200JSONResponse(api.FileTree{
 		Scope:              api.FileScope(listing.Scope),
+		Repo:               optional(listing.Repo),
 		Target:             optional(listing.Target),
 		Source:             api.FileSourceKind(listing.Source),
 		Commit:             optional(listing.Commit),
@@ -68,7 +70,7 @@ func (s *Server) SpaceFileContent(ctx context.Context, req api.SpaceFileContentR
 		return nil, err
 	}
 	p := req.Params
-	preview, err := svc.ReadFile(ctx, id, fileview.Scope(p.Scope), deref(p.Target), p.Path)
+	preview, err := svc.ReadFile(ctx, id, deref(p.Repo), fileview.Scope(p.Scope), deref(p.Target), p.Path)
 	if err != nil {
 		return nil, err
 	}
@@ -85,6 +87,7 @@ func (s *Server) SaveSpaceFileContent(ctx context.Context, req api.SaveSpaceFile
 	}
 	outcome, err := svc.WriteFile(ctx, id, fileview.SaveRequest{
 		Scope:        fileview.Scope(req.Body.Scope),
+		Repo:         deref(req.Body.Repo),
 		Target:       deref(req.Body.Target),
 		Path:         req.Body.Path,
 		Content:      req.Body.Content,
@@ -120,6 +123,7 @@ func (s *Server) SaveSpaceFileContent(ctx context.Context, req api.SaveSpaceFile
 func apiFilePreview(preview fileview.FilePreview) api.FilePreview {
 	return api.FilePreview{
 		Scope:           api.FileScope(preview.Scope),
+		Repo:            optional(preview.Repo),
 		Target:          optional(preview.Target),
 		Source:          api.FileSourceKind(preview.Source),
 		Commit:          optional(preview.Commit),
@@ -142,7 +146,7 @@ func (s *Server) SpaceFileChanges(ctx context.Context, req api.SpaceFileChangesR
 	if req.Params.Since != nil && *req.Params.Since > 0 {
 		since = uint64(*req.Params.Since)
 	}
-	version, err := svc.Changes(ctx, id, fileview.Scope(req.Params.Scope), deref(req.Params.Target), since)
+	version, err := svc.Changes(ctx, id, deref(req.Params.Repo), fileview.Scope(req.Params.Scope), deref(req.Params.Target), since)
 	if err != nil {
 		return nil, err
 	}

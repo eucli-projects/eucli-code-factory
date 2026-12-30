@@ -8,27 +8,55 @@ import { OverviewPage } from '../pages/OverviewPage.tsx'
 import { SpacePage } from '../pages/SpacePage.tsx'
 import type { DataDirStatus, FwLaunchInfo } from '../shell/shell.ts'
 import { loadLaunchInfo, shell } from '../shell/shell.ts'
+import {
+  DEFAULT_COLOR_THEME_PRESET,
+  ThemeModeContext,
+  ThemeStyle,
+  defaultColorThemeSettings,
+  normalizeColorThemeSettings,
+  resolveColorThemePreview,
+  type ColorThemeDraft,
+  type ColorThemeSettingsModel,
+} from '../theme/index.ts'
 import { AsyncButton } from '../ui/AsyncButton.tsx'
 import { ErrorBanner } from '../ui/ErrorBanner.tsx'
 import { Loading } from '../ui/Loading.tsx'
+import { useToast } from '../ui/Toast.tsx'
+import {
+  WallpaperBackdrop,
+  defaultWallpaperSettings,
+  normalizeWallpaperSettings,
+  preloadWallpaperPresets,
+  resolveActiveWallpaper,
+  useWallpaperSrc,
+  type WallpaperSettingsModel,
+} from '../wallpaper/index.ts'
 import type { Route, SpaceTab } from './route.ts'
 import { routeForCommand } from './route.ts'
 import { Topbar } from './Topbar.tsx'
 
-/** App 是界面的外框：路由、导航与顶栏。 */
+/** App 是界面的外框：路由、主题/壁纸、导航与顶栏。 */
 export function App(): JSX.Element {
   const backend = useBackend()
 
   if (backend.phase === 'starting') {
     return (
-      <div className="cc-fullscreen">
-        <Loading text="正在启动控制台后台" />
-      </div>
+      <>
+        <ThemeStyle preset={DEFAULT_COLOR_THEME_PRESET} />
+        <div className="cc-fullscreen">
+          <Loading text="正在启动控制台后台" />
+        </div>
+      </>
     )
   }
 
   if (backend.phase === 'failed') {
-    return <BackendFailure error={backend.error} restart={backend.restart} />
+    return (
+      <>
+        <ThemeStyle preset={DEFAULT_COLOR_THEME_PRESET} />
+        <BackendFailure error={backend.error} restart={backend.restart} />
+      </>
+    )
   }
 
   return <Shell call={backend.call} />
@@ -87,6 +115,7 @@ function BackendFailure(props: { error: BackendError; restart: () => Promise<voi
 /** Shell 是后台就绪后的界面外框。 */
 function Shell(props: { call: Call }): JSX.Element {
   const { call } = props
+  const toast = useToast()
   const [route, setRoute] = React.useState<Route>({ page: 'overview' })
   const [launchInfo, setLaunchInfo] = React.useState<FwLaunchInfo>({
     launched: false,
@@ -101,13 +130,25 @@ function Shell(props: { call: Call }): JSX.Element {
   // 顶栏仓库搜索关键字：全局常驻，任意页面输入即切回总览页过滤。
   const [searchQuery, setSearchQuery] = React.useState('')
 
+  // 颜色主题与壁纸设置（持久化于数据目录 appearance.json + wallpapers/）。
+  const [themeSettings, setThemeSettings] = React.useState<ColorThemeSettingsModel>(() =>
+    defaultColorThemeSettings(),
+  )
+  const [themeDraft, setThemeDraft] = React.useState<ColorThemeDraft | null>(null)
+  const [wallpaperSettings, setWallpaperSettings] = React.useState<WallpaperSettingsModel>(() =>
+    defaultWallpaperSettings(),
+  )
+  const [appearanceBusy, setAppearanceBusy] = React.useState(false)
+
   const navigate = React.useCallback((next: Route) => setRoute(next), [])
   const navigateRef = React.useRef(navigate)
   navigateRef.current = navigate
   const routeRef = React.useRef(route)
   routeRef.current = route
+  const callRef = React.useRef(call)
+  callRef.current = call
 
-  // 挂载：通知壳界面已就绪（一次），取启动信息与初始命令，订阅运行中命令。
+  // 挂载：通知壳界面已就绪（一次），取启动信息、初始命令与外观设置。
   const readyRef = React.useRef(false)
   React.useEffect(() => {
     if (readyRef.current) return
@@ -118,14 +159,21 @@ function Shell(props: { call: Call }): JSX.Element {
   React.useEffect(() => {
     let cancelled = false
     void (async () => {
-      const [info, command] = await Promise.all([
+      const [info, command, appearance] = await Promise.all([
         loadLaunchInfo(),
         shell.initialCommand().catch(() => null),
+        callRef.current('appearance.get', {}).catch(() => null),
       ])
       if (cancelled) return
       setLaunchInfo(info)
       const initial = command ? routeForCommand(command) : undefined
       if (initial) navigateRef.current(initial)
+      if (appearance) {
+        setThemeSettings(normalizeColorThemeSettings(appearance.theme))
+        const normalizedWp = normalizeWallpaperSettings(appearance.wallpaper)
+        setWallpaperSettings(normalizedWp)
+        preloadWallpaperPresets(callRef.current, normalizedWp.presets)
+      }
       try {
         setStatus(await shell.dataDirStatus())
       } catch {
@@ -205,44 +253,107 @@ function Shell(props: { call: Call }): JSX.Element {
     navigateRef.current({ page: 'connection' })
   }, [])
 
+  const commitThemeSettings = React.useCallback(
+    async (next: ColorThemeSettingsModel, toastMessage: string) => {
+      const normalized = normalizeColorThemeSettings(next)
+      setThemeSettings(normalized)
+      setAppearanceBusy(true)
+      try {
+        await call('appearance.save', { theme: normalized })
+        if (toastMessage) toast.success(toastMessage)
+      } catch (error) {
+        toast.error(error, '保存配色主题失败')
+      } finally {
+        setAppearanceBusy(false)
+      }
+    },
+    [call, toast],
+  )
+
+  const previewWallpaperSettings = React.useCallback((next: WallpaperSettingsModel) => {
+    setWallpaperSettings(normalizeWallpaperSettings(next))
+  }, [])
+
+  const commitWallpaperSettings = React.useCallback(
+    async (next: WallpaperSettingsModel, toastMessage?: string) => {
+      const normalized = normalizeWallpaperSettings(next)
+      setWallpaperSettings(normalized)
+      preloadWallpaperPresets(call, normalized.presets)
+      setAppearanceBusy(true)
+      try {
+        await call('appearance.save', { wallpaper: normalized })
+        if (toastMessage) toast.success(toastMessage)
+      } catch (error) {
+        toast.error(error, '保存壁纸设置失败')
+      } finally {
+        setAppearanceBusy(false)
+      }
+    },
+    [call, toast],
+  )
+
+  const activeThemePreset = resolveColorThemePreview(themeSettings, themeDraft)
+  const activeWallpaper = resolveActiveWallpaper(wallpaperSettings)
+  const activeWallpaperSrc = useWallpaperSrc(activeWallpaper)
+  const wallpaperActive = Boolean(activeWallpaper && activeWallpaperSrc)
+  const shellStyle = {
+    '--cc-topbar-live-opacity': `${wallpaperSettings.surface.topbarOpacity}%`,
+    '--cc-topbar-live-blur': `${wallpaperSettings.surface.topbarBlur}px`,
+  } as React.CSSProperties
+
   return (
-    <div className="cc-shell">
-      <Topbar
-        location={describeLocation(route, spaceTitle)}
-        standalone={launchInfo.standalone}
-        searchQuery={searchQuery}
-        searchDisabled={locked}
-        settingsActive={route.page === 'connection'}
-        homeDisabled={locked}
-        onGoHome={() => {
-          if (!locked) navigate({ page: 'overview' })
-        }}
-        onSearchChange={onSearchChange}
-        onStartDragging={() => shell.startDragging()}
-        onOpenConnection={() => navigate({ page: 'connection' })}
-        onToggleSettings={onToggleSettings}
-        windowActions={{
-          minimize: () => shell.minimizeWindow(),
-          toggleMaximize: () => shell.toggleMaximizeWindow(),
-          closeToTray: () => shell.hideToTray(),
-        }}
-      />
-      <div className="cc-shell__body">
-        <main className={route.page === 'space' ? 'cc-content cc-content--flush' : 'cc-content'}>
-          {renderRoute(route, {
-            onOpenSpace,
-            navigate,
-            onConnectionSaved,
-            locked,
-            status,
-            onRefreshDataDir: () => void refreshDataDir(),
-            setSpaceTitle,
-            searchQuery,
-            onClearSearch: () => setSearchQuery(''),
-          })}
-        </main>
+    <ThemeModeContext.Provider value={activeThemePreset.mode}>
+      <ThemeStyle preset={activeThemePreset} />
+      <div
+        className="cc-shell"
+        data-wallpaper-active={wallpaperActive ? 'true' : 'false'}
+        style={shellStyle}
+      >
+        <WallpaperBackdrop settings={wallpaperSettings} />
+        <Topbar
+          location={describeLocation(route, spaceTitle)}
+          standalone={launchInfo.standalone}
+          searchQuery={searchQuery}
+          searchDisabled={locked}
+          settingsActive={route.page === 'connection'}
+          homeDisabled={locked}
+          onGoHome={() => {
+            if (!locked) navigate({ page: 'overview' })
+          }}
+          onSearchChange={onSearchChange}
+          onStartDragging={() => shell.startDragging()}
+          onToggleSettings={onToggleSettings}
+          windowActions={{
+            minimize: () => shell.minimizeWindow(),
+            toggleMaximize: () => shell.toggleMaximizeWindow(),
+            closeToTray: () => shell.hideToTray(),
+          }}
+        />
+        <div className="cc-shell__body">
+          <main className={route.page === 'space' ? 'cc-content cc-content--flush' : 'cc-content'}>
+            {renderRoute(route, {
+              onOpenSpace,
+              navigate,
+              onConnectionSaved,
+              locked,
+              status,
+              onRefreshDataDir: () => void refreshDataDir(),
+              setSpaceTitle,
+              searchQuery,
+              onClearSearch: () => setSearchQuery(''),
+              themeSettings,
+              themeDraft,
+              wallpaperSettings,
+              appearanceBusy,
+              onThemeDraftChange: setThemeDraft,
+              onCommitThemeSettings: commitThemeSettings,
+              onPreviewWallpaperSettings: previewWallpaperSettings,
+              onCommitWallpaperSettings: commitWallpaperSettings,
+            })}
+          </main>
+        </div>
       </div>
-    </div>
+    </ThemeModeContext.Provider>
   )
 }
 
@@ -258,6 +369,14 @@ function renderRoute(
     setSpaceTitle: (name: string) => void
     searchQuery: string
     onClearSearch: () => void
+    themeSettings: ColorThemeSettingsModel
+    themeDraft: ColorThemeDraft | null
+    wallpaperSettings: WallpaperSettingsModel
+    appearanceBusy: boolean
+    onThemeDraftChange: (draft: ColorThemeDraft | null) => void
+    onCommitThemeSettings: (next: ColorThemeSettingsModel, toastMessage: string) => Promise<void> | void
+    onPreviewWallpaperSettings: (next: WallpaperSettingsModel) => void
+    onCommitWallpaperSettings: (next: WallpaperSettingsModel, toastMessage?: string) => Promise<void> | void
   },
 ): JSX.Element {
   switch (route.page) {
@@ -274,8 +393,11 @@ function renderRoute(
         <SpacePage
           spaceId={route.spaceId}
           tab={route.tab}
+          initialRepo={route.repo}
           initialTarget={route.target}
-          onTabChange={(tab, target) => ctx.navigate({ page: 'space', spaceId: route.spaceId, tab, target })}
+          onTabChange={(tab, target, repo) =>
+            ctx.navigate({ page: 'space', spaceId: route.spaceId, tab, repo, target })
+          }
           onBack={() => ctx.navigate({ page: 'overview' })}
           onTitle={ctx.setSpaceTitle}
         />
@@ -287,6 +409,14 @@ function renderRoute(
           onBack={ctx.locked ? undefined : () => ctx.navigate({ page: 'overview' })}
           dataDirStatus={ctx.status}
           onDataDirChanged={ctx.onRefreshDataDir}
+          themeSettings={ctx.themeSettings}
+          themeDraft={ctx.themeDraft}
+          wallpaperSettings={ctx.wallpaperSettings}
+          appearanceBusy={ctx.appearanceBusy}
+          onThemeDraftChange={ctx.onThemeDraftChange}
+          onCommitThemeSettings={ctx.onCommitThemeSettings}
+          onPreviewWallpaperSettings={ctx.onPreviewWallpaperSettings}
+          onCommitWallpaperSettings={ctx.onCommitWallpaperSettings}
         />
       )
   }
@@ -299,6 +429,6 @@ function describeLocation(route: Route, spaceTitle: string | undefined): string 
     case 'space':
       return spaceTitle ?? '仓库详情'
     case 'connection':
-      return '连接设置'
+      return '设置'
   }
 }

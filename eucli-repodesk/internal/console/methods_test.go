@@ -165,9 +165,9 @@ func TestNotConfiguredWhenNoBuiltin(t *testing.T) {
 
 func TestBuiltinModeAutoStartsAndSwitchesToExternalAndBack(t *testing.T) {
 	builtinSrv := newFakeServer(t)
-	builtinSrv.handle("/v1/ping", http.StatusOK, `{"version":"0.5.1","apiVersion":"5"}`)
+	builtinSrv.handle("/v1/ping", http.StatusOK, `{"version":"0.5.1","apiVersion":"6"}`)
 	externalSrv := newFakeServer(t)
-	externalSrv.handle("/v1/ping", http.StatusOK, `{"version":"9.9.9","apiVersion":"5"}`)
+	externalSrv.handle("/v1/ping", http.StatusOK, `{"version":"9.9.9","apiVersion":"6"}`)
 
 	fb := &fakeBuiltin{
 		avail: true,
@@ -270,7 +270,7 @@ func TestSaveKeepsKeyAndSwitchesServer(t *testing.T) {
 
 func TestSpaceStatusForwardsRequest(t *testing.T) {
 	f := newFakeServer(t)
-	const body = `{"id":"abc","root":"E:/s/abc","kind":"dev-space","repoRoot":"E:/s/abc/app","mainBranch":"main","branches":[],"problems":[]}`
+	const body = `{"id":"abc","root":"E:/s/abc","kind":"multi-repo","repos":[],"repoRoot":"E:/s/abc/app","mainBranch":"main","branches":[],"problems":[]}`
 	f.handle("/v1/spaces/abc/status", http.StatusOK, body)
 	s := newTestService(t)
 	saveConn(t, s, f.srv.URL, "abcdef123456")
@@ -338,7 +338,7 @@ func TestUnregisterReturnsEmptyObject(t *testing.T) {
 
 func TestSpacesReorderForwardsRequestAndRejectsEmpty(t *testing.T) {
 	f := newFakeServer(t)
-	const body = `[{"id":"0000000000000002","root":"E:/s/b","kind":"repo","modifiedAt":1700000002000},{"id":"0000000000000001","root":"E:/s/a","kind":"dev-space","modifiedAt":1700000001000}]`
+	const body = `[{"id":"0000000000000002","root":"E:/s/b","kind":"repo","repoCount":1,"modifiedAt":1700000002000},{"id":"0000000000000001","root":"E:/s/a","kind":"multi-repo","repoCount":2,"modifiedAt":1700000001000}]`
 	f.handle("/v1/spaces/order", http.StatusOK, body)
 	s := newTestService(t)
 	saveConn(t, s, f.srv.URL, "abcdef123456")

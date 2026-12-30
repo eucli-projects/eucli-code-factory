@@ -17,6 +17,7 @@ const recomputeTimeout = 30 * time.Second
 
 type watchKey struct {
 	space  string
+	repo   string
 	target string
 }
 
@@ -275,7 +276,7 @@ func (w *watches) close() {
 // 已检出工作树取工作区状态（含 HEAD）序列化文本；未检出本地分支取该分支当前 HEAD 提交号。
 func (w *watches) fingerprint(ctx context.Context, key watchKey, t gitview.Target) (string, error) {
 	if !t.CheckedOut || t.Worktree == "" {
-		targets, err := w.d.Targets.Targets(ctx, key.space)
+		targets, err := w.d.Targets.Targets(ctx, key.space, key.repo)
 		if err != nil {
 			return "", err
 		}

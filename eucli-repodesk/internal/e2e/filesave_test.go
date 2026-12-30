@@ -20,7 +20,7 @@ func TestFileSaveAndConflictE2E(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
 
-	wsRoot, _, wsWT := h.createDevSpace("filesave")
+	wsRoot, _, wsWT, _ := h.createMultiRepoWorkspace("filesave")
 	notePath := filepath.Join(wsWT, "notes", "edit-me.md")
 	writeFile(t, notePath, "hello\nworld\n")
 

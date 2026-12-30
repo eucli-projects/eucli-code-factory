@@ -120,8 +120,8 @@ const ACTIONS = [
     page: 'overview',
     available: () => true,
     run: async page => {
-      await page.clickByText('.cc-sidebar__item', '总览')
-      await waitFor(page, `document.querySelector('.cc-page__title')?.textContent?.trim() === '仓库与开发空间'`, '总览页')
+      await page.clickSelector('.cc-topbar__brand')
+      await waitFor(page, `document.querySelector('.cc-page__title')?.textContent?.trim() === '仓库与目录'`, '总览页')
     },
   },
   {
@@ -130,7 +130,10 @@ const ACTIONS = [
     page: 'connection',
     available: () => true,
     run: async page => {
-      await page.clickByText('.cc-sidebar__item', '连接设置')
+      const onSettings = await page.evaluate(
+        `document.querySelector('.cc-page__title')?.textContent?.trim() === '连接设置'`,
+      )
+      if (!onSettings) await page.clickSelector('.cc-topbar__settings-btn')
       await waitFor(page, `document.querySelector('.cc-page__title')?.textContent?.trim() === '连接设置'`, '连接设置页')
     },
   },
@@ -138,7 +141,7 @@ const ACTIONS = [
     id: 'dialog-open',
     coverage: 'dialog.open',
     page: 'overview',
-    available: state => !state.dialog && state.title === '仓库与开发空间' && state.registerButton,
+    available: state => !state.dialog && state.title === '仓库与目录' && state.registerButton,
     run: async page => {
       await page.clickByText('.cc-content button', '登记仓库')
       await waitFor(page, `Boolean(document.querySelector('.cc-dialog-overlay .cc-dialog'))`, '登记仓库弹窗')
@@ -202,10 +205,19 @@ const ACTIONS = [
     page: 'space',
     available: state => state.activeTab.includes('Git') && state.gitSelect && !state.dialog,
     run: async (page, context) => {
-      await page.setSelectValue('.cc-git__picker select', context.branch)
+      const hasRepoPicker = await page.evaluate(`Boolean(document.querySelector('select[aria-label="选择子仓库"]'))`)
+      if (hasRepoPicker && context.primaryRepoId) {
+        await page.setSelectValue('select[aria-label="选择子仓库"]', context.primaryRepoId)
+        await waitFor(
+          page,
+          `[...document.querySelectorAll('.cc-git__picker select:not([aria-label="选择子仓库"]) option')].some(o => o.value === ${JSON.stringify(context.branch)})`,
+          `子仓库 ${context.primaryRepoId} 分支列表就绪`,
+        )
+      }
+      await page.setSelectValue('.cc-git__picker select:not([aria-label="选择子仓库"])', context.branch)
       await waitFor(
         page,
-        `document.querySelector('.cc-git__picker select')?.value === ${JSON.stringify(context.branch)}`,
+        `document.querySelector('.cc-git__picker select:not([aria-label="选择子仓库"])')?.value === ${JSON.stringify(context.branch)}`,
         `Git 目标切换为 ${context.branch}`,
       )
     },

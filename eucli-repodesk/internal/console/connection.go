@@ -48,6 +48,14 @@ type ConnectionFile struct{ path string }
 // NewConnectionFile 创建连接配置文件的读写器。
 func NewConnectionFile(path string) *ConnectionFile { return &ConnectionFile{path: path} }
 
+// Dir 返回连接配置文件所在的数据目录。
+func (f *ConnectionFile) Dir() string {
+	if f == nil {
+		return ""
+	}
+	return filepath.Dir(f.path)
+}
+
 // Load 读取连接配置。文件不存在时 exists 为 false 且不报错。
 // 兼容旧版未写 mode 的 connection.toml：读到旧版（仅含 server 与 key）时自动视为 external。
 func (f *ConnectionFile) Load() (c Connection, exists bool, err error) {

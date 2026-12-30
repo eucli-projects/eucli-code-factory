@@ -15,31 +15,46 @@ import {
 import type { DirectoryState } from './fileTreeModel.ts'
 
 void test('encodeViewChoice 与 decodeViewChoice 往返一致', () => {
-  assert.equal(encodeViewChoice('space', ''), 'space')
-  assert.deepEqual(decodeViewChoice('space'), { scope: 'space', target: '' })
-  assert.equal(encodeViewChoice('target', 'feat/demo'), 'target:feat/demo')
-  assert.deepEqual(decodeViewChoice('target:feat/demo'), { scope: 'target', target: 'feat/demo' })
+  assert.equal(encodeViewChoice('space', '', ''), 'space')
+  assert.deepEqual(decodeViewChoice('space'), { scope: 'space', repo: '', target: '' })
+  assert.equal(encodeViewChoice('target', 'app', 'feat/demo'), 'target:app\u0000feat/demo')
+  assert.deepEqual(decodeViewChoice('target:app\u0000feat/demo'), {
+    scope: 'target',
+    repo: 'app',
+    target: 'feat/demo',
+  })
+  assert.deepEqual(decodeViewChoice('target:feat/demo'), { scope: 'target', repo: '', target: 'feat/demo' })
 })
 
-void test('buildViewOptions 区分 dev-space 与 repo，并标注磁盘实时/Git 快照与不可查看原因', () => {
+void test('buildViewOptions 支持多仓库目录、单仓库与普通文件夹，并标注磁盘实时/Git 快照与不可查看原因', () => {
+  const appBranches = [
+    { name: 'main', main: true, checkedOut: true, worktree: 'E:/ws/app', head: 'aaaa' },
+    { name: 'release/v1', main: false, checkedOut: false, head: 'bbbb' },
+    { name: 'empty-ref', main: false, checkedOut: false },
+    { name: 'broken', main: false, checkedOut: true, worktree: 'E:/missing', problem: '工作树不存在' },
+  ]
+  const mgmtBranches = [
+    { name: 'main', main: true, checkedOut: true, worktree: 'E:/ws/management', head: 'cccc' },
+  ]
   const status: Status = {
     id: 'sp1',
-    root: 'E:/demo-dev-space',
-    kind: 'dev-space',
-    repoRoot: 'E:/demo-dev-space/demo',
-    mainBranch: 'main',
-    branches: [
-      { name: 'main', main: true, checkedOut: true, worktree: 'E:/demo-dev-space/demo', head: 'aaaa' },
-      { name: 'release/v1', main: false, checkedOut: false, head: 'bbbb' },
-      { name: 'empty-ref', main: false, checkedOut: false },
-      { name: 'broken', main: false, checkedOut: true, worktree: 'E:/missing', problem: '工作树不存在' },
+    root: 'E:/ws',
+    kind: 'multi-repo',
+    repos: [
+      { id: 'app', name: 'app', root: 'E:/ws/app', mainBranch: 'main', branches: appBranches, problems: [] },
+      { id: 'management', name: 'management', root: 'E:/ws/management', mainBranch: 'main', branches: mgmtBranches, problems: [] },
     ],
+    repoRoot: 'E:/ws/app',
+    mainBranch: 'main',
+    branches: appBranches,
     problems: [],
   }
   const options = buildViewOptions(status)
-  assert.equal(options.length, 5)
+  assert.equal(options.length, 6)
   assert.equal(options[0].scope, 'space')
-  assert.match(options[0].label, /空间根目录/)
+  assert.match(options[0].label, /目录根目录/)
+  assert.equal(options[1].repo, 'app')
+  assert.equal(options[1].repoName, 'app')
   assert.equal(options[1].source, 'disk')
   assert.equal(options[1].viewable, true)
   assert.equal(options[2].source, 'git')
@@ -48,9 +63,14 @@ void test('buildViewOptions 区分 dev-space 与 repo，并标注磁盘实时/Gi
   assert.match(options[3].disabledReason ?? '', /尚无提交/)
   assert.equal(options[4].viewable, false)
   assert.equal(options[4].disabledReason, '工作树不存在')
+  assert.equal(options[5].repo, 'management')
+  assert.equal(options[5].repoName, 'management')
+  assert.equal(options[5].target, 'main')
 
-  // 不存在的目标回退至空间根目录。
-  const fallback = resolveActiveOption(options, { scope: 'target', target: 'gone' })
+  // 不存在的目标回退至目录根目录；同分支名按 repo 精确区分。
+  const pickedMgmt = resolveActiveOption(options, { scope: 'target', repo: 'management', target: 'main' })
+  assert.equal(pickedMgmt.repo, 'management')
+  const fallback = resolveActiveOption(options, { scope: 'target', repo: 'app', target: 'gone' })
   assert.equal(fallback.scope, 'space')
 
   // 普通非 Git 文件夹仅提供文件夹根目录选项。
@@ -58,6 +78,7 @@ void test('buildViewOptions 区分 dev-space 与 repo，并标注磁盘实时/Gi
     id: 'sp-folder',
     root: 'E:/notes',
     kind: 'folder',
+    repos: [],
     repoRoot: '',
     mainBranch: '',
     branches: [],
@@ -78,7 +99,7 @@ void test('branchFilesViewable 允许无提交的已检出工作树，拒绝无�
   assert.equal(branchFilesViewable({ name: 'orphan', main: false, checkedOut: false }).viewable, false)
 })
 
-void test('flattenTree 按层级展开子目录、折叠计数、加载态与错误态', () => {
+void test('flattenTree 按层级展开子目录、加载态与空目录，不插入内联折叠忽略行', () => {
   const rootEntries: FileEntry[] = [
     { name: 'src', path: 'src', kind: 'dir', ignored: false },
     { name: 'README.md', path: 'README.md', kind: 'file', size: 12, ignored: false },
@@ -95,17 +116,10 @@ void test('flattenTree 按层级展开子目录、折叠计数、加载态与错
     ],
   ])
 
-  const nodes = flattenTree(rootEntries, 2, expanded, subDirs, false)
+  const nodes = flattenTree(rootEntries, expanded, subDirs)
   assert.deepEqual(
-    nodes.map(n => `${n.kind}:${n.depth}:${n.kind === 'entry' ? n.entry.path : n.kind === 'folded' ? n.count : ''}`),
-    ['entry:0:src', 'entry:1:src/index.ts', 'folded:1:1', 'entry:0:README.md', 'folded:0:2'],
-  )
-
-  // includeIgnored=true 时不产生 folded 提示节点。
-  const fullNodes = flattenTree(rootEntries, 2, expanded, subDirs, true)
-  assert.equal(
-    fullNodes.some(n => n.kind === 'folded'),
-    false,
+    nodes.map(n => `${n.kind}:${n.depth}:${n.kind === 'entry' ? n.entry.path : n.dirPath}`),
+    ['entry:0:src', 'entry:1:src/index.ts', 'entry:0:README.md'],
   )
 })
 

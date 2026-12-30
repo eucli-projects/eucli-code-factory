@@ -1,13 +1,9 @@
-/* Git 视图：左侧分支与历史，右侧提交详情或工作区改动。 */
+/* Git 视图：无线条柔和浮卡双栏布局 + 全语义变量（严禁硬编码色值） */
 
-/*
- * Git 页左右两栏各自滚动：整块撑满页面高度，两栏内部独立滚。
- * 左栏滚历史时右栏的 diff 不动，反之亦然。
- */
 .cc-git {
   display: grid;
-  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
-  gap: 16px;
+  grid-template-columns: minmax(252px, 332px) minmax(0, 1fr);
+  gap: 14px;
   flex: 1;
   min-height: 0;
   max-height: 100%;
@@ -16,10 +12,21 @@
 .cc-git__side {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
   min-height: 0;
+  padding: 12px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-surface);
+  box-shadow: var(--cc-card-shadow);
   overflow: auto;
+}
+
+.cc-shell[data-wallpaper-active="true"] .cc-git__side {
+  background: color-mix(in srgb, var(--cc-surface) 86%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 .cc-git__main {
@@ -42,21 +49,28 @@
 .cc-git__picker select {
   flex: 1;
   min-width: 0;
-  height: 30px;
-  padding: 0 8px;
+  height: 32px;
+  padding: 0 10px;
   border: 1px solid var(--cc-border);
-  border-radius: var(--cc-radius);
-  background: var(--cc-surface);
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-input-bg);
   color: var(--cc-text);
   font-family: inherit;
+  cursor: pointer;
+}
+
+.cc-git__picker select:focus {
+  outline: none;
+  background: var(--cc-input-focus-bg);
+  box-shadow: 0 0 0 3px var(--cc-accent-soft);
 }
 
 .cc-git__problem {
   margin: 0;
-  padding: 8px 10px;
+  padding: 10px 12px;
   border-radius: var(--cc-radius);
-  background: var(--cc-bad-soft);
-  color: var(--cc-bad);
+  background: var(--cc-danger-soft);
+  color: var(--cc-danger);
   font-size: 12px;
 }
 
@@ -79,7 +93,6 @@
 }
 
 /* 提交历史 */
-
 .cc-git-history {
   display: flex;
   flex-direction: column;
@@ -90,7 +103,7 @@
 .cc-git-history__list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -101,27 +114,29 @@
   grid-template-columns: 14px minmax(0, 1fr);
   gap: 0 6px;
   width: 100%;
-  padding: 6px 8px;
-  border: 1px solid transparent;
-  border-radius: var(--cc-radius);
-  background: none;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: var(--cc-radius-sm);
+  background: transparent;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition: background-color 140ms var(--cc-ease);
 }
 
 .cc-git-history__item:hover {
-  background: var(--cc-surface-alt);
+  background: var(--cc-hover-bg);
 }
 
 .cc-git-history__item--active {
-  border-color: var(--cc-primary);
-  background: var(--cc-primary-soft);
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent);
 }
 
 .cc-git-history__summary {
   font-size: 13px;
+  font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -136,33 +151,39 @@
 }
 
 .cc-git-history__merge {
-  color: var(--cc-accent);
+  color: var(--cc-warning);
 }
 
 .cc-git-history__more {
   align-self: flex-start;
-  padding: 4px 10px;
+  padding: 5px 12px;
   border: 1px solid var(--cc-border);
-  border-radius: var(--cc-radius);
-  background: var(--cc-surface);
+  border-radius: var(--cc-radius-pill);
+  background: var(--cc-surface-muted);
   color: var(--cc-text);
   font: inherit;
   font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
+  transition: background-color 140ms var(--cc-ease), color 140ms var(--cc-ease);
+}
+
+.cc-git-history__more:hover {
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent);
 }
 
 /* 变更面板与文件行 */
-
 .cc-git-changes {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .cc-git-changes__section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
 }
 
 .cc-git-changes__head {
@@ -173,9 +194,10 @@
 }
 
 .cc-git-changes__title {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
+  margin: 6px 0 2px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--cc-text-muted);
 }
 
 .cc-git-changes__hint {
@@ -207,25 +229,25 @@
 }
 
 .cc-git-file__add {
-  color: #2f7d52;
+  color: var(--cc-success);
 }
 
 .cc-git-file__del {
-  color: var(--cc-bad);
+  color: var(--cc-danger);
 }
 
 /* 单个文件的 diff */
-
 .cc-git-diff {
   border: 1px solid var(--cc-border);
-  border-radius: var(--cc-radius);
+  border-radius: var(--cc-radius-lg);
   background: var(--cc-surface);
+  box-shadow: var(--cc-card-shadow);
   overflow: hidden;
 }
 
 .cc-git-diff__summary {
-  padding: 6px 10px;
-  background: var(--cc-surface-alt);
+  padding: 8px 12px;
+  background: var(--cc-surface-muted);
   cursor: pointer;
   list-style: none;
 }
@@ -236,13 +258,12 @@
 
 .cc-git-diff__note {
   margin: 0;
-  padding: 10px;
+  padding: 12px 14px;
   font-size: 12px;
   color: var(--cc-text-muted);
 }
 
 /* 提交详情 */
-
 .cc-git-commit-detail {
   display: flex;
   flex-direction: column;
@@ -260,7 +281,7 @@
 .cc-git-commit-detail__title {
   margin: 0;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   overflow-wrap: anywhere;
 }
 
@@ -274,9 +295,10 @@
 
 .cc-git-commit-detail__body {
   margin: 0;
-  padding: 8px 10px;
-  border-radius: var(--cc-radius);
-  background: var(--cc-surface-alt);
+  padding: 10px 12px;
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-code-bg);
+  color: var(--cc-code-text);
   font-family: var(--cc-font-mono);
   font-size: 12px;
   white-space: pre-wrap;
@@ -296,8 +318,6 @@
   gap: 8px;
 }
 
-/* 文件清单的虚拟化容器：固定高度才有滚动区域，库只渲染看得见的那几屏。
-   高度跟视口走，一次改动上千个文件也只渲染可见部分。 */
 .cc-git-filelist-body {
   display: flex;
   flex-direction: column;
@@ -305,16 +325,15 @@
 }
 
 .cc-git-codeview {
-  height: calc(100vh - 260px);
+  height: calc(100vh - 230px);
   min-height: 320px;
   border: 1px solid var(--cc-border);
-  border-radius: var(--cc-radius);
+  border-radius: var(--cc-radius-lg);
   background: var(--cc-surface);
+  box-shadow: var(--cc-card-shadow);
   overflow: auto;
 }
 
-/* 虚拟化列表里的文件表头：每个文件开头都有一条，用来分清楚哪段是哪个文件。
-   粘在顶部，滚动时也能看到当前在看哪个文件。 */
 .cc-git-codeview [data-file-header],
 .cc-git-codeview .cc-git-file {
   padding: 6px 10px;
@@ -324,13 +343,11 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  background: var(--cc-surface-alt);
+  background: var(--cc-surface-muted);
   border-bottom: 1px solid var(--cc-border);
 }
 
-/* 两级列表：提交是可展开的条目，展开后列出这次提交改动的文件。
-   提交本身不再用「选中」表达，只用箭头与展开状态；只有文件才有选中态。 */
-
+/* 两级列表 */
 .cc-git-history__entry {
   display: flex;
   flex-direction: column;
@@ -344,17 +361,16 @@
 }
 
 .cc-git-history__item--open {
-  background: var(--cc-surface-alt);
+  background: var(--cc-surface-muted);
 }
 
-/* 提交下面的文件清单：缩进一点，与提交本身区分开。 */
 .cc-git-history__files {
   list-style: none;
-  margin: 2px 0 6px 20px;
+  margin: 3px 0 6px 18px;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   max-height: 280px;
   overflow: auto;
 }
@@ -364,24 +380,27 @@
   align-items: center;
   gap: 6px;
   width: 100%;
-  padding: 3px 6px;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  background: none;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
   color: inherit;
   font: inherit;
   font-size: 12px;
   text-align: left;
   cursor: pointer;
+  transition: background-color 130ms var(--cc-ease), color 130ms var(--cc-ease);
 }
 
 .cc-git-history__file:hover {
-  background: var(--cc-surface-alt);
+  background: var(--cc-hover-bg);
 }
 
-.cc-git-history__file--active {
-  border-color: var(--cc-primary);
-  background: var(--cc-primary-soft);
+.cc-git-history__file--active,
+.cc-git-history__file--active:hover {
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent);
+  font-weight: 600;
 }
 
 .cc-git-history__file-path {
@@ -400,32 +419,33 @@
   font-size: 11px;
 }
 
-/* 改动种类的短标：增、删、变等，一个字符，不占地方。 */
+/* 改动种类的短标 */
 .cc-git-history__kind {
   flex: none;
-  width: 16px;
-  height: 16px;
-  line-height: 16px;
-  border-radius: 3px;
+  width: 17px;
+  height: 17px;
+  line-height: 17px;
+  border-radius: 5px;
   text-align: center;
   font-size: 10px;
-  background: var(--cc-surface-alt);
+  font-weight: 700;
+  background: var(--cc-surface-muted);
   color: var(--cc-text-muted);
 }
 
 .cc-git-history__kind--ok {
-  background: #e3efe9;
-  color: #2f7d52;
+  background: var(--cc-success-soft);
+  color: var(--cc-success);
 }
 
 .cc-git-history__kind--bad {
-  background: var(--cc-bad-soft);
-  color: var(--cc-bad);
+  background: var(--cc-danger-soft);
+  color: var(--cc-danger);
 }
 
 .cc-git-history__kind--warn {
-  background: var(--cc-accent-soft);
-  color: var(--cc-accent);
+  background: var(--cc-warning-soft);
+  color: var(--cc-warning);
 }
 
 .cc-git-history__files-loading,
@@ -435,14 +455,20 @@
   color: var(--cc-text-muted);
 }
 
-/* 提交信息条：默认只占一行，点开才展开完整说明。
-   目的是把纵向空间让给下面的 diff。 */
+/* 提交信息条：柔和浮卡，零硬框 */
 .cc-git-brief {
   flex: none;
   border: 1px solid var(--cc-border);
-  border-radius: var(--cc-radius);
+  border-radius: var(--cc-radius-lg);
   background: var(--cc-surface);
+  box-shadow: var(--cc-card-shadow);
   overflow: hidden;
+}
+
+.cc-shell[data-wallpaper-active="true"] .cc-git-brief {
+  background: color-mix(in srgb, var(--cc-surface) 88%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 .cc-git-brief__bar {
@@ -451,17 +477,18 @@
   gap: 8px;
   width: 100%;
   min-width: 0;
-  padding: 7px 10px;
+  padding: 9px 14px;
   border: 0;
-  background: none;
+  background: transparent;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition: background-color 140ms var(--cc-ease);
 }
 
 .cc-git-brief__bar:hover {
-  background: var(--cc-surface-alt);
+  background: var(--cc-hover-bg);
 }
 
 .cc-git-brief__caret {
@@ -478,7 +505,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .cc-git-brief__meta {
@@ -492,14 +519,12 @@
   white-space: nowrap;
 }
 
-/* 展开后的补充信息：完整提交号、邮箱、正文。 */
 .cc-git-brief__more {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 0 10px 10px 28px;
+  padding: 8px 14px 12px 30px;
   border-top: 1px solid var(--cc-border);
-  padding-top: 8px;
 }
 
 .cc-git-brief__more .cc-git-commit-detail__body {
@@ -508,7 +533,7 @@
   overflow: auto;
 }
 
-/* Git 页整体：顶部那条固定的分支与视图切换，下面的左右两栏各自滚。 */
+/* Git 视图控制区（归入仓库左侧侧边栏） */
 .cc-git-tab {
   display: flex;
   flex-direction: column;
@@ -517,7 +542,6 @@
   min-height: 0;
 }
 
-/* Git 视图控制区（归入仓库左侧侧边栏）：纵向排列分支选择与模式切换。 */
 .cc-git-tab__bar {
   display: flex;
   flex-direction: column;
@@ -536,7 +560,7 @@
 
 .cc-git-tab__bar .cc-git__picker > span {
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--cc-text-muted);
 }
 
@@ -560,20 +584,6 @@
 .cc-git-tab__hint {
   font-size: 12px;
   line-height: 1.4;
-}
-
-/* 未提交改动：已暂存与未暂存两组之间留点空隙，其余沿用提交历史那套文件行样式。 */
-.cc-git-changes__section {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.cc-git-changes__title {
-  margin: 6px 0 2px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--cc-text-muted);
 }
 
 .cc-git__side .cc-git-changes__section .cc-git-history__files {

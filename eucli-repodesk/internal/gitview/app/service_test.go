@@ -21,9 +21,17 @@ const (
 	headX    = "2222222222222222222222222222222222222222"
 )
 
-type fakeTargets struct{ list []gitview.Target }
+type fakeTargets struct {
+	list   []gitview.Target
+	byRepo map[string][]gitview.Target
+}
 
-func (f *fakeTargets) Targets(context.Context, string) ([]gitview.Target, error) {
+func (f *fakeTargets) Targets(_ context.Context, _, repoID string) ([]gitview.Target, error) {
+	if repoID != "" && f.byRepo != nil {
+		if list, ok := f.byRepo[repoID]; ok {
+			return list, nil
+		}
+	}
 	return f.list, nil
 }
 
@@ -159,37 +167,53 @@ func (e *env) wt(name string) string {
 func TestQueriesRouteToTheRightWorktree(t *testing.T) {
 	e := newEnv(t, time.Minute)
 	ctx := context.Background()
-	if _, err := e.svc.Log(ctx, spaceID, "", 0, 0); err != nil {
+	if _, err := e.svc.Log(ctx, spaceID, "", "", 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	if e.reader.logWorktree != e.wt("main") || len(e.reader.logArgs) != 2 {
 		t.Fatalf("全部目标的提交图应从主工作树读取、以两个 HEAD 为起点：%s %v", e.reader.logWorktree, e.reader.logArgs)
 	}
-	if _, err := e.svc.Log(ctx, spaceID, "001-a/x", 0, 0); err != nil || e.reader.logArgs[0] != headX {
+	if _, err := e.svc.Log(ctx, spaceID, "", "001-a/x", 0, 0); err != nil || e.reader.logArgs[0] != headX {
 		t.Fatalf("指定目标的起点应是它的 HEAD：%v %v", e.reader.logArgs, err)
 	}
-	if _, err := e.svc.Log(ctx, spaceID, "feat/ref-only", 0, 0); err != nil || e.reader.logArgs[0] != headX {
+	if _, err := e.svc.Log(ctx, spaceID, "", "feat/ref-only", 0, 0); err != nil || e.reader.logArgs[0] != headX {
 		t.Fatalf("未检出本地分支应可查看提交图：%v %v", e.reader.logArgs, err)
 	}
-	if _, err := e.svc.Status(ctx, spaceID, "feat/ref-only"); err == nil || !strings.Contains(err.Error(), "未检出到工作树") {
+	if _, err := e.svc.Status(ctx, spaceID, "", "feat/ref-only"); err == nil || !strings.Contains(err.Error(), "未检出到工作树") {
 		t.Fatalf("未检出本地分支查询未提交改动应明确提示：%v", err)
 	}
-	if _, err := e.svc.Log(ctx, spaceID, "001-a/gone", 0, 0); err == nil {
+	if _, err := e.svc.Log(ctx, spaceID, "", "001-a/gone", 0, 0); err == nil {
 		t.Fatal("不可查看的目标应报错")
 	}
-	if _, err := e.svc.Status(ctx, spaceID, "001-a/gone"); err == nil || !strings.Contains(err.Error(), "工作树不存在") {
+	if _, err := e.svc.Status(ctx, spaceID, "", "001-a/gone"); err == nil || !strings.Contains(err.Error(), "工作树不存在") {
 		t.Fatalf("不可查看的目标应带原因报错：%v", err)
 	}
-	if _, err := e.svc.File(ctx, spaceID, gitview.FileQuery{Scope: gitview.FileScope{Side: gitview.SideUnstaged, Target: "001-a/x"}, Path: "a.go"}); err != nil ||
+	if _, err := e.svc.File(ctx, spaceID, "", gitview.FileQuery{Scope: gitview.FileScope{Side: gitview.SideUnstaged, Target: "001-a/x"}, Path: "a.go"}); err != nil ||
 		e.reader.fileWT != e.wt("001-a/x") {
 		t.Fatalf("未暂存文件应从目标工作树读取：%s %v", e.reader.fileWT, err)
 	}
-	if _, err := e.svc.File(ctx, spaceID, gitview.FileQuery{Scope: gitview.FileScope{Side: gitview.SideCommit, Commit: headX}, Path: "a.go"}); err != nil ||
+	if _, err := e.svc.File(ctx, spaceID, "", gitview.FileQuery{Scope: gitview.FileScope{Side: gitview.SideCommit, Commit: headX}, Path: "a.go"}); err != nil ||
 		e.reader.fileWT != e.wt("main") {
 		t.Fatalf("提交中的文件应从主工作树读取：%s %v", e.reader.fileWT, err)
 	}
-	if _, err := e.svc.File(ctx, spaceID, gitview.FileQuery{Scope: gitview.FileScope{Side: gitview.SideStaged}, Path: "a.go"}); err == nil {
+	if _, err := e.svc.File(ctx, spaceID, "", gitview.FileQuery{Scope: gitview.FileScope{Side: gitview.SideStaged}, Path: "a.go"}); err == nil {
 		t.Fatal("缺少 target 的暂存区查询应被拒绝")
+	}
+
+	// 多子仓库路由与监听键隔离。
+	docsRepo := filepath.Join(e.root, "docs")
+	docsGitDir := filepath.Join(docsRepo, ".git")
+	e.targets.byRepo = map[string][]gitview.Target{
+		"docs": {{Name: "main", Main: true, CheckedOut: true, Worktree: docsRepo, GitDir: docsGitDir, Head: headX}},
+	}
+	if _, err := e.svc.Log(ctx, spaceID, "docs", "main", 0, 0); err != nil || e.reader.logWorktree != docsRepo {
+		t.Fatalf("指定子仓库应路由到对应主工作树：%s %v", e.reader.logWorktree, err)
+	}
+	if _, err := e.svc.Changes(ctx, spaceID, "docs", "main", 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := e.watch.onChange[docsGitDir]; !ok {
+		t.Fatal("子仓库监听应隔离挂载到对应 .git 目录")
 	}
 }
 
@@ -197,14 +221,14 @@ func TestCommitIsCached(t *testing.T) {
 	e := newEnv(t, time.Minute)
 	ctx := context.Background()
 	for i := 0; i < 3; i++ {
-		if d, err := e.svc.Commit(ctx, spaceID, headX); err != nil || d.ID != headX {
+		if d, err := e.svc.Commit(ctx, spaceID, "", headX); err != nil || d.ID != headX {
 			t.Fatal(d, err)
 		}
 	}
 	if n := e.reader.commitCalls.Load(); n != 1 {
 		t.Fatalf("同一提交只应读取一次，实际 %d 次", n)
 	}
-	if _, err := e.svc.Commit(ctx, spaceID, "HEAD"); err == nil {
+	if _, err := e.svc.Commit(ctx, spaceID, "", "HEAD"); err == nil {
 		t.Fatal("不完整的提交号应被拒绝")
 	}
 }
@@ -226,7 +250,7 @@ func TestChangesWakesOnlyOnRealChange(t *testing.T) {
 	e := newEnv(t, time.Minute)
 	ctx := context.Background()
 	wt := e.wt("001-a/x")
-	v0, err := e.svc.Changes(ctx, spaceID, "001-a/x", 0)
+	v0, err := e.svc.Changes(ctx, spaceID, "", "001-a/x", 0)
 	if err != nil || v0 == 0 {
 		t.Fatalf("首次调用应开始监听并返回版本号：%d %v", v0, err)
 	}
@@ -242,7 +266,7 @@ func TestChangesWakesOnlyOnRealChange(t *testing.T) {
 	// 有变化信号但状态没变：等到超时，版本号不变。
 	start := time.Now()
 	go func() { time.Sleep(30 * time.Millisecond); e.watch.fire(gitDir) }()
-	if v, err := e.svc.Changes(ctx, spaceID, "001-a/x", v0); err != nil || v != v0 {
+	if v, err := e.svc.Changes(ctx, spaceID, "", "001-a/x", v0); err != nil || v != v0 {
 		t.Fatalf("状态未变时版本号不应推进：%d %v", v, err)
 	}
 	if time.Since(start) < 250*time.Millisecond {
@@ -256,7 +280,7 @@ func TestChangesWakesOnlyOnRealChange(t *testing.T) {
 		e.watch.fire(gitDir)
 	}()
 	start = time.Now()
-	v1, err := e.svc.Changes(ctx, spaceID, "001-a/x", v0)
+	v1, err := e.svc.Changes(ctx, spaceID, "", "001-a/x", v0)
 	if err != nil || v1 <= v0 {
 		t.Fatalf("状态变化后版本号应推进：%d → %d %v", v0, v1, err)
 	}
@@ -264,7 +288,7 @@ func TestChangesWakesOnlyOnRealChange(t *testing.T) {
 		t.Fatal("状态变化后应立即唤醒，而不是等到超时")
 	}
 	// since 落后时立即返回当前版本号。
-	if v, err := e.svc.Changes(ctx, spaceID, "001-a/x", v0); err != nil || v != v1 {
+	if v, err := e.svc.Changes(ctx, spaceID, "", "001-a/x", v0); err != nil || v != v1 {
 		t.Fatalf("since 落后时应立即返回当前版本：%d %v", v, err)
 	}
 }
@@ -272,7 +296,7 @@ func TestChangesWakesOnlyOnRealChange(t *testing.T) {
 func TestChangesDebouncesBursts(t *testing.T) {
 	e := newEnv(t, time.Minute)
 	ctx := context.Background()
-	if _, err := e.svc.Changes(ctx, spaceID, "001-a/x", 0); err != nil {
+	if _, err := e.svc.Changes(ctx, spaceID, "", "001-a/x", 0); err != nil {
 		t.Fatal(err)
 	}
 	gitDir := filepath.Join(e.root, "repo", ".git")
@@ -290,7 +314,7 @@ func TestIdleTargetsStopWatching(t *testing.T) {
 	e := newEnv(t, 60*time.Millisecond)
 	ctx := context.Background()
 	gitDir := filepath.Join(e.root, "repo", ".git")
-	if _, err := e.svc.Changes(ctx, spaceID, "001-a/x", 0); err != nil {
+	if _, err := e.svc.Changes(ctx, spaceID, "", "001-a/x", 0); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(2 * time.Second)
@@ -301,7 +325,7 @@ func TestIdleTargetsStopWatching(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	// 再次轮询会重新开始监听，版本号继续递增而不是回到旧值。
-	v, err := e.svc.Changes(ctx, spaceID, "001-a/x", 0)
+	v, err := e.svc.Changes(ctx, spaceID, "", "001-a/x", 0)
 	if err != nil || v < 2 {
 		t.Fatalf("重新监听后版本号应继续递增：%d %v", v, err)
 	}
@@ -311,13 +335,13 @@ func TestWatchFailureWakesWaitersAndRetires(t *testing.T) {
 	e := newEnv(t, time.Minute)
 	ctx := context.Background()
 	gitDir := filepath.Join(e.root, "repo", ".git")
-	v0, err := e.svc.Changes(ctx, spaceID, "001-a/x", 0)
+	v0, err := e.svc.Changes(ctx, spaceID, "", "001-a/x", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	go func() { time.Sleep(30 * time.Millisecond); e.watch.fail(gitDir) }()
 	start := time.Now()
-	if v, err := e.svc.Changes(ctx, spaceID, "001-a/x", v0); err != nil || v == v0 {
+	if v, err := e.svc.Changes(ctx, spaceID, "", "001-a/x", v0); err != nil || v == v0 {
 		t.Fatalf("监听中止时等待者应被唤醒并看到新版本：%d %v", v, err)
 	}
 	if time.Since(start) >= 250*time.Millisecond {
@@ -342,13 +366,13 @@ func TestWatchFailureWakesWaitersAndRetires(t *testing.T) {
 
 func TestChangesCancelledByContext(t *testing.T) {
 	e := newEnv(t, time.Minute)
-	v0, err := e.svc.Changes(context.Background(), spaceID, "001-a/x", 0)
+	v0, err := e.svc.Changes(context.Background(), spaceID, "", "001-a/x", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	if _, err := e.svc.Changes(ctx, spaceID, "001-a/x", v0); !errors.Is(err, context.DeadlineExceeded) {
+	if _, err := e.svc.Changes(ctx, spaceID, "", "001-a/x", v0); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("请求取消时应返回取消错误：%v", err)
 	}
 }

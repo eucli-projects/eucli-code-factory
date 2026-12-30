@@ -1,4 +1,10 @@
-import type { ConnectionMode, ConnectionView } from './console.ts'
+import type {
+  AppearanceSettings,
+  ConnectionMode,
+  ConnectionView,
+  WallpaperReadResult,
+  WallpaperWriteResult,
+} from './console.ts'
 import type {
   FilePreview,
   FileSaveResult,
@@ -18,6 +24,7 @@ import type {
 
 type None = Record<string, never>
 type SpaceArg = { space: string }
+type RepoArg = SpaceArg & { repo?: string }
 
 /** 控制台后台的方法表：与 eucli-repodesk/internal/console/methods.go 及 gitview.go 逐条一致。 */
 export type Methods = {
@@ -26,6 +33,17 @@ export type Methods = {
     params: { mode?: ConnectionMode; server?: string; key?: string }
     result: ConnectionView
   }
+  'appearance.get': { params: None; result: AppearanceSettings }
+  'appearance.save': {
+    params: { theme?: unknown; wallpaper?: unknown }
+    result: AppearanceSettings
+  }
+  'wallpaper.read': { params: { relPath: string }; result: WallpaperReadResult }
+  'wallpaper.write': {
+    params: { relPath: string; dataUrl: string }
+    result: WallpaperWriteResult
+  }
+  'wallpaper.delete': { params: { relPath: string }; result: WallpaperWriteResult }
   'server.ping': { params: None; result: Ping }
   'spaces.list': { params: None; result: Registration[] }
   'spaces.register': { params: { path: string }; result: Registration }
@@ -34,15 +52,15 @@ export type Methods = {
   'spaces.clearIcon': { params: SpaceArg; result: Registration }
   'spaces.unregister': { params: SpaceArg; result: Record<string, never> }
   'spaces.status': { params: SpaceArg; result: Status }
-  'gitview.targets': { params: SpaceArg; result: GitTargetList }
+  'gitview.targets': { params: RepoArg; result: GitTargetList }
   'gitview.log': {
-    params: SpaceArg & { target?: string; skip?: number; limit?: number }
+    params: RepoArg & { target?: string; skip?: number; limit?: number }
     result: GitLogPage
   }
-  'gitview.commit': { params: SpaceArg & { commit: string }; result: GitCommitDetail }
-  'gitview.status': { params: SpaceArg & { target: string }; result: GitWorktreeStatus }
+  'gitview.commit': { params: RepoArg & { commit: string }; result: GitCommitDetail }
+  'gitview.status': { params: RepoArg & { target: string }; result: GitWorktreeStatus }
   'gitview.file': {
-    params: SpaceArg & {
+    params: RepoArg & {
       side: 'commit' | 'staged' | 'unstaged'
       target?: string
       commit?: string
@@ -52,7 +70,7 @@ export type Methods = {
     result: GitFilePair
   }
   'gitview.files': {
-    params: SpaceArg & {
+    params: RepoArg & {
       side: 'commit' | 'staged' | 'unstaged'
       target?: string
       commit?: string
@@ -60,21 +78,21 @@ export type Methods = {
     }
     result: GitFilesResult
   }
-  'gitview.changes': { params: SpaceArg & { target: string; since?: number }; result: GitChanges }
+  'gitview.changes': { params: RepoArg & { target: string; since?: number }; result: GitChanges }
   'files.tree': {
-    params: SpaceArg & { scope: FileScope; target?: string; path?: string; includeIgnored?: boolean }
+    params: RepoArg & { scope: FileScope; target?: string; path?: string; includeIgnored?: boolean }
     result: FileTree
   }
   'files.content': {
-    params: SpaceArg & { scope: FileScope; target?: string; path: string }
+    params: RepoArg & { scope: FileScope; target?: string; path: string }
     result: FilePreview
   }
   'files.changes': {
-    params: SpaceArg & { scope: FileScope; target?: string; since?: number }
+    params: RepoArg & { scope: FileScope; target?: string; since?: number }
     result: GitChanges
   }
   'files.save': {
-    params: SpaceArg & {
+    params: RepoArg & {
       scope: FileScope
       target?: string
       path: string

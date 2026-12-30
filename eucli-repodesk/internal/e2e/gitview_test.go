@@ -25,7 +25,7 @@ func gitViewClient(t *testing.T, h *harness, spaceID string) (api.SpaceID, *api.
 // 未提交改动、文件两侧内容、长轮询唤醒与越界/非法目标拒绝。
 func TestGitView(t *testing.T) {
 	h := newHarness(t)
-	root, repo, wt := h.createDevSpace("gitview")
+	root, repo, wt, _ := h.createMultiRepoWorkspace("gitview")
 	reg := h.succeeded(h.base, "space", "register", root)
 	id, c := gitViewClient(t, h, reg["id"].(string))
 	ctx := context.Background()
@@ -33,8 +33,8 @@ func TestGitView(t *testing.T) {
 	const wtBranch = "feat/demo"
 	const refOnlyBranch = "release/v1"
 
-	// 目标：主工作树在前，随后是关联工作树与未检出的本地分支。
-	targets, err := c.GitViewTargetsWithResponse(ctx, id)
+	// 目标：默认返回首个子仓库的目标（主工作树在前，随后是关联工作树与未检出的本地分支）。
+	targets, err := c.GitViewTargetsWithResponse(ctx, id, nil)
 	if err != nil || targets.JSON200 == nil {
 		t.Fatalf("获取目标失败：%v %s", err, targets.Body)
 	}
@@ -47,6 +47,17 @@ func TestGitView(t *testing.T) {
 	}
 	if list[2].Name != refOnlyBranch || list[2].CheckedOut || list[2].Worktree != nil || list[2].Head == nil {
 		t.Fatalf("未检出本地分支目标不对：%+v", list[2])
+	}
+
+	// 指定第二子仓库（management）可独立查看其目标与提交历史。
+	mgmtRepo := "management"
+	mgmtTargets, err := c.GitViewTargetsWithResponse(ctx, id, &api.GitViewTargetsParams{Repo: &mgmtRepo})
+	if err != nil || mgmtTargets.JSON200 == nil || len(mgmtTargets.JSON200.Targets) != 1 || mgmtTargets.JSON200.Targets[0].Name != "main" {
+		t.Fatalf("第二子仓库目标不对：%v %s", err, mgmtTargets.Body)
+	}
+	mgmtLog, err := c.GitViewLogWithResponse(ctx, id, &api.GitViewLogParams{Repo: &mgmtRepo})
+	if err != nil || mgmtLog.JSON200 == nil || len(mgmtLog.JSON200.Commits) != 1 {
+		t.Fatalf("第二子仓库提交图不对：%v %s", err, mgmtLog.Body)
 	}
 
 	// 在工作树提交、主分支提交并合并。
@@ -77,7 +88,7 @@ func TestGitView(t *testing.T) {
 		t.Fatalf("未检出本地分支查状态应明确拒绝：%v %s", err, r.Body)
 	}
 
-	detail, err := c.GitViewCommitWithResponse(ctx, id, feat)
+	detail, err := c.GitViewCommitWithResponse(ctx, id, feat, nil)
 	if err != nil || detail.JSON200 == nil {
 		t.Fatalf("获取提交详情失败：%v %s", err, detail.Body)
 	}

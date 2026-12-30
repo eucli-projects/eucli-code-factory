@@ -79,9 +79,10 @@ void test('编辑会话管理草稿、改回原值自动清空以及检测外部
   const reverted = updateEditSession(s1, fileKey, preview, 'a\nb\n')
   assert.equal(reverted, null)
 
-  // 4. 构造保存载荷时自动按原 CRLF 还原正文。
+  // 4. 构造保存载荷时自动按原 CRLF 还原正文并透传子仓库 ID。
   const params = buildSaveParams({
     space: 'sp1',
+    repo: 'app',
     scope: 'target',
     target: 'main',
     path: 'notes/demo.md',
@@ -89,6 +90,7 @@ void test('编辑会话管理草稿、改回原值自动清空以及检测外部
     eol: s1.eol,
     expectedHash: s1.baseHash,
   })
+  assert.equal(params.repo, 'app')
   assert.equal(params.content, 'a\r\nb-edited\r\n')
   assert.equal(params.expectedHash, 'a'.repeat(64))
   assert.equal(params.force, undefined)

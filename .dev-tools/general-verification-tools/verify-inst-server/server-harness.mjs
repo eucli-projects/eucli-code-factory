@@ -166,9 +166,10 @@ async function verify() {
       const fixtureInfo = JSON.parse(fixture.stdout)
       assert.equal(fs.existsSync(fixtureInfo.repo), true)
 
-      // 构造无 .eucli-dev-space 的多分支 dev-space
-      const devSpaceDir = path.join(spacesRoot, 'demo-dev-space')
+      // 构造包含 2 个独立子仓库（主项目 + 工作树，以及 docs 仓）的多仓库父目录
+      const devSpaceDir = path.join(spacesRoot, 'demo-workspace')
       const mainRepoDir = path.join(devSpaceDir, 'demo')
+      const docsRepoDir = path.join(devSpaceDir, 'docs')
       const worktreesDir = path.join(devSpaceDir, 'worktrees')
       fs.mkdirSync(worktreesDir, { recursive: true })
       await gitOutput(['clone', '-q', fixtureInfo.repo, mainRepoDir], { cwd: repoRoot })
@@ -176,6 +177,7 @@ async function verify() {
       worktree = path.join(worktreesDir, 'feat-grpc')
       await gitOutput(['-C', mainRepoDir, 'worktree', 'add', '-q', '-b', branchName, worktree, 'HEAD'], { cwd: repoRoot })
       await gitOutput(['-C', mainRepoDir, 'branch', uncheckedBranch, 'HEAD'], { cwd: repoRoot })
+      await gitOutput(['clone', '-q', fixtureInfo.repo, docsRepoDir], { cwd: repoRoot })
 
       // 构造普通本地 Git 仓库
       const ordinaryDir = path.join(spacesRoot, 'plain-repo')
@@ -183,8 +185,8 @@ async function verify() {
       await gitOutput(['-C', ordinaryDir, 'branch', 'feat/plain-local', 'HEAD'], { cwd: repoRoot })
 
       devSpaceReg = await cli.json(['space', 'register', devSpaceDir])
-      assert.equal(devSpaceReg.kind, 'dev-space')
-      assert.equal(fs.existsSync(path.join(devSpaceDir, '.eucli-dev-space')), false, '登记不得创建 .eucli-dev-space')
+      assert.equal(devSpaceReg.kind, 'multi-repo')
+      assert.equal(devSpaceReg.repoCount, 2)
 
       // 同路径重复登记幂等
       const devSpaceRegAgain = await cli.json(['space', 'register', devSpaceDir])
@@ -197,7 +199,8 @@ async function verify() {
       assert.equal(list.length, 2)
 
       const devStatus = await cli.json(['status', '--space', devSpaceReg.id])
-      assert.equal(devStatus.kind, 'dev-space')
+      assert.equal(devStatus.kind, 'multi-repo')
+      assert.equal(devStatus.repos.length, 2)
       assert.equal(devStatus.mainBranch, 'main')
       assert.deepEqual(devStatus.problems, [])
       assert.ok(devStatus.targets.some(t => t.name === branchName && t.checkedOut))

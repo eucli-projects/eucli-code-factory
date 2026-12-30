@@ -37,23 +37,25 @@ const usage = `用法：eucli-rd [--config 客户端配置文件] <命令>
   client show
 连接：
   ping                              检查服务器连接、Key 与接口版本
-仓库与目录登记（不修改磁盘目录，不创建 .eucli-dev-space）：
-  space list                        列出已登记的开发空间、Git 仓库与普通文件夹
-  space register <路径>             登记 xxx-dev-space 目录、普通本地 Git 仓库或普通非 Git 文件夹
+仓库与目录登记（不修改磁盘目录，自动扫描子目录内 0 个、1 个或多个 Git 仓库）：
+  space list                        列出已登记的本地目录与 Git 仓库
+  space register <路径>             登记任意本地目录或 Git 仓库
   space unregister [--space ID]     取消登记（不删除磁盘文件）
   space icon set [--space ID] (--svg '<svg...>' | --file <SVG文件> | --stdin)
-                                    设置已登记仓库/开发空间/文件夹的自定义 SVG 图标
+                                    设置已登记目录的自定义 SVG 图标
   space icon get [--space ID]       查看当前自定义 SVG 图标
   space icon clear [--space ID]     清除自定义图标，恢复默认占位
-  status [--space ID]               查看已登记条目的形态与分支/工作树状态
-只读 Git 查询（不指定 --space 时由当前目录推断）：
-  git targets [--space ID]          列出可查看的目标（主工作树、关联工作树与本地分支）
-  git log [--target <分支>] [--skip N] [--limit N] [--space ID]
+  status [--space ID]               查看已登记目录的状态与发现的全部仓库/分支
+只读 Git 查询（不指定 --space/--repo 时由当前目录自动推断）：
+  git targets [--space ID] [--repo 子仓库]
+                                    列出可查看的目标（主工作树、关联工作树与本地分支）
+  git log [--target <分支>] [--skip N] [--limit N] [--space ID] [--repo 子仓库]
                                     查看提交历史（拓扑序）
-  git commit <提交号> [--space ID]  查看单次提交详情与改动文件
-  git status [--target <分支>] [--space ID]
+  git commit <提交号> [--space ID] [--repo 子仓库]
+                                    查看单次提交详情与改动文件
+  git status [--target <分支>] [--space ID] [--repo 子仓库]
                                     查看目标工作树的未提交改动（已暂存与未暂存）
-  git file --side commit|staged|unstaged --path <相对路径> [--old-path <来源路径>] [--target <分支>] [--commit <提交号>] [--space ID]
+  git file --side commit|staged|unstaged --path <相对路径> [--old-path <来源路径>] [--target <分支>] [--commit <提交号>] [--space ID] [--repo 子仓库]
                                     查看单个文件改动前后的内容
 关于本程序：
   version                           输出本程序版本
@@ -406,42 +408,50 @@ func readIconSource(inlineSVG, filePath string, useStdin bool, stdin io.Reader) 
 }
 
 func (r *runner) locateSpace(c *api.ClientWithResponses, cfg ClientConfig, spaceID string) (string, error) {
-	id, _, err := r.locate(c, cfg, spaceID, "", false)
+	id, _, _, err := r.locate(c, cfg, spaceID, "", "", false)
 	return id, err
 }
 
-func (r *runner) locateTarget(c *api.ClientWithResponses, cfg ClientConfig, spaceID, targetArg string) (string, string, error) {
-	return r.locate(c, cfg, spaceID, targetArg, true)
+func (r *runner) locateSpaceRepo(c *api.ClientWithResponses, cfg ClientConfig, spaceID, repoArg string) (string, string, error) {
+	id, repo, _, err := r.locate(c, cfg, spaceID, repoArg, "", false)
+	return id, repo, err
 }
 
-func (r *runner) locate(c *api.ClientWithResponses, cfg ClientConfig, spaceID, targetArg string, needTarget bool) (string, string, error) {
+func (r *runner) locateTarget(c *api.ClientWithResponses, cfg ClientConfig, spaceID, repoArg, targetArg string) (string, string, string, error) {
+	return r.locate(c, cfg, spaceID, repoArg, targetArg, true)
+}
+
+func (r *runner) locate(c *api.ClientWithResponses, cfg ClientConfig, spaceID, repoArg, targetArg string, needTarget bool) (string, string, string, error) {
 	if spaceID != "" && (targetArg != "" || !needTarget) {
-		return spaceID, targetArg, nil
+		return spaceID, repoArg, targetArg, nil
 	}
 	dir, err := os.Getwd()
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	resp, err := c.ResolveWithResponse(context.Background(), api.PathRequest{Path: dir})
 	if err != nil {
-		return "", "", rddclient.Unreachable(cfg.Server, err)
+		return "", "", "", rddclient.Unreachable(cfg.Server, err)
 	}
 	loc, err := rddclient.Expect(resp.StatusCode(), resp.Body, resp.JSON200, resp.JSONDefault)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	if spaceID == "" {
 		spaceID = loc.Space.Id
 	} else if spaceID != loc.Space.Id {
-		return "", "", fmt.Errorf("当前目录属于已登记仓库 %s，与 --space %s 不一致", loc.Space.Id, spaceID)
+		return "", "", "", fmt.Errorf("当前目录属于已登记目录 %s，与 --space %s 不一致", loc.Space.Id, spaceID)
+	}
+	if repoArg == "" && loc.Repo != nil {
+		repoArg = *loc.Repo
 	}
 	if targetArg == "" && needTarget {
 		if loc.Branch == nil || *loc.Branch == "" {
-			return "", "", fmt.Errorf("当前目录 %s 不在任何工作树中，请用 --target 指定目标", dir)
+			return "", "", "", fmt.Errorf("当前目录 %s 不在任何工作树中，请用 --target 指定目标", dir)
 		}
 		targetArg = *loc.Branch
 	}
-	return spaceID, targetArg, nil
+	return spaceID, repoArg, targetArg, nil
 }
 
 func (r *runner) status(args []string) error {

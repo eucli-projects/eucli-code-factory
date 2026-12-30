@@ -1,14 +1,17 @@
-import type { BranchStatus, FileEntry, FileScope, FileSourceKind, Status } from '../../../api/types.ts'
+import type { BranchStatus, FileEntry, FileScope, FileSourceKind, RepoStatus, Status } from '../../../api/types.ts'
 import { spaceRootLabel } from '../../../format.ts'
 
 export type FileViewChoice = {
   scope: FileScope
+  repo: string
   target: string
 }
 
 export type FileViewOption = {
   value: string
   scope: FileScope
+  repo: string
+  repoName?: string
   target: string
   label: string
   source: FileSourceKind
@@ -28,7 +31,6 @@ export type FlatTreeNode =
   | { kind: 'loading'; key: string; depth: number; dirPath: string }
   | { kind: 'error'; key: string; depth: number; dirPath: string; message: string }
   | { kind: 'empty'; key: string; depth: number; dirPath: string }
-  | { kind: 'folded'; key: string; depth: number; dirPath: string; count: number }
 
 export type BreadcrumbSegment = {
   label: string
@@ -37,18 +39,24 @@ export type BreadcrumbSegment = {
 }
 
 const TARGET_PREFIX = 'target:'
+const REPO_TARGET_SEP = '\u0000'
 
-/** 把 scope 与 target 编码为下拉框的唯一 value。 */
-export function encodeViewChoice(scope: FileScope, target: string): string {
-  return scope === 'space' ? 'space' : `${TARGET_PREFIX}${target}`
+/** 把 scope、子仓库 ID 与 target 编码为下拉框的唯一 value。 */
+export function encodeViewChoice(scope: FileScope, repo: string, target: string): string {
+  return scope === 'space' ? 'space' : `${TARGET_PREFIX}${repo}${REPO_TARGET_SEP}${target}`
 }
 
-/** 把下拉框 value 解码回 scope 与 target。 */
+/** 把下拉框 value 解码回 scope、子仓库 ID 与 target。 */
 export function decodeViewChoice(value: string): FileViewChoice {
   if (value.startsWith(TARGET_PREFIX)) {
-    return { scope: 'target', target: value.slice(TARGET_PREFIX.length) }
+    const rest = value.slice(TARGET_PREFIX.length)
+    const sep = rest.indexOf(REPO_TARGET_SEP)
+    if (sep >= 0) {
+      return { scope: 'target', repo: rest.slice(0, sep), target: rest.slice(sep + 1) }
+    }
+    return { scope: 'target', repo: '', target: rest }
   }
-  return { scope: 'space', target: '' }
+  return { scope: 'space', repo: '', target: '' }
 }
 
 /** 判断单个分支/工作树目标是否可查看文件。 */
@@ -62,13 +70,33 @@ export function branchFilesViewable(branch: BranchStatus): { viewable: boolean; 
   return { viewable: true }
 }
 
-/** 根据空间状态构造全部视图选项：根目录在前，其后为全部已检出工作树与未检出本地分支。 */
+function resolveStatusRepos(status: Status | undefined): RepoStatus[] {
+  if (!status) return []
+  if (status.repos.length > 0) return status.repos
+  if (status.branches.length > 0) {
+    return [
+      {
+        id: '',
+        name: '',
+        root: status.repoRoot ?? status.root,
+        mainBranch: status.mainBranch,
+        mainCommit: status.mainCommit,
+        branches: status.branches,
+        problems: status.problems,
+      },
+    ]
+  }
+  return []
+}
+
+/** 根据目录状态构造全部视图选项：根目录在前，其后按发现的子仓库列出全部工作树与未检出本地分支。 */
 export function buildViewOptions(status: Status | undefined): FileViewOption[] {
   const rootTitle = spaceRootLabel(status?.kind)
   const options: FileViewOption[] = [
     {
-      value: encodeViewChoice('space', ''),
+      value: encodeViewChoice('space', '', ''),
       scope: 'space',
+      repo: '',
       target: '',
       label: `${rootTitle}（磁盘实时）`,
       source: 'disk',
@@ -76,44 +104,54 @@ export function buildViewOptions(status: Status | undefined): FileViewOption[] {
     },
   ]
 
-  for (const branch of status?.branches ?? []) {
-    const check = branchFilesViewable(branch)
-    const source: FileSourceKind = branch.checkedOut ? 'disk' : 'git'
-    const tags: string[] = []
-    if (branch.main) tags.push('主分支')
-    if (branch.detached) tags.push('分离头指针')
-    tags.push(source === 'disk' ? '磁盘实时' : 'Git 快照')
-    const suffix = check.viewable ? '' : ' · 不可查看'
-    options.push({
-      value: encodeViewChoice('target', branch.name),
-      scope: 'target',
-      target: branch.name,
-      label: `${branch.name}（${tags.join(' / ')}）${suffix}`,
-      source,
-      viewable: check.viewable,
-      disabledReason: check.reason,
-    })
+  const repos = resolveStatusRepos(status)
+  const multi = repos.length > 1
+  for (const repo of repos) {
+    for (const branch of repo.branches) {
+      const check = branchFilesViewable(branch)
+      const source: FileSourceKind = branch.checkedOut ? 'disk' : 'git'
+      const tags: string[] = []
+      if (branch.main) tags.push('主分支')
+      if (branch.detached) tags.push('分离头指针')
+      tags.push(source === 'disk' ? '磁盘实时' : 'Git 快照')
+      const suffix = check.viewable ? '' : ' · 不可查看'
+      options.push({
+        value: encodeViewChoice('target', repo.id, branch.name),
+        scope: 'target',
+        repo: repo.id,
+        repoName: multi ? repo.name : undefined,
+        target: branch.name,
+        label: `${branch.name}（${tags.join(' / ')}）${suffix}`,
+        source,
+        viewable: check.viewable,
+        disabledReason: check.reason,
+      })
+    }
   }
   return options
 }
 
 /** 解析当前生效的视图选项；若选中的目标已消失则回退到根目录。 */
 export function resolveActiveOption(options: FileViewOption[], choice: FileViewChoice): FileViewOption {
-  const wanted = encodeViewChoice(choice.scope, choice.target)
-  return options.find(item => item.value === wanted) ?? options[0]
+  const wanted = encodeViewChoice(choice.scope, choice.repo, choice.target)
+  const exact = options.find(item => item.value === wanted)
+  if (exact) return exact
+  if (choice.scope === 'target' && choice.repo === '') {
+    const byTarget = options.find(item => item.scope === 'target' && item.target === choice.target)
+    if (byTarget) return byTarget
+  }
+  return options[0]
 }
 
-/** 把已展开的多层目录树拍平成有序的可渲染节点列表。 */
+/** 把已展开的多层目录树拍平成有序的可渲染节点列表（忽略目录仅由侧边栏开关统一控制，不在树内插入折叠提示行）。 */
 export function flattenTree(
   rootEntries: FileEntry[],
-  rootHiddenCount: number,
   expanded: ReadonlySet<string>,
   subDirs: ReadonlyMap<string, DirectoryState>,
-  includeIgnored: boolean,
 ): FlatTreeNode[] {
   const out: FlatTreeNode[] = []
 
-  const appendEntries = (entries: FileEntry[], depth: number, hiddenCount: number, dirPath: string): void => {
+  const appendEntries = (entries: FileEntry[], depth: number): void => {
     for (const entry of entries) {
       const isDir = entry.kind === 'dir'
       const isOpen = isDir && expanded.has(entry.path)
@@ -130,9 +168,6 @@ export function flattenTree(
         appendExpandedChildren(entry.path, depth + 1, childState)
       }
     }
-    if (!includeIgnored && hiddenCount > 0) {
-      out.push({ kind: 'folded', key: `folded:${dirPath}`, depth, dirPath, count: hiddenCount })
-    }
   }
 
   const appendExpandedChildren = (dirPath: string, depth: number, state: DirectoryState | undefined): void => {
@@ -144,14 +179,14 @@ export function flattenTree(
       out.push({ kind: 'error', key: `error:${dirPath}`, depth, dirPath, message: state.error })
       return
     }
-    if (state.entries.length === 0 && (includeIgnored || state.hiddenIgnoredCount === 0)) {
+    if (state.entries.length === 0) {
       out.push({ kind: 'empty', key: `empty:${dirPath}`, depth, dirPath })
       return
     }
-    appendEntries(state.entries, depth, state.hiddenIgnoredCount, dirPath)
+    appendEntries(state.entries, depth)
   }
 
-  appendEntries(rootEntries, 0, rootHiddenCount, '')
+  appendEntries(rootEntries, 0)
   return out
 }
 

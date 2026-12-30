@@ -22,6 +22,7 @@ type Watch func(dir string, onChange func(), onFail func(error)) (io.Closer, err
 
 type fileWatchKey struct {
 	space  string
+	repo   string
 	scope  fileview.Scope
 	target string
 }

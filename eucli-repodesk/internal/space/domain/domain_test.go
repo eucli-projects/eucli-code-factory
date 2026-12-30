@@ -19,10 +19,10 @@ func TestIDAndKind(t *testing.T) {
 			t.Fatalf("非法 ID %q 应当被拒绝", bad)
 		}
 	}
-	if err := KindDevSpace.Validate(); err != nil {
+	if err := KindRepo.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if err := KindRepo.Validate(); err != nil {
+	if err := KindMultiRepo.Validate(); err != nil {
 		t.Fatal(err)
 	}
 	if err := KindFolder.Validate(); err != nil {
@@ -30,6 +30,26 @@ func TestIDAndKind(t *testing.T) {
 	}
 	if err := Kind("other").Validate(); err == nil {
 		t.Fatal("未知 Kind 应当被拒绝")
+	}
+	if KindFromRepoCount(0) != KindFolder || KindFromRepoCount(1) != KindRepo || KindFromRepoCount(2) != KindMultiRepo {
+		t.Fatal("KindFromRepoCount 映射错误")
+	}
+
+	repos := []DiscoveredRepo{
+		{ID: "app", Name: "app", Root: "/ws/app"},
+		{ID: "docs", Name: "docs", Root: "/ws/docs"},
+	}
+	if got, err := ResolveRepo(repos, ""); err != nil || got.ID != "app" {
+		t.Fatalf("空 repoID 应返回首个仓库：%+v, %v", got, err)
+	}
+	if got, err := ResolveRepo(repos, "docs"); err != nil || got.Root != "/ws/docs" {
+		t.Fatalf("精确匹配 repoID 失败：%+v, %v", got, err)
+	}
+	if _, err := ResolveRepo(repos, "missing"); err == nil || !strings.Contains(err.Error(), "app") {
+		t.Fatalf("不存在的 repoID 应返回可读错误：%v", err)
+	}
+	if _, err := ResolveRepo(nil, ""); err == nil {
+		t.Fatal("空仓库列表应报错")
 	}
 }
 

@@ -224,12 +224,12 @@ async function verify() {
         label: '控制台外壳挂载（Go 侧车与内置 eucli-rdd 自动启动就绪）',
       })
       // 无 connection.toml 时自动启动随包内置 eucli-rdd，直接进入总览页，无需手工配置。
-      await page.waitForFunction('document.querySelector(".cc-page__title")?.textContent === "仓库与开发空间"', {
+      await page.waitForFunction('document.querySelector(".cc-page__title")?.textContent === "仓库与目录"', {
         timeoutMs: 30_000,
         label: '开箱即用直接进入总览页',
       })
 
-      await page.clickByText('.cc-sidebar__item', '连接设置')
+      await page.clickSelector('.cc-topbar__settings-btn')
       await page.waitForFunction('document.querySelector(".cc-page__title")?.textContent === "连接设置"', {
         timeoutMs: 30_000,
         label: '连接设置页',

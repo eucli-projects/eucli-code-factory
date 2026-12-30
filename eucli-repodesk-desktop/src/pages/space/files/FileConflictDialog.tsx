@@ -2,6 +2,7 @@ import * as React from 'react'
 import { parseDiffFromFile } from '@pierre/diffs'
 import { CodeView } from '@pierre/diffs/react'
 import type { FileSaveConflict } from '../../../api/types.ts'
+import { useThemeMode } from '../../../theme/index.ts'
 import { formatBytes } from './fileTreeModel.ts'
 import { normalizeToLf } from './fileEditorModel.ts'
 import { contentVersion } from '../git/diffItems.ts'
@@ -10,9 +11,8 @@ import { Button } from '../../../ui/Button.tsx'
 import { Dialog } from '../../../ui/Dialog.tsx'
 import { Mono } from '../../../ui/Mono.tsx'
 
-const CONFLICT_DIFF_OPTIONS = {
+const BASE_CONFLICT_DIFF_OPTIONS = {
   theme: { dark: 'pierre-dark', light: 'pierre-light' },
-  themeType: 'system',
   diffStyle: 'split',
   hunkSeparators: 'line-info',
   overflow: 'scroll',
@@ -35,6 +35,11 @@ export type FileConflictDialogProps = {
  */
 export function FileConflictDialog(props: FileConflictDialogProps): JSX.Element {
   const { path, myContent, conflict, resolving, onUseDisk, onKeepMine, onCancel } = props
+  const themeMode = useThemeMode()
+  const diffOptions = React.useMemo(
+    () => ({ ...BASE_CONFLICT_DIFF_OPTIONS, themeType: themeMode }),
+    [themeMode],
+  )
   const fileName = path.split('/').pop() ?? path
   const isTextConflict = conflict.diskState === 'diskModified'
   const diskText = normalizeToLf(conflict.diskContent ?? '')
@@ -95,7 +100,7 @@ export function FileConflictDialog(props: FileConflictDialogProps): JSX.Element 
               </div>
             </div>
             <div className="cc-file-conflict__diff">
-              <CodeView items={diffItems} options={CONFLICT_DIFF_OPTIONS} className="cc-git-codeview" />
+              <CodeView items={diffItems} options={diffOptions} className="cc-git-codeview" />
             </div>
           </>
         ) : (

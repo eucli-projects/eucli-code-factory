@@ -1,7 +1,7 @@
 // eucli-rd 命令行与 HTTP 接口的验证助手：隔离配置、JSON 输出解析与带 Key 的请求。
 import { runProcess, sanitizedEnv } from './runtime.mjs'
 
-export const API_VERSION = '5'
+export const API_VERSION = '6'
 export const VERSION_HEADER = 'X-Eucli-Api-Version'
 
 /** 真实 CLI 的薄封装：固定 --config，输出始终从隔离配置读取。 */

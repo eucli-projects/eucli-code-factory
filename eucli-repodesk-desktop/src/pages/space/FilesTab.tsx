@@ -9,6 +9,7 @@ import { Button } from '../../ui/Button.tsx'
 import { useConfirm } from '../../ui/Confirm.tsx'
 import { EmptyState } from '../../ui/EmptyState.tsx'
 import { Mono } from '../../ui/Mono.tsx'
+import { Switch } from '../../ui/Switch.tsx'
 import { useToast } from '../../ui/Toast.tsx'
 import { FileConflictDialog } from './files/FileConflictDialog.tsx'
 import { FilePreviewPane } from './files/FilePreviewPane.tsx'
@@ -28,6 +29,7 @@ export type FilesTabProps = {
   space: string
   status: Status | undefined
   call: Call
+  initialRepo?: string
   initialTarget?: string
   onDirectoryChanged?: () => void
   onDirtyChange?: (dirty: boolean) => void
@@ -40,12 +42,12 @@ export type FilesTabProps = {
  * 视图选择、忽略目录开关、刷新与路径面包屑全部归入仓库左侧侧边栏，右侧全高呈现目录树与编辑区。
  */
 export function FilesTab(props: FilesTabProps): JSX.Element {
-  const { space, status, call, initialTarget, onDirectoryChanged, onDirtyChange, sidebarHeader, banners } = props
+  const { space, status, call, initialRepo, initialTarget, onDirectoryChanged, onDirtyChange, sidebarHeader, banners } = props
   const toast = useToast()
   const confirm = useConfirm()
 
   const [choice, setChoice] = React.useState<FileViewChoice>(() =>
-    initialTarget ? { scope: 'target', target: initialTarget } : { scope: 'space', target: '' },
+    initialTarget ? { scope: 'target', repo: initialRepo ?? '', target: initialTarget } : { scope: 'space', repo: '', target: '' },
   )
   const [includeIgnored, setIncludeIgnored] = React.useState(false)
   const [refreshSeq, setRefreshSeq] = React.useState(0)
@@ -56,10 +58,19 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
 
   const options = React.useMemo(() => buildViewOptions(status), [status])
   const active = resolveActiveOption(options, choice)
+  const repoArg = active.scope === 'target' ? active.repo || undefined : undefined
   const targetArg = active.scope === 'target' ? active.target : undefined
 
   const fetchDir = React.useCallback(
-    (dirPath: string, scope: FileScope, target: string, showIgnored: boolean, gen: number, silent = false) => {
+    (
+      dirPath: string,
+      scope: FileScope,
+      repo: string,
+      target: string,
+      showIgnored: boolean,
+      gen: number,
+      silent = false,
+    ) => {
       if (!silent) {
         setSubDirs(prev => {
           const next = new Map(prev)
@@ -75,6 +86,7 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
         try {
           const result = await call('files.tree', {
             space,
+            repo: scope === 'target' ? repo || undefined : undefined,
             scope,
             target: scope === 'target' ? target : undefined,
             path: dirPath,
@@ -113,10 +125,10 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
     (nextIncludeIgnored: boolean, nextGen: number, silent = false): void => {
       if (!silent) setSubDirs(new Map())
       for (const dirPath of expanded) {
-        fetchDir(dirPath, active.scope, active.target, nextIncludeIgnored, nextGen, silent)
+        fetchDir(dirPath, active.scope, active.repo, active.target, nextIncludeIgnored, nextGen, silent)
       }
     },
-    [active.scope, active.target, expanded, fetchDir],
+    [active.repo, active.scope, active.target, expanded, fetchDir],
   )
 
   const handleLiveChange = React.useCallback(() => {
@@ -128,6 +140,7 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
   const fileVersion = useFileVersion(
     call,
     space,
+    repoArg,
     active.scope,
     targetArg,
     active.viewable && active.source === 'disk',
@@ -139,6 +152,7 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
     () =>
       call('files.tree', {
         space,
+        repo: repoArg,
         scope: active.scope,
         target: targetArg,
         path: '',
@@ -153,6 +167,7 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
     () =>
       call('files.content', {
         space,
+        repo: repoArg,
         scope: active.scope,
         target: targetArg,
         path: selectedPath,
@@ -170,6 +185,7 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
 
   const editor = useFileEditor({
     space,
+    repo: repoArg,
     scope: active.scope,
     target: targetArg,
     viewValue: active.value,
@@ -236,7 +252,7 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
     setExpanded(nextExpanded)
     const existing = subDirs.get(entry.path)
     if (!existing || existing.error) {
-      fetchDir(entry.path, active.scope, active.target, includeIgnored, genRef.current)
+      fetchDir(entry.path, active.scope, active.repo, active.target, includeIgnored, genRef.current)
     }
   }
 
@@ -261,8 +277,8 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
   const rootEntries = rootTree.data?.entries ?? []
   const rootHiddenCount = rootTree.data?.hiddenIgnoredCount ?? 0
   const flatNodes = React.useMemo(
-    () => flattenTree(rootEntries, rootHiddenCount, expanded, subDirs, includeIgnored),
-    [expanded, includeIgnored, rootEntries, rootHiddenCount, subDirs],
+    () => flattenTree(rootEntries, expanded, subDirs),
+    [expanded, rootEntries, subDirs],
   )
   const sourceKind = rootTree.data?.source ?? active.source
   const snapshotCommit = rootTree.data?.commit
@@ -305,8 +321,9 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
                 includeIgnored={includeIgnored}
                 onRetryRoot={rootTree.refresh}
                 onSelectEntry={handleSelectEntry}
-                onRetryDir={dirPath => fetchDir(dirPath, active.scope, active.target, includeIgnored, genRef.current)}
-                onRevealIgnored={() => handleToggleIgnored(true)}
+                onRetryDir={dirPath =>
+                  fetchDir(dirPath, active.scope, active.repo, active.target, includeIgnored, genRef.current)
+                }
               />
             </aside>
             <section className="cc-files-split__main">
@@ -379,8 +396,27 @@ function FilesSidebarControls(props: FilesSidebarControlsProps): JSX.Element {
   const crumbs = breadcrumbSegments(selectedPath)
   const rootLabel = spaceRootLabel(status?.kind)
   const isPlainFolder = status?.kind === 'folder' && options.length <= 1
+  const multiRepo = (status?.repos.length ?? 0) > 1
   const sourceLabel =
     sourceKind === 'disk' ? '磁盘实时' : `Git 快照${snapshotCommit ? ` · ${shortCommit(snapshotCommit)}` : ''}`
+  const groupedRepos = React.useMemo(() => {
+    if (!multiRepo) return []
+    const groups: { repo: string; label: string; items: typeof options }[] = []
+    const byRepo = new Map<string, { repo: string; label: string; items: typeof options }>()
+    for (const option of options) {
+      if (option.scope !== 'target') continue
+      let group = byRepo.get(option.repo)
+      if (!group) {
+        group = { repo: option.repo, label: option.repoName ?? option.repo, items: [] }
+        byRepo.set(option.repo, group)
+        groups.push(group)
+      }
+      group.items.push(option)
+    }
+    return groups
+  }, [multiRepo, options])
+  const crumbRootLabel =
+    active.scope === 'space' ? rootLabel : active.repoName ? `${active.repoName} · ${active.target}` : active.target
 
   return (
     <div className="cc-files-bar">
@@ -390,11 +426,32 @@ function FilesSidebarControls(props: FilesSidebarControlsProps): JSX.Element {
         <label className="cc-files-bar__picker">
           <span className="cc-files-bar__label">视图</span>
           <select value={active.value} onChange={event => onSelectView(event.target.value)}>
-            {options.map(option => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
+            {multiRepo ? (
+              <>
+                {options
+                  .filter(option => option.scope === 'space')
+                  .map(option => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                {groupedRepos.map(group => (
+                  <optgroup key={group.repo} label={group.label}>
+                    {group.items.map(option => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </>
+            ) : (
+              options.map(option => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))
+            )}
           </select>
         </label>
       )}
@@ -406,23 +463,18 @@ function FilesSidebarControls(props: FilesSidebarControlsProps): JSX.Element {
         </Button>
       </div>
 
-      <label className="cc-files-toggle">
-        <input
-          type="checkbox"
+      <div className="cc-files-toggle-card">
+        <Switch
           checked={includeIgnored}
-          onChange={event => onToggleIgnored(event.target.checked)}
+          onChange={onToggleIgnored}
+          label="显示忽略目录"
+          hint={!includeIgnored && rootHiddenCount > 0 ? `已隐藏 ${rootHiddenCount} 项` : undefined}
         />
-        <span className="cc-files-toggle__text">
-          <span>显示忽略目录</span>
-          {!includeIgnored && rootHiddenCount > 0 ? (
-            <span className="cc-muted">已折叠 {rootHiddenCount} 项</span>
-          ) : null}
-        </span>
-      </label>
+      </div>
 
       <div className="cc-files-crumb" aria-label="当前路径">
         <div className="cc-files-crumb__head">
-          <span className="cc-files-crumb__root">{active.scope === 'space' ? rootLabel : active.target}</span>
+          <span className="cc-files-crumb__root">{crumbRootLabel}</span>
           {selectedPath ? (
             <button
               type="button"

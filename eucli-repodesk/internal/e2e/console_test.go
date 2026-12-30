@@ -26,7 +26,7 @@ import (
 // 4. 错误归类（unauthorized / bad-params / server-error / unknown-method）。
 func TestConsoleBackendBuiltinAndExternalSwitch(t *testing.T) {
 	h := newHarness(t)
-	wsRoot, _, _ := h.createDevSpace("external-ws")
+	wsRoot, _, _, _ := h.createMultiRepoWorkspace("external-ws")
 	h.succeeded(h.base, "space", "register", wsRoot)
 	plainRepo, plainWT := h.createOrdinaryRepo("builtin-repo")
 	h.commitFile(plainWT, "hello.txt", "hello builtin\n")

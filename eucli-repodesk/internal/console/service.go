@@ -17,13 +17,21 @@ type Service struct {
 	timeout time.Duration
 	builtin BuiltinServer
 
-	mu        sync.Mutex
-	conn      Connection
-	hasFile   bool
-	loaded    bool
-	client    *api.ClientWithResponses
-	clientURL string
-	clientKey string
+	mu           sync.Mutex
+	appearanceMu sync.Mutex
+	conn         Connection
+	hasFile      bool
+	loaded       bool
+	client       *api.ClientWithResponses
+	clientURL    string
+	clientKey    string
+}
+
+func (s *Service) dataDir() string {
+	if s.file == nil {
+		return ""
+	}
+	return s.file.Dir()
 }
 
 // NewService 创建只连外部服务器的后台服务（无内置服务器）。

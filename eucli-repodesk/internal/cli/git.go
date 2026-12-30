@@ -36,17 +36,22 @@ func (r *runner) git(args []string) error {
 }
 
 func (r *runner) gitTargets(ctx context.Context, c *api.ClientWithResponses, cfg ClientConfig, args []string) error {
-	var spaceID string
+	var spaceID, repoID string
 	if _, err := flags("git targets", args, 0, 0, func(fs *flag.FlagSet) {
-		fs.StringVar(&spaceID, "space", "", "已登记仓库或开发空间 ID")
+		fs.StringVar(&spaceID, "space", "", "已登记目录 ID")
+		fs.StringVar(&repoID, "repo", "", "子仓库标识（多仓库目录内按相对路径指定）")
 	}); err != nil {
 		return err
 	}
-	id, err := r.locateSpace(c, cfg, spaceID)
+	id, repo, err := r.locateSpaceRepo(c, cfg, spaceID, repoID)
 	if err != nil {
 		return err
 	}
-	resp, err := c.GitViewTargetsWithResponse(ctx, id)
+	params := &api.GitViewTargetsParams{}
+	if repo != "" {
+		params.Repo = &repo
+	}
+	resp, err := c.GitViewTargetsWithResponse(ctx, id, params)
 	if err != nil {
 		return rddclient.Unreachable(cfg.Server, err)
 	}
@@ -54,21 +59,25 @@ func (r *runner) gitTargets(ctx context.Context, c *api.ClientWithResponses, cfg
 }
 
 func (r *runner) gitLog(ctx context.Context, c *api.ClientWithResponses, cfg ClientConfig, args []string) error {
-	var spaceID, target string
+	var spaceID, repoID, target string
 	var skip, limit int
 	if _, err := flags("git log", args, 0, 0, func(fs *flag.FlagSet) {
-		fs.StringVar(&spaceID, "space", "", "已登记仓库或开发空间 ID")
+		fs.StringVar(&spaceID, "space", "", "已登记目录 ID")
+		fs.StringVar(&repoID, "repo", "", "子仓库标识（多仓库目录内按相对路径指定）")
 		fs.StringVar(&target, "target", "", "只看该分支/目标的历史；留空看全部")
 		fs.IntVar(&skip, "skip", 0, "跳过的提交数")
 		fs.IntVar(&limit, "limit", 0, "返回条数（1～500，默认 100）")
 	}); err != nil {
 		return err
 	}
-	id, err := r.locateSpace(c, cfg, spaceID)
+	id, repo, err := r.locateSpaceRepo(c, cfg, spaceID, repoID)
 	if err != nil {
 		return err
 	}
 	params := &api.GitViewLogParams{}
+	if repo != "" {
+		params.Repo = &repo
+	}
 	if target != "" {
 		params.Target = &target
 	}
@@ -86,18 +95,23 @@ func (r *runner) gitLog(ctx context.Context, c *api.ClientWithResponses, cfg Cli
 }
 
 func (r *runner) gitCommit(ctx context.Context, c *api.ClientWithResponses, cfg ClientConfig, args []string) error {
-	var spaceID string
+	var spaceID, repoID string
 	pos, err := flags("git commit", args, 1, 1, func(fs *flag.FlagSet) {
-		fs.StringVar(&spaceID, "space", "", "已登记仓库或开发空间 ID")
+		fs.StringVar(&spaceID, "space", "", "已登记目录 ID")
+		fs.StringVar(&repoID, "repo", "", "子仓库标识（多仓库目录内按相对路径指定）")
 	})
 	if err != nil {
 		return err
 	}
-	id, err := r.locateSpace(c, cfg, spaceID)
+	id, repo, err := r.locateSpaceRepo(c, cfg, spaceID, repoID)
 	if err != nil {
 		return err
 	}
-	resp, err := c.GitViewCommitWithResponse(ctx, id, pos[0])
+	params := &api.GitViewCommitParams{}
+	if repo != "" {
+		params.Repo = &repo
+	}
+	resp, err := c.GitViewCommitWithResponse(ctx, id, pos[0], params)
 	if err != nil {
 		return rddclient.Unreachable(cfg.Server, err)
 	}
@@ -105,18 +119,23 @@ func (r *runner) gitCommit(ctx context.Context, c *api.ClientWithResponses, cfg 
 }
 
 func (r *runner) gitStatus(ctx context.Context, c *api.ClientWithResponses, cfg ClientConfig, args []string) error {
-	var spaceID, target string
+	var spaceID, repoID, target string
 	if _, err := flags("git status", args, 0, 0, func(fs *flag.FlagSet) {
-		fs.StringVar(&spaceID, "space", "", "已登记仓库或开发空间 ID")
+		fs.StringVar(&spaceID, "space", "", "已登记目录 ID")
+		fs.StringVar(&repoID, "repo", "", "子仓库标识（多仓库目录内按相对路径指定）")
 		fs.StringVar(&target, "target", "", "工作树对应的分支/目标名；留空由当前目录推断")
 	}); err != nil {
 		return err
 	}
-	id, resolvedTarget, err := r.locateTarget(c, cfg, spaceID, target)
+	id, repo, resolvedTarget, err := r.locateTarget(c, cfg, spaceID, repoID, target)
 	if err != nil {
 		return err
 	}
-	resp, err := c.GitViewStatusWithResponse(ctx, id, &api.GitViewStatusParams{Target: resolvedTarget})
+	params := &api.GitViewStatusParams{Target: resolvedTarget}
+	if repo != "" {
+		params.Repo = &repo
+	}
+	resp, err := c.GitViewStatusWithResponse(ctx, id, params)
 	if err != nil {
 		return rddclient.Unreachable(cfg.Server, err)
 	}
@@ -124,9 +143,10 @@ func (r *runner) gitStatus(ctx context.Context, c *api.ClientWithResponses, cfg 
 }
 
 func (r *runner) gitFile(ctx context.Context, c *api.ClientWithResponses, cfg ClientConfig, args []string) error {
-	var spaceID, side, target, commit, filePath, oldPath string
+	var spaceID, repoID, side, target, commit, filePath, oldPath string
 	if _, err := flags("git file", args, 0, 0, func(fs *flag.FlagSet) {
-		fs.StringVar(&spaceID, "space", "", "已登记仓库或开发空间 ID")
+		fs.StringVar(&spaceID, "space", "", "已登记目录 ID")
+		fs.StringVar(&repoID, "repo", "", "子仓库标识（多仓库目录内按相对路径指定）")
 		fs.StringVar(&side, "side", "", "改动范围：commit、staged 或 unstaged")
 		fs.StringVar(&target, "target", "", "side 为 staged/unstaged 时的目标名")
 		fs.StringVar(&commit, "commit", "", "side 为 commit 时的完整提交号")
@@ -141,12 +161,12 @@ func (r *runner) gitFile(ctx context.Context, c *api.ClientWithResponses, cfg Cl
 	if filePath == "" {
 		return fmt.Errorf("git file 缺少参数 --path")
 	}
-	var id string
+	var id, repo string
 	var err error
 	if side == "commit" {
-		id, err = r.locateSpace(c, cfg, spaceID)
+		id, repo, err = r.locateSpaceRepo(c, cfg, spaceID, repoID)
 	} else {
-		id, target, err = r.locateTarget(c, cfg, spaceID, target)
+		id, repo, target, err = r.locateTarget(c, cfg, spaceID, repoID, target)
 	}
 	if err != nil {
 		return err
@@ -154,6 +174,9 @@ func (r *runner) gitFile(ctx context.Context, c *api.ClientWithResponses, cfg Cl
 	params := &api.GitViewFileParams{
 		Side: api.GitViewFileParamsSide(side),
 		Path: filePath,
+	}
+	if repo != "" {
+		params.Repo = &repo
 	}
 	if target != "" {
 		params.Target = &target

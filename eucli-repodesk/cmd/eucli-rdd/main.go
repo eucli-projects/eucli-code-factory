@@ -164,12 +164,12 @@ func serve(args []string) error {
 	ctx := context.Background()
 	gitReader := git.NewReader()
 	spaces := spaceapp.New(spaceapp.Deps{
-		Inspector: gitReader,
-		Git:       gitReader,
-		Directory: data,
-		NewID:     newSpaceID,
-		Canonical: store.Canonical,
-		ModTime:   dirModTimeMillis,
+		Discoverer: gitReader,
+		Git:        gitReader,
+		Directory:  data,
+		NewID:      newSpaceID,
+		Canonical:  store.Canonical,
+		ModTime:    dirModTimeMillis,
 	})
 	sidecarPath, err := gitsidecar.Locate()
 	if err != nil {
@@ -270,8 +270,8 @@ type spaceTargetsAdapter struct {
 
 var _ gitviewapp.Targets = spaceTargetsAdapter{}
 
-func (a spaceTargetsAdapter) Targets(ctx context.Context, spaceID string) ([]gitview.Target, error) {
-	items, err := a.spaces.Targets(ctx, space.ID(spaceID))
+func (a spaceTargetsAdapter) Targets(ctx context.Context, spaceID, repoID string) ([]gitview.Target, error) {
+	items, err := a.spaces.Targets(ctx, space.ID(spaceID), repoID)
 	if err != nil {
 		return nil, err
 	}
@@ -291,20 +291,20 @@ func (a spaceTargetsAdapter) Targets(ctx context.Context, spaceID string) ([]git
 	return out, nil
 }
 
-// spaceFileViewAdapter 把空间状态映射为文件视图所需的根目录与目标清单。
+// spaceFileViewAdapter 把目录位置与选定子仓库目标映射给文件视图。
 type spaceFileViewAdapter struct {
 	spaces *spaceapp.Service
 }
 
 var _ fileviewapp.TargetResolver = spaceFileViewAdapter{}
 
-func (a spaceFileViewAdapter) ResolveSpace(ctx context.Context, spaceID string) (fileview.SpaceLocation, error) {
-	st, err := a.spaces.Status(ctx, space.ID(spaceID))
+func (a spaceFileViewAdapter) ResolveSpace(ctx context.Context, spaceID, repoID string) (fileview.SpaceLocation, error) {
+	resolved, err := a.spaces.FileTargets(ctx, space.ID(spaceID), repoID)
 	if err != nil {
 		return fileview.SpaceLocation{}, err
 	}
-	targets := make([]fileview.Target, 0, len(st.Branches))
-	for _, b := range st.Branches {
+	targets := make([]fileview.Target, 0, len(resolved.Targets))
+	for _, b := range resolved.Targets {
 		targets = append(targets, fileview.Target{
 			Name:       b.Name,
 			Worktree:   b.Worktree,
@@ -315,8 +315,9 @@ func (a spaceFileViewAdapter) ResolveSpace(ctx context.Context, spaceID string) 
 		})
 	}
 	return fileview.SpaceLocation{
-		Root:     st.Root,
-		RepoRoot: st.RepoRoot,
+		Root:     resolved.Root,
+		RepoID:   resolved.RepoID,
+		RepoRoot: resolved.RepoRoot,
 		Targets:  targets,
 	}, nil
 }
