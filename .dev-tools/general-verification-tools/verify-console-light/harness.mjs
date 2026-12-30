@@ -733,7 +733,39 @@ async function verify() {
       )
       assert.equal(fs.readFileSync(featureFile, 'utf8'), myFinalDraft, '选择保留我的版本后磁盘应为客户端版本')
 
-      // 4. 切到未检出本地分支：应切换为严格只读 Git 快照模式。
+      // 4. 切到层级下钻浏览模式（与树状模式共存）：点击文件夹下钻、顶部下拉面包屑回跳与前进后退、再切回树状模式。
+      await page.clickByText('.cc-files-pane-head .cc-segmented__item', '层级')
+      await page.waitForFunction(
+        'Boolean(document.querySelector(".cc-drilldown-crumb")) && document.querySelector(".cc-drilldown-crumb__label")?.textContent === "notes"',
+        { timeoutMs: 15_000, label: '切换至层级模式后自动定位到当前文件所在目录 notes' },
+      )
+      await page.clickSelector('.cc-drilldown-crumb')
+      await page.waitForFunction(
+        'document.querySelectorAll(".cc-drilldown-menu__item").length === 2',
+        { timeoutMs: 10_000, label: '下拉面包屑展开祖先路径（根与 notes）' },
+      )
+      await page.clickSelector('.cc-drilldown-menu__item:first-child')
+      await page.waitForFunction(
+        '[...document.querySelectorAll(".cc-drilldown-row__name")].some(node => node.textContent === "notes")',
+        { timeoutMs: 15_000, label: '通过下拉面包屑回到根目录并展示子文件夹 notes' },
+      )
+      await page.clickByText('.cc-drilldown-row', 'notes')
+      await page.waitForFunction(
+        '[...document.querySelectorAll(".cc-drilldown-row__name")].some(node => node.textContent === "feature.md")',
+        { timeoutMs: 15_000, label: '点击文件夹 notes 下钻进入并列出 feature.md' },
+      )
+      await page.clickSelector('.cc-drilldown-nav__btn[aria-label="后退"]')
+      await page.waitForFunction(
+        '[...document.querySelectorAll(".cc-drilldown-row__name")].some(node => node.textContent === "notes")',
+        { timeoutMs: 15_000, label: '点击后退返回根目录' },
+      )
+      await page.clickByText('.cc-files-pane-head .cc-segmented__item', '树状')
+      await page.waitForFunction(
+        'Boolean(document.querySelector(".cc-files-tree"))',
+        { timeoutMs: 15_000, label: '切回树状展开收起模式正常共存' },
+      )
+
+      // 5. 切到未检出本地分支：应切换为严格只读 Git 快照模式。
       await page.setSelectValue('.cc-files-bar__picker select', `target:${state.primaryRepoId}\u0000${state.uncheckedBranch}`)
       await page.waitForFunction(
         'document.querySelector(".cc-files-bar")?.textContent?.includes("Git 快照")',
