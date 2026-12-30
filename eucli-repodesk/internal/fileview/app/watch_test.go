@@ -27,7 +27,7 @@ func TestChangesOnDemandWatchDebounceAndIdleRelease(t *testing.T) {
 	var closers []*fakeWatchCloser
 
 	svc := New(Deps{
-		Resolver: fakeResolver{loc: fileview.SpaceLocation{
+		Resolver: &fakeResolver{loc: fileview.SpaceLocation{
 			Root: "/tmp/demo-folder",
 		}},
 		Watch: func(dir string, cb func(), _ func(error)) (io.Closer, error) {
@@ -46,7 +46,7 @@ func TestChangesOnDemandWatchDebounceAndIdleRelease(t *testing.T) {
 	defer svc.Close()
 
 	// 1. 首次长轮询（since=0）立即挂载按需监听并返回初始版本号 > 0。
-	v1, err := svc.Changes(context.Background(), "sp1", fileview.ScopeSpace, "", 0)
+	v1, err := svc.Changes(context.Background(), "sp1", "", fileview.ScopeSpace, "", 0)
 	if err != nil || v1 == 0 {
 		t.Fatalf("首次 Changes 应返回非零初始版本：v1=%d err=%v", v1, err)
 	}
@@ -62,7 +62,7 @@ func TestChangesOnDemandWatchDebounceAndIdleRelease(t *testing.T) {
 	// 2. 发起挂起长轮询，短时间内多次写入防抖合并为一次版本推进并唤醒。
 	done := make(chan uint64, 1)
 	go func() {
-		v2, perr := svc.Changes(context.Background(), "sp1", fileview.ScopeSpace, "", v1)
+		v2, perr := svc.Changes(context.Background(), "sp1", "", fileview.ScopeSpace, "", v1)
 		if perr == nil {
 			done <- v2
 		}
@@ -93,7 +93,7 @@ func TestChangesOnDemandWatchDebounceAndIdleRelease(t *testing.T) {
 
 func TestChangesRejectsGitSnapshotScope(t *testing.T) {
 	svc := New(Deps{
-		Resolver: fakeResolver{loc: fileview.SpaceLocation{
+		Resolver: &fakeResolver{loc: fileview.SpaceLocation{
 			Root:     "/tmp/ws",
 			RepoRoot: "/tmp/ws/repo",
 			Targets: []fileview.Target{
@@ -107,7 +107,7 @@ func TestChangesRejectsGitSnapshotScope(t *testing.T) {
 	})
 	defer svc.Close()
 
-	if _, err := svc.Changes(context.Background(), "sp1", fileview.ScopeTarget, "archive/ref", 0); err == nil {
+	if _, err := svc.Changes(context.Background(), "sp1", "", fileview.ScopeTarget, "archive/ref", 0); err == nil {
 		t.Fatal("未检出分支 Git 快照不支持磁盘目录监听，应明确返回错误")
 	}
 }

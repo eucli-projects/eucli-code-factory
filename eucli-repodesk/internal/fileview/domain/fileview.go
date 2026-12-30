@@ -82,6 +82,7 @@ type Entry struct {
 // TreeListing 是某一目录的直接子项列举结果。
 type TreeListing struct {
 	Scope              Scope
+	Repo               string
 	Target             string
 	Source             SourceKind
 	Commit             string
@@ -94,6 +95,7 @@ type TreeListing struct {
 // FilePreview 是单个路径的预览结果。
 type FilePreview struct {
 	Scope           Scope
+	Repo            string
 	Target          string
 	Source          SourceKind
 	Commit          string
@@ -142,6 +144,7 @@ type SaveOutcome struct {
 // SaveRequest 是保存实时磁盘文本文件的输入契约。
 type SaveRequest struct {
 	Scope        Scope
+	Repo         string
 	Target       string
 	Path         string
 	Content      string
@@ -159,9 +162,10 @@ type Target struct {
 	Problem    string
 }
 
-// SpaceLocation 是已登记仓库/开发空间的位置与全部可查看目标。
+// SpaceLocation 是已登记目录的位置与选定子仓库的全部可查看目标。
 type SpaceLocation struct {
 	Root     string
+	RepoID   string
 	RepoRoot string
 	Targets  []Target
 }

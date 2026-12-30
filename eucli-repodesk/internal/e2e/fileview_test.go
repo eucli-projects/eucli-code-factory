@@ -23,8 +23,8 @@ func TestFileTreeAndPreview(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
 
-	// --- 场景 1~3：dev-space ---
-	wsRoot, wsRepo, wsWT := h.createDevSpace("fileview")
+	// --- 场景 1~3：多仓库目录 ---
+	wsRoot, wsRepo, wsWT, _ := h.createMultiRepoWorkspace("fileview")
 	// 补充外层目录与默认忽略构建目录。
 	writeFile(t, filepath.Join(wsRoot, "shared", "config.txt"), "shared-data\n")
 	writeFile(t, filepath.Join(wsRoot, "node_modules", "pkg", "index.js"), "module.exports = 1\n")
@@ -169,6 +169,19 @@ func TestFileTreeAndPreview(t *testing.T) {
 	if err != nil || refBin.JSON200 == nil || refBin.JSON200.Content.Kind != api.Binary ||
 		refBin.JSON200.Content.Size == nil || *refBin.JSON200.Content.Size != 6 {
 		t.Fatalf("未检出分支二进制读取不对：%v %s", err, refBin.Body)
+	}
+
+	// 3.5 多仓库目录中指定第二子仓库（management）的工作树读取。
+	mgmtRepo := "management"
+	mgmtMain := "main"
+	mgmtFile, err := c.SpaceFileContentWithResponse(ctx, wsID, &api.SpaceFileContentParams{
+		Repo:   &mgmtRepo,
+		Scope:  api.Target,
+		Target: &mgmtMain,
+		Path:   "README.md",
+	})
+	if err != nil || mgmtFile.JSON200 == nil || mgmtFile.JSON200.Content.Text == nil || *mgmtFile.JSON200.Content.Text != "management\n" {
+		t.Fatalf("第二子仓库工作树读取不对：%v %s", err, mgmtFile.Body)
 	}
 
 	// --- 场景 4：普通本地 Git 仓库（repo 形态） ---

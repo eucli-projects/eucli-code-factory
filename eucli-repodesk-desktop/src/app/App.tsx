@@ -393,8 +393,11 @@ function renderRoute(
         <SpacePage
           spaceId={route.spaceId}
           tab={route.tab}
+          initialRepo={route.repo}
           initialTarget={route.target}
-          onTabChange={(tab, target) => ctx.navigate({ page: 'space', spaceId: route.spaceId, tab, target })}
+          onTabChange={(tab, target, repo) =>
+            ctx.navigate({ page: 'space', spaceId: route.spaceId, tab, repo, target })
+          }
           onBack={() => ctx.navigate({ page: 'overview' })}
           onTitle={ctx.setSpaceTitle}
         />

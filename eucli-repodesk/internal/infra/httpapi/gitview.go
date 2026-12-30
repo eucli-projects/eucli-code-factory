@@ -26,7 +26,7 @@ func (s *Server) GitViewTargets(ctx context.Context, req api.GitViewTargetsReque
 	if err != nil {
 		return nil, err
 	}
-	targets, err := svc.Targets(ctx, id)
+	targets, err := svc.Targets(ctx, id, deref(req.Params.Repo))
 	if err != nil {
 		return nil, err
 	}
@@ -50,7 +50,7 @@ func (s *Server) GitViewLog(ctx context.Context, req api.GitViewLogRequestObject
 	if err != nil {
 		return nil, err
 	}
-	page, err := svc.Log(ctx, id, deref(req.Params.Target), derefInt(req.Params.Skip), derefInt(req.Params.Limit))
+	page, err := svc.Log(ctx, id, deref(req.Params.Repo), deref(req.Params.Target), derefInt(req.Params.Skip), derefInt(req.Params.Limit))
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +67,7 @@ func (s *Server) GitViewCommit(ctx context.Context, req api.GitViewCommitRequest
 	if err != nil {
 		return nil, err
 	}
-	d, err := svc.Commit(ctx, id, req.Commit)
+	d, err := svc.Commit(ctx, id, deref(req.Params.Repo), req.Commit)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +80,7 @@ func (s *Server) GitViewStatus(ctx context.Context, req api.GitViewStatusRequest
 	if err != nil {
 		return nil, err
 	}
-	st, err := svc.Status(ctx, id, req.Params.Target)
+	st, err := svc.Status(ctx, id, deref(req.Params.Repo), req.Params.Target)
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +95,7 @@ func (s *Server) GitViewFile(ctx context.Context, req api.GitViewFileRequestObje
 	}
 	p := req.Params
 	scope := gitview.FileScope{Side: gitview.Side(p.Side), Target: deref(p.Target), Commit: deref(p.Commit)}
-	pair, err := svc.File(ctx, id, gitview.FileQuery{Scope: scope, Path: p.Path, OldPath: deref(p.OldPath)})
+	pair, err := svc.File(ctx, id, deref(p.Repo), gitview.FileQuery{Scope: scope, Path: p.Path, OldPath: deref(p.OldPath)})
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +112,7 @@ func (s *Server) GitViewFiles(ctx context.Context, req api.GitViewFilesRequestOb
 	for _, item := range req.Body.Items {
 		items = append(items, gitview.FileItem{Path: item.Path, OldPath: deref(item.OldPath)})
 	}
-	files, err := svc.Files(ctx, id, gitview.FilesQuery{Scope: scope, Items: items})
+	files, err := svc.Files(ctx, id, deref(req.Body.Repo), gitview.FilesQuery{Scope: scope, Items: items})
 	if err != nil {
 		return nil, err
 	}
@@ -143,7 +143,7 @@ func (s *Server) GitViewChanges(ctx context.Context, req api.GitViewChangesReque
 		}
 		since = uint64(*req.Params.Since)
 	}
-	v, err := svc.Changes(ctx, id, req.Params.Target, since)
+	v, err := svc.Changes(ctx, id, deref(req.Params.Repo), req.Params.Target, since)
 	if err != nil {
 		return nil, err
 	}

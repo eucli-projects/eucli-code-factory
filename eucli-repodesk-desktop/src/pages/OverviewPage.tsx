@@ -61,7 +61,7 @@ const SORT_OPTIONS: { value: OverviewSortBy; label: string }[] = [
   { value: 'name', label: '名称' },
 ]
 
-/** OverviewPage 列出全部已登记的开发空间与普通本地 Git 仓库：支持搜索过滤、卡片/列表切换、正交排序与 @dnd-kit 拖拽重排。 */
+/** OverviewPage 列出全部已登记的本地 Git 仓库、多仓库目录与普通文件夹：支持搜索过滤、卡片/列表切换、正交排序与 @dnd-kit 拖拽重排。 */
 export function OverviewPage(props: OverviewPageProps): JSX.Element {
   const { onOpenSpace, searchQuery, onClearSearch } = props
   const call = useCall()
@@ -158,7 +158,7 @@ export function OverviewPage(props: OverviewPageProps): JSX.Element {
     <section className="cc-page cc-page--wide">
       <header className="cc-page__header">
         <div className="cc-overview__heading">
-          <h1 className="cc-page__title">仓库与开发空间</h1>
+          <h1 className="cc-page__title">仓库与目录</h1>
           {sourceList.length > 0 ? (
             <span className="cc-toolbar__meta">
               {isFiltering ? `${visibleList.length} / ${sourceList.length}` : `${sourceList.length} 项`}
@@ -203,7 +203,7 @@ export function OverviewPage(props: OverviewPageProps): JSX.Element {
         ) : sourceList.length === 0 ? (
           <EmptyState
             title="还没有登记的仓库或目录"
-            detail="登记一个 xxx-dev-space 多分支目录、本地 Git 仓库或任意普通本地文件夹，即可只读浏览目录文件与 Git 历史"
+            detail="登记任意本地 Git 仓库、包含多个子仓库的项目目录或普通本地文件夹，即可自动发现仓库并只读浏览文件与 Git 历史"
             action={
               <Button variant="primary" onClick={() => setRegisterOpen(true)}>
                 登记仓库 / 目录
@@ -212,7 +212,7 @@ export function OverviewPage(props: OverviewPageProps): JSX.Element {
           />
         ) : visibleList.length === 0 ? (
           <EmptyState
-            title="没有匹配的仓库或开发空间"
+            title="没有匹配的仓库或目录"
             detail={`未找到包含「${searchQuery.trim()}」的仓库名称或路径`}
             action={<Button onClick={onClearSearch}>清空搜索</Button>}
           />

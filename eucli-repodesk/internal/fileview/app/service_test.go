@@ -10,12 +10,18 @@ import (
 )
 
 type fakeResolver struct {
-	loc fileview.SpaceLocation
-	err error
+	loc      fileview.SpaceLocation
+	lastRepo string
+	err      error
 }
 
-func (f fakeResolver) ResolveSpace(context.Context, string) (fileview.SpaceLocation, error) {
-	return f.loc, f.err
+func (f *fakeResolver) ResolveSpace(_ context.Context, _, repoID string) (fileview.SpaceLocation, error) {
+	f.lastRepo = repoID
+	loc := f.loc
+	if repoID != "" {
+		loc.RepoID = repoID
+	}
+	return loc, f.err
 }
 
 type fakeDisk struct {
@@ -79,10 +85,11 @@ func TestListTreeRoutesSpaceAndCheckedOutToDiskWithIgnoreFolding(t *testing.T) {
 		},
 	}
 	git := &fakeGit{}
-	svc := New(Deps{Resolver: fakeResolver{loc: sampleLocation()}, Disk: disk, Git: git})
+	resolver := &fakeResolver{loc: sampleLocation()}
+	svc := New(Deps{Resolver: resolver, Disk: disk, Git: git})
 
 	// 1. Space root 默认折叠 node_modules，保留 worktrees。
-	tree, err := svc.ListTree(context.Background(), "sp1", fileview.ScopeSpace, "", "", false)
+	tree, err := svc.ListTree(context.Background(), "sp1", "", fileview.ScopeSpace, "", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,12 +100,12 @@ func TestListTreeRoutesSpaceAndCheckedOutToDiskWithIgnoreFolding(t *testing.T) {
 		t.Fatalf("空间根目录条目不对：%+v", tree.Entries)
 	}
 
-	// 2. includeIgnored=true 显示全部并标记 ignored。
-	shown, err := svc.ListTree(context.Background(), "sp1", fileview.ScopeTarget, "feat/live", "src", true)
+	// 2. includeIgnored=true 显示全部并标记 ignored，并透传子仓库 ID。
+	shown, err := svc.ListTree(context.Background(), "sp1", "app", fileview.ScopeTarget, "feat/live", "src", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if shown.Source != fileview.SourceDisk || disk.lastRoot != "/dev-space/worktrees/feat-live" || disk.lastPath != "src" {
+	if shown.Source != fileview.SourceDisk || shown.Repo != "app" || resolver.lastRepo != "app" || disk.lastRoot != "/dev-space/worktrees/feat-live" || disk.lastPath != "src" {
 		t.Fatalf("已检出工作树路由不对：%+v root=%q path=%q", shown, disk.lastRoot, disk.lastPath)
 	}
 	if shown.HiddenIgnoredCount != 0 || len(shown.Entries) != 3 || !shown.Entries[0].Ignored {
@@ -123,24 +130,24 @@ func TestListTreeAndReadFileRouteUncheckedBranchToGitSnapshot(t *testing.T) {
 			Content:   fileview.Content{Kind: fileview.ContentText, Text: "module\n", Size: 7},
 		},
 	}
-	svc := New(Deps{Resolver: fakeResolver{loc: sampleLocation()}, Disk: disk, Git: git})
+	svc := New(Deps{Resolver: &fakeResolver{loc: sampleLocation()}, Disk: disk, Git: git})
 
-	tree, err := svc.ListTree(context.Background(), "sp1", fileview.ScopeTarget, "release/v1", "", false)
+	tree, err := svc.ListTree(context.Background(), "sp1", "app", fileview.ScopeTarget, "release/v1", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tree.Source != fileview.SourceGit || tree.Commit != strings.Repeat("c", 40) || tree.HiddenIgnoredCount != 1 {
+	if tree.Source != fileview.SourceGit || tree.Repo != "app" || tree.Commit != strings.Repeat("c", 40) || tree.HiddenIgnoredCount != 1 {
 		t.Fatalf("未检出分支目录结果不对：%+v", tree)
 	}
 	if git.lastWorktree != "/dev-space/app" || git.lastCommit != strings.Repeat("c", 40) {
 		t.Fatalf("Git 读取器参数不对：wt=%q commit=%q", git.lastWorktree, git.lastCommit)
 	}
 
-	preview, err := svc.ReadFile(context.Background(), "sp1", fileview.ScopeTarget, "release/v1", "go.mod")
+	preview, err := svc.ReadFile(context.Background(), "sp1", "app", fileview.ScopeTarget, "release/v1", "go.mod")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if preview.Source != fileview.SourceGit || preview.Target != "release/v1" || preview.Commit != strings.Repeat("c", 40) || preview.Content.Text != "module\n" {
+	if preview.Source != fileview.SourceGit || preview.Repo != "app" || preview.Target != "release/v1" || preview.Commit != strings.Repeat("c", 40) || preview.Content.Text != "module\n" {
 		t.Fatalf("未检出分支文件预览不对：%+v", preview)
 	}
 	if disk.lastRoot != "" {
@@ -149,33 +156,33 @@ func TestListTreeAndReadFileRouteUncheckedBranchToGitSnapshot(t *testing.T) {
 }
 
 func TestErrorsOnInvalidScopePathEmptyRefBrokenWorktreeAndMissingTarget(t *testing.T) {
-	svc := New(Deps{Resolver: fakeResolver{loc: sampleLocation()}, Disk: &fakeDisk{}, Git: &fakeGit{}})
+	svc := New(Deps{Resolver: &fakeResolver{loc: sampleLocation()}, Disk: &fakeDisk{}, Git: &fakeGit{}})
 	ctx := context.Background()
 
-	if _, err := svc.ListTree(ctx, "sp1", fileview.ScopeSpace, "main", "", false); err == nil {
+	if _, err := svc.ListTree(ctx, "sp1", "", fileview.ScopeSpace, "main", "", false); err == nil {
 		t.Error("scope=space 带 target 应报错")
 	}
-	if _, err := svc.ListTree(ctx, "sp1", fileview.ScopeTarget, "", "", false); err == nil {
+	if _, err := svc.ListTree(ctx, "sp1", "", fileview.ScopeTarget, "", "", false); err == nil {
 		t.Error("scope=target 缺少 target 应报错")
 	}
-	if _, err := svc.ReadFile(ctx, "sp1", fileview.ScopeSpace, "", ""); err == nil {
+	if _, err := svc.ReadFile(ctx, "sp1", "", fileview.ScopeSpace, "", ""); err == nil {
 		t.Error("ReadFile 空路径应报错")
 	}
-	if _, err := svc.ListTree(ctx, "sp1", fileview.ScopeSpace, "", "../escape", false); err == nil {
+	if _, err := svc.ListTree(ctx, "sp1", "", fileview.ScopeSpace, "", "../escape", false); err == nil {
 		t.Error("越界路径应报错")
 	}
-	if _, err := svc.ListTree(ctx, "sp1", fileview.ScopeTarget, "no-such", "", false); err == nil || !strings.Contains(err.Error(), "不存在") {
+	if _, err := svc.ListTree(ctx, "sp1", "", fileview.ScopeTarget, "no-such", "", false); err == nil || !strings.Contains(err.Error(), "不存在") {
 		t.Errorf("不存在的目标应明确报错：%v", err)
 	}
-	if _, err := svc.ListTree(ctx, "sp1", fileview.ScopeTarget, "empty-ref", "", false); err == nil || !strings.Contains(err.Error(), "尚无提交") {
+	if _, err := svc.ListTree(ctx, "sp1", "", fileview.ScopeTarget, "empty-ref", "", false); err == nil || !strings.Contains(err.Error(), "尚无提交") {
 		t.Errorf("无提交的未检出分支应明确报错：%v", err)
 	}
-	if _, err := svc.ReadFile(ctx, "sp1", fileview.ScopeTarget, "broken-wt", "a.txt"); err == nil || !strings.Contains(err.Error(), "工作树不存在") {
+	if _, err := svc.ReadFile(ctx, "sp1", "", fileview.ScopeTarget, "broken-wt", "a.txt"); err == nil || !strings.Contains(err.Error(), "工作树不存在") {
 		t.Errorf("异常工作树应明确报错：%v", err)
 	}
 
-	failSvc := New(Deps{Resolver: fakeResolver{err: errors.New("未登记")}, Disk: &fakeDisk{}, Git: &fakeGit{}})
-	if _, err := failSvc.ListTree(ctx, "bad", fileview.ScopeSpace, "", "", false); err == nil {
+	failSvc := New(Deps{Resolver: &fakeResolver{err: errors.New("未登记")}, Disk: &fakeDisk{}, Git: &fakeGit{}})
+	if _, err := failSvc.ListTree(ctx, "bad", "", fileview.ScopeSpace, "", "", false); err == nil {
 		t.Error("Resolver 错误应向上透传")
 	}
 }

@@ -65,8 +65,8 @@ void test('spaceName 取路径最后一段且不残留分隔符', () => {
 })
 
 void test('spaceKindLabel 对已知形态与任意字符串都有确定结果', () => {
-  const kinds = ['dev-space', 'repo', 'folder'] as const
-  const labels: Record<SpaceKind, string> = { 'dev-space': '开发空间', repo: 'Git 仓库', folder: '文件夹' }
+  const kinds = ['multi-repo', 'repo', 'folder'] as const
+  const labels: Record<SpaceKind, string> = { 'multi-repo': '多仓库目录', repo: 'Git 仓库', folder: '文件夹' }
   for (const kind of kinds) assert.notEqual(spaceKindLabel(kind), '')
 
   fc.assert(

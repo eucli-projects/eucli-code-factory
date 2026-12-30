@@ -25,7 +25,7 @@ const spacesArb = fc
         fc.record({
           id: fc.constant(`space-${n}`),
           root: fc.stringMatching(/^[a-zA-Z0-9_-]{1,12}$/).map(name => `E:\\repos\\${name}-${n}`),
-          kind: fc.constantFrom<'dev-space' | 'repo' | 'folder'>('dev-space', 'repo', 'folder'),
+          kind: fc.constantFrom<'multi-repo' | 'repo' | 'folder'>('multi-repo', 'repo', 'folder'),
           modifiedAt: fc.option(fc.integer({ min: 1_000_000, max: 2_000_000_000_000 }), { nil: undefined }),
         }),
       ),

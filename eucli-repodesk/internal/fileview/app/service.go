@@ -10,9 +10,9 @@ import (
 	fileview "eucli-repodesk/internal/fileview/domain"
 )
 
-// TargetResolver 解析已登记空间根目录、主仓库路径以及全部工作树与本地分支目标。
+// TargetResolver 解析已登记根目录以及选定子仓库的主仓库路径与全部工作树/本地分支目标。
 type TargetResolver interface {
-	ResolveSpace(ctx context.Context, spaceID string) (fileview.SpaceLocation, error)
+	ResolveSpace(ctx context.Context, spaceID, repoID string) (fileview.SpaceLocation, error)
 }
 
 // DiskReader 以严格目录隔离方式读取磁盘目录和文件。
@@ -68,6 +68,7 @@ func (s *Service) Close() {
 func (s *Service) Changes(
 	ctx context.Context,
 	spaceID string,
+	repoID string,
 	scope fileview.Scope,
 	targetName string,
 	since uint64,
@@ -75,20 +76,21 @@ func (s *Service) Changes(
 	if s.watches == nil {
 		return 0, fmt.Errorf("文件视图未启用目录监听")
 	}
-	src, err := s.resolveSource(ctx, spaceID, scope, targetName)
+	src, err := s.resolveSource(ctx, spaceID, repoID, scope, targetName)
 	if err != nil {
 		return 0, err
 	}
 	if src.kind != fileview.SourceDisk {
 		return 0, fmt.Errorf("仅磁盘实时视图支持目录变化监听")
 	}
-	return s.watches.poll(ctx, fileWatchKey{space: spaceID, scope: scope, target: src.targetName}, src.rootDir, since)
+	return s.watches.poll(ctx, fileWatchKey{space: spaceID, repo: src.repoID, scope: scope, target: src.targetName}, src.rootDir, since)
 }
 
 // ListTree 列举指定范围下 relPath 目录的直接子项，按 includeIgnored 控制是否折叠常见忽略构建目录。
 func (s *Service) ListTree(
 	ctx context.Context,
 	spaceID string,
+	repoID string,
 	scope fileview.Scope,
 	targetName string,
 	relPath string,
@@ -98,7 +100,7 @@ func (s *Service) ListTree(
 	if err != nil {
 		return fileview.TreeListing{}, err
 	}
-	src, err := s.resolveSource(ctx, spaceID, scope, targetName)
+	src, err := s.resolveSource(ctx, spaceID, repoID, scope, targetName)
 	if err != nil {
 		return fileview.TreeListing{}, err
 	}
@@ -117,6 +119,7 @@ func (s *Service) ListTree(
 	entries, hiddenCount := fileview.FilterAndSortEntries(rawEntries, includeIgnored)
 	return fileview.TreeListing{
 		Scope:              scope,
+		Repo:               src.repoID,
 		Target:             src.targetName,
 		Source:             src.kind,
 		Commit:             src.commit,
@@ -131,6 +134,7 @@ func (s *Service) ListTree(
 func (s *Service) ReadFile(
 	ctx context.Context,
 	spaceID string,
+	repoID string,
 	scope fileview.Scope,
 	targetName string,
 	relPath string,
@@ -139,7 +143,7 @@ func (s *Service) ReadFile(
 	if err != nil {
 		return fileview.FilePreview{}, err
 	}
-	src, err := s.resolveSource(ctx, spaceID, scope, targetName)
+	src, err := s.resolveSource(ctx, spaceID, repoID, scope, targetName)
 	if err != nil {
 		return fileview.FilePreview{}, err
 	}
@@ -156,6 +160,7 @@ func (s *Service) ReadFile(
 	}
 
 	preview.Scope = scope
+	preview.Repo = src.repoID
 	preview.Target = src.targetName
 	preview.Source = src.kind
 	preview.Commit = src.commit
@@ -185,7 +190,7 @@ func (s *Service) WriteFile(
 	if err := fileview.ValidateSavePrecondition(req.ExpectedHash, req.Force); err != nil {
 		return fileview.SaveOutcome{}, err
 	}
-	src, err := s.resolveSource(ctx, spaceID, req.Scope, req.Target)
+	src, err := s.resolveSource(ctx, spaceID, req.Repo, req.Scope, req.Target)
 	if err != nil {
 		return fileview.SaveOutcome{}, err
 	}
@@ -198,6 +203,7 @@ func (s *Service) WriteFile(
 	}
 	if outcome.File != nil {
 		outcome.File.Scope = req.Scope
+		outcome.File.Repo = src.repoID
 		outcome.File.Target = src.targetName
 		outcome.File.Source = fileview.SourceDisk
 		outcome.File.Path = cleanedPath
@@ -217,6 +223,7 @@ func (s *Service) diskWriter() DiskWriter {
 
 type resolvedSource struct {
 	kind         fileview.SourceKind
+	repoID       string
 	targetName   string
 	rootDir      string
 	repoWorktree string
@@ -226,19 +233,24 @@ type resolvedSource struct {
 func (s *Service) resolveSource(
 	ctx context.Context,
 	spaceID string,
+	repoID string,
 	scope fileview.Scope,
 	targetName string,
 ) (resolvedSource, error) {
 	if err := fileview.ValidateScope(scope, targetName); err != nil {
 		return resolvedSource{}, err
 	}
-	loc, err := s.d.Resolver.ResolveSpace(ctx, spaceID)
+	lookupRepo := repoID
+	if scope == fileview.ScopeSpace {
+		lookupRepo = ""
+	}
+	loc, err := s.d.Resolver.ResolveSpace(ctx, spaceID, lookupRepo)
 	if err != nil {
 		return resolvedSource{}, err
 	}
 	if scope == fileview.ScopeSpace {
 		if loc.Root == "" {
-			return resolvedSource{}, fmt.Errorf("空间 %s 缺少根目录路径", spaceID)
+			return resolvedSource{}, fmt.Errorf("目录 %s 缺少根目录路径", spaceID)
 		}
 		return resolvedSource{kind: fileview.SourceDisk, rootDir: loc.Root}, nil
 	}
@@ -256,6 +268,7 @@ func (s *Service) resolveSource(
 		}
 		return resolvedSource{
 			kind:       fileview.SourceDisk,
+			repoID:     loc.RepoID,
 			targetName: target.Name,
 			rootDir:    target.Worktree,
 		}, nil
@@ -277,10 +290,11 @@ func (s *Service) resolveSource(
 		}
 	}
 	if repoWorktree == "" {
-		return resolvedSource{}, fmt.Errorf("空间 %s 缺少可用的主仓库目录，无法读取 Git 快照", spaceID)
+		return resolvedSource{}, fmt.Errorf("目录 %s 缺少可用的主仓库目录，无法读取 Git 快照", spaceID)
 	}
 	return resolvedSource{
 		kind:         fileview.SourceGit,
+		repoID:       loc.RepoID,
 		targetName:   target.Name,
 		repoWorktree: repoWorktree,
 		commit:       target.Head,

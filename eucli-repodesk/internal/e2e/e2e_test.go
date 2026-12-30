@@ -227,12 +227,12 @@ func (h *harness) waitReady() {
 	h.t.Fatalf("服务器没有就绪：%v", p)
 }
 
-// createDevSpace 构造不含 .eucli-dev-space 的标准 xxx-dev-space（带独立 management/.git 与工作树）。
-func (h *harness) createDevSpace(name string) (root, repo, wt string) {
+// createMultiRepoWorkspace 构造含两个独立子仓库（主项目带关联工作树，另一独立仓库 management）的普通父目录。
+func (h *harness) createMultiRepoWorkspace(name string) (root, repo, wt, mgmt string) {
 	h.t.Helper()
-	root = filepath.Join(h.base, name+"-dev-space")
+	root = filepath.Join(h.base, name+"-workspace")
 	repo = filepath.Join(root, name)
-	mgmt := filepath.Join(root, "management")
+	mgmt = filepath.Join(root, "management")
 	wt = filepath.Join(root, "worktrees", "feat-demo")
 	for _, d := range []string{repo, mgmt} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
@@ -250,7 +250,7 @@ func (h *harness) createDevSpace(name string) (root, repo, wt string) {
 	gitRun(h.t, mgmt, "init", "-q", "-b", "main")
 	gitRun(h.t, mgmt, "add", ".")
 	gitRun(h.t, mgmt, "commit", "-q", "-m", "mgmt init")
-	return root, repo, wt
+	return root, repo, wt, mgmt
 }
 
 // createOrdinaryRepo 构造一个普通本地 Git 仓库，带一条额外未检出本地分支与一个外部关联工作树。
@@ -329,36 +329,47 @@ func (h *harness) head(worktree string) string {
 	return gitOut(h.t, worktree, "rev-parse", "HEAD")
 }
 
-// TestRegisterDevSpaceAndOrdinaryRepo 验证两种登记模式（无 .eucli-dev-space 的 dev-space 与普通本地仓库）、
-// 全部工作树与本地分支读取、CLI 只读 Git 查询与取消登记。
-func TestRegisterDevSpaceAndOrdinaryRepo(t *testing.T) {
+// TestRegisterMultiRepoAndOrdinaryRepo 验证多仓库父目录自动扫描（按共同 .git 源去重工作树）、
+// 普通本地 Git 仓库、全部工作树与本地分支读取、CLI 按子仓库查询与取消登记。
+func TestRegisterMultiRepoAndOrdinaryRepo(t *testing.T) {
 	h := newHarness(t)
-	wsRoot, _, wsWT := h.createDevSpace("demo")
+	wsRoot, _, wsWT, wsMgmt := h.createMultiRepoWorkspace("demo")
 	plainRepo, plainWT := h.createOrdinaryRepo("plain")
 
-	// 1. 登记无 .eucli-dev-space 的 dev-space。
+	// 1. 登记含多个独立子仓库的普通父目录。
 	regWS := h.succeeded(h.base, "space", "register", wsRoot)
-	if regWS["kind"] != "dev-space" {
-		t.Fatalf("应识别为 dev-space：%v", regWS)
-	}
-	if _, err := os.Stat(filepath.Join(wsRoot, ".eucli-dev-space")); !os.IsNotExist(err) {
-		t.Fatal("登记过程绝不能创建 .eucli-dev-space")
+	if regWS["kind"] != "multi-repo" || regWS["repoCount"] != float64(2) {
+		t.Fatalf("应自动发现 2 个独立仓库并归类为 multi-repo：%v", regWS)
 	}
 
 	// 2. 登记普通本地 Git 仓库。
 	regPlain := h.succeeded(h.base, "space", "register", plainRepo)
-	if regPlain["kind"] != "repo" {
+	if regPlain["kind"] != "repo" || regPlain["repoCount"] != float64(1) {
 		t.Fatalf("应识别为 repo：%v", regPlain)
 	}
 
-	// 3. 在工作树内直接运行 status 与 git 子命令（由服务端自动 resolve）。
+	// 3. 在工作树内直接运行 status 与 git 子命令（由服务端自动 resolve 所属目录与子仓库）。
 	wsStatus := h.succeeded(wsWT, "status")
-	if wsStatus["kind"] != "dev-space" || wsStatus["mainBranch"] != "trunk" {
-		t.Fatalf("dev-space status 不对：%v", wsStatus)
+	if wsStatus["kind"] != "multi-repo" || wsStatus["mainBranch"] != "trunk" {
+		t.Fatalf("multi-repo status 不对：%v", wsStatus)
+	}
+	wsRepos := wsStatus["repos"].([]any)
+	if len(wsRepos) != 2 {
+		t.Fatalf("multi-repo status 应包含 2 个子仓库：%v", wsRepos)
 	}
 	wsBranches := wsStatus["branches"].([]any)
 	if len(wsBranches) != 3 {
-		t.Fatalf("dev-space 应包含主工作树、关联工作树与未检出分支（共 3 项）：%v", wsBranches)
+		t.Fatalf("主子仓库应包含主工作树、关联工作树与未检出分支（共 3 项）：%v", wsBranches)
+	}
+
+	// 在第二子仓库目录中运行 git targets 应自动定位到 management 子仓库；也支持显式 --repo。
+	mgmtTargetsAuto := h.succeeded(wsMgmt, "git", "targets")
+	if list := mgmtTargetsAuto["targets"].([]any); len(list) != 1 || list[0].(map[string]any)["name"] != "main" {
+		t.Fatalf("子仓库目录自动定位 git targets 不对：%v", mgmtTargetsAuto)
+	}
+	mgmtTargetsExplicit := h.succeeded(h.base, "git", "targets", "--space", regWS["id"].(string), "--repo", "management")
+	if list := mgmtTargetsExplicit["targets"].([]any); len(list) != 1 || list[0].(map[string]any)["name"] != "main" {
+		t.Fatalf("显式 --repo 查询 git targets 不对：%v", mgmtTargetsExplicit)
 	}
 
 	plainStatus := h.succeeded(plainWT, "status")
@@ -401,7 +412,7 @@ func TestRegisterDevSpaceAndOrdinaryRepo(t *testing.T) {
 // 在服务器重启加载时自动备份并平滑迁移至 v3，原有登记仓库继续完整可用。
 func TestMigrateLegacyServerData(t *testing.T) {
 	h := newHarness(t)
-	wsRoot, _, _ := h.createDevSpace("legacy")
+	wsRoot, _, _, _ := h.createMultiRepoWorkspace("legacy")
 	reg := h.succeeded(h.base, "space", "register", wsRoot)
 	spaceID := reg["id"].(string)
 
@@ -418,8 +429,8 @@ func TestMigrateLegacyServerData(t *testing.T) {
 	h.waitReady()
 
 	st := h.succeeded(h.base, "status", "--space", spaceID)
-	if st["id"] != spaceID || st["kind"] != "dev-space" {
-		t.Fatalf("迁移后既有登记仓库应平滑可读：%v", st)
+	if st["id"] != spaceID || st["kind"] != "multi-repo" {
+		t.Fatalf("迁移后既有登记目录应平滑可读：%v", st)
 	}
 	if raw := readText(t, filepath.Join(h.data, "server.toml")); !strings.Contains(raw, "format = 3") || strings.Contains(raw, "ports") {
 		t.Fatalf("server.toml 应已迁移至 format = 3 且去掉 ports：%s", raw)

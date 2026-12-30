@@ -1,5 +1,5 @@
 import * as React from 'react'
-import type { Status } from '../../api/types.ts'
+import type { RepoStatus, Status } from '../../api/types.ts'
 import type { SpaceTab } from '../../app/route.ts'
 import { spaceKindLabel, spaceName } from '../../format.ts'
 import { Badge } from '../../ui/Badge.tsx'
@@ -38,7 +38,11 @@ export function SpaceSidebarHeader(props: SpaceSidebarHeaderProps): JSX.Element 
           <h1 className="cc-space-sidebar__title" title={status?.root ?? name}>
             {name}
           </h1>
-          {kind ? <Badge tone={kind === 'dev-space' ? 'ok' : 'neutral'}>{spaceKindLabel(kind)}</Badge> : null}
+          {kind ? (
+            <Badge tone={kind === 'multi-repo' ? 'ok' : 'neutral'}>
+              {spaceKindLabel(kind, status?.repos.length)}
+            </Badge>
+          ) : null}
         </div>
       </div>
       <Tabs
@@ -48,6 +52,32 @@ export function SpaceSidebarHeader(props: SpaceSidebarHeaderProps): JSX.Element 
         onChange={id => onTabChange(id as SpaceTab)}
       />
     </div>
+  )
+}
+
+/** SubRepoPicker 在多仓库目录的 Git / 分支侧边栏顶部提供子仓库下拉切换（单仓库或文件夹时自动隐藏）。 */
+export function SubRepoPicker(props: {
+  repos: RepoStatus[]
+  activeRepoId: string
+  onSelectRepo: (repoId: string) => void
+}): JSX.Element | null {
+  const { repos, activeRepoId, onSelectRepo } = props
+  if (repos.length <= 1) return null
+  return (
+    <label className="cc-git__picker">
+      <span>子仓库（{repos.length}）</span>
+      <select
+        aria-label="选择子仓库"
+        value={activeRepoId}
+        onChange={event => onSelectRepo(event.target.value)}
+      >
+        {repos.map(repo => (
+          <option key={repo.id} value={repo.id}>
+            {repo.name}（{repo.branches.length}）
+          </option>
+        ))}
+      </select>
+    </label>
   )
 }
 

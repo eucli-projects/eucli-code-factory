@@ -8,12 +8,14 @@ import (
 
 func TestFileViewMethodsForwardRequestsAndValidateParams(t *testing.T) {
 	f := newFakeServer(t)
-	const treeBody = `{"scope":"target","target":"main","source":"disk","path":"src","includeIgnored":true,"hiddenIgnoredCount":0,"entries":[]}`
+	const treeBody = `{"scope":"target","repo":"sub/app","target":"main","source":"disk","path":"src","includeIgnored":true,"hiddenIgnoredCount":0,"entries":[]}`
 	const contentBody = `{"scope":"space","source":"disk","path":"README.md","entryKind":"file","size":5,"content":{"kind":"text","text":"hello","size":5}}`
 	const changesBody = `{"version":7}`
+	const targetsBody = `{"targets":[]}`
 	f.handle("/v1/spaces/sp1/files/tree", http.StatusOK, treeBody)
 	f.handle("/v1/spaces/sp1/files/content", http.StatusOK, contentBody)
 	f.handle("/v1/spaces/sp1/files/changes", http.StatusOK, changesBody)
+	f.handle("/v1/spaces/sp1/gitview/targets", http.StatusOK, targetsBody)
 
 	s := newTestService(t)
 	saveConn(t, s, f.srv.URL, "secretkey1234")
@@ -21,6 +23,7 @@ func TestFileViewMethodsForwardRequestsAndValidateParams(t *testing.T) {
 	include := true
 	treeRes, err := callJSON(t, s, "files.tree", filesTreeParams{
 		Space:          "sp1",
+		Repo:           "sub/app",
 		Scope:          "target",
 		Target:         "main",
 		Path:           "src",
@@ -33,11 +36,18 @@ func TestFileViewMethodsForwardRequestsAndValidateParams(t *testing.T) {
 	if req.Method != http.MethodGet || req.Path != "/v1/spaces/sp1/files/tree" {
 		t.Fatalf("files.tree 路径不对：%s %s", req.Method, req.Path)
 	}
-	if req.Query.Get("scope") != "target" || req.Query.Get("target") != "main" || req.Query.Get("path") != "src" || req.Query.Get("includeIgnored") != "true" {
+	if req.Query.Get("repo") != "sub/app" || req.Query.Get("scope") != "target" || req.Query.Get("target") != "main" || req.Query.Get("path") != "src" || req.Query.Get("includeIgnored") != "true" {
 		t.Fatalf("files.tree 查询参数不对：%v", req.Query)
 	}
 	if !sameJSON(t, treeRes, treeBody) {
 		t.Fatalf("files.tree 返回体不对：%s", treeRes)
+	}
+
+	if _, err := callJSON(t, s, "gitview.targets", gitViewRepoParams{Space: "sp1", Repo: "sub/app"}); err != nil {
+		t.Fatal(err)
+	}
+	if req := f.last(t); req.Path != "/v1/spaces/sp1/gitview/targets" || req.Query.Get("repo") != "sub/app" {
+		t.Fatalf("gitview.targets 应透传 repo 参数：%s %v", req.Path, req.Query)
 	}
 
 	contentRes, err := callJSON(t, s, "files.content", filesContentParams{

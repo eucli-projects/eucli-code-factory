@@ -29,6 +29,7 @@ export type Selection = {
 
 export type HistoryPanelProps = {
   space: string
+  repo?: string
   target: string
   version: number
   selection: Selection
@@ -45,7 +46,7 @@ const PAGE = 60
  * 这样一次改上千个文件时，左侧再长也只是列表，右侧始终只画一个。
  */
 export function HistoryPanel(props: HistoryPanelProps): JSX.Element {
-  const { space, target, version, selection, onSelect } = props
+  const { space, repo, target, version, selection, onSelect } = props
   const call = useCall()
   const [limit, setLimit] = React.useState(PAGE)
   const [expanded, setExpanded] = React.useState<string>('')
@@ -54,11 +55,11 @@ export function HistoryPanel(props: HistoryPanelProps): JSX.Element {
   React.useEffect(() => {
     setLimit(PAGE)
     setExpanded('')
-  }, [space, target])
+  }, [space, repo, target])
 
   const page = useGitData<CommitPage>(
-    () => call('gitview.log', { space, target, limit }),
-    [space, target, version, limit].join('|'),
+    () => call('gitview.log', { space, repo, target, limit }),
+    [space, repo ?? '', target, version, limit].join('|'),
   )
 
   if (page.error) return <ErrorBanner error={page.error} onRetry={page.refresh} />
@@ -95,6 +96,7 @@ export function HistoryPanel(props: HistoryPanelProps): JSX.Element {
               {open ? (
                 <CommitFiles
                   space={space}
+                  repo={repo}
                   commit={commit.id}
                   selectedFile={selection.commit === commit.id ? selection.file : ''}
                   onSelectFile={file => onSelect({ commit: commit.id, file })}
@@ -116,15 +118,16 @@ export function HistoryPanel(props: HistoryPanelProps): JSX.Element {
 /** CommitFiles 列出这次提交改动的文件，一行一个；点一行就选中它。 */
 function CommitFiles(props: {
   space: string
+  repo?: string
   commit: string
   selectedFile: string
   onSelectFile: (path: string) => void
 }): JSX.Element {
-  const { space, commit, selectedFile, onSelectFile } = props
+  const { space, repo, commit, selectedFile, onSelectFile } = props
   const call = useCall()
   const detail = useGitData(
-    () => call('gitview.commit', { space, commit }),
-    [space, commit].join('|'),
+    () => call('gitview.commit', { space, repo, commit }),
+    [space, repo ?? '', commit].join('|'),
   )
 
   if (detail.error) return <p className="cc-git-history__files-error">{detail.error.message}</p>
@@ -162,6 +165,7 @@ function CommitFiles(props: {
 
 export type CommitDetailPanelProps = {
   space: string
+  repo?: string
   target: string
   commit: string
   /** 只显示这一个文件；为空时只显示提交概要。 */
@@ -175,11 +179,11 @@ export type CommitDetailPanelProps = {
  * 不会因为文件多而变慢，也不会出现一屏几十个 diff 看不清边界。
  */
 export function CommitDetailPanel(props: CommitDetailPanelProps): JSX.Element {
-  const { space, target, commit, file } = props
+  const { space, repo, target, commit, file } = props
   const call = useCall()
   const detail = useGitData(
-    () => call('gitview.commit', { space, commit }),
-    [space, commit].join('|'),
+    () => call('gitview.commit', { space, repo, commit }),
+    [space, repo ?? '', commit].join('|'),
     commit !== '',
   )
 
@@ -194,7 +198,7 @@ export function CommitDetailPanel(props: CommitDetailPanelProps): JSX.Element {
       <CommitBrief detail={d} />
       <div className="cc-git-commit-detail__files">
         {chosen ? (
-          <SingleFileDiff space={space} target={target} commit={d.id} change={chosen} />
+          <SingleFileDiff space={space} repo={repo} target={target} commit={d.id} change={chosen} />
         ) : (
           <p className="cc-muted">左侧选一个文件，这里显示它的改动。</p>
         )}
@@ -206,14 +210,15 @@ export function CommitDetailPanel(props: CommitDetailPanelProps): JSX.Element {
 /** SingleFileDiff 取一个文件的内容并渲染它的 diff。 */
 function SingleFileDiff(props: {
   space: string
+  repo?: string
   target: string
   commit: string
   change: GitFileChange
 }): JSX.Element {
-  const { space, target, commit, change } = props
+  const { space, repo, target, commit, change } = props
   // 只有这一个文件：取内容与渲染都只针对它。
   const files = React.useMemo(() => [change], [change])
-  const contents = useFileContents(space, 'commit', target, commit, files)
+  const contents = useFileContents(space, repo, 'commit', target, commit, files)
   return <FileDiffList changes={files} contents={contents.entries} loading={contents.loading} />
 }
 

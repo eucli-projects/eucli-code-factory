@@ -11,19 +11,16 @@ import (
 	space "eucli-repodesk/internal/space/domain"
 )
 
-type fakeLayout struct {
-	layouts map[string]struct {
-		kind     space.Kind
-		repoRoot string
-	}
+type fakeDiscoverer struct {
+	repos map[string][]space.DiscoveredRepo
 }
 
-func (f *fakeLayout) InspectLayout(root string) (space.Kind, string, error) {
-	entry, ok := f.layouts[space.PathKey(root)]
+func (f *fakeDiscoverer) DiscoverRepos(root string) ([]space.DiscoveredRepo, error) {
+	list, ok := f.repos[space.PathKey(root)]
 	if !ok {
-		return "", "", fmt.Errorf("未找到布局 %s", root)
+		return nil, fmt.Errorf("无法访问目录 %s", root)
 	}
-	return entry.kind, entry.repoRoot, nil
+	return list, nil
 }
 
 type fakeGit struct {
@@ -59,42 +56,41 @@ func (m *memDir) SaveSpaces(list []space.Registration) error {
 	return nil
 }
 
-func newTestService(t *testing.T) (*Service, *fakeLayout, *fakeGit, *memDir) {
+func newTestService(t *testing.T) (*Service, *fakeDiscoverer, *fakeGit, *memDir) {
 	t.Helper()
 	seq := 0
-	layout := &fakeLayout{layouts: map[string]struct {
-		kind     space.Kind
-		repoRoot string
-	}{}}
+	discoverer := &fakeDiscoverer{repos: map[string][]space.DiscoveredRepo{}}
 	git := &fakeGit{
 		worktrees: map[string][]space.WorktreeInfo{},
 		locals:    map[string]map[string]string{},
 	}
 	dir := &memDir{}
 	svc := New(Deps{
-		Inspector: layout,
-		Git:       git,
-		Directory: dir,
+		Discoverer: discoverer,
+		Git:        git,
+		Directory:  dir,
 		NewID: func() (space.ID, error) {
 			seq++
 			return space.ID(fmt.Sprintf("%016x", seq)), nil
 		},
 		Canonical: func(p string) (string, error) { return filepath.Clean(p), nil },
 	})
-	return svc, layout, git, dir
+	return svc, discoverer, git, dir
 }
 
-func TestRegisterIdempotentStatusResolveAndUnregister(t *testing.T) {
+func TestRegisterIdempotentMultiRepoStatusResolveAndUnregister(t *testing.T) {
 	ctx := context.Background()
-	svc, layout, git, _ := newTestService(t)
+	svc, disc, git, _ := newTestService(t)
 
-	wsRoot := filepath.Join(t.TempDir(), "demo-dev-space")
+	// 多仓库工作区（含两个独立子仓库：demo 带关联工作树，management 单主工作树）。
+	wsRoot := filepath.Join(t.TempDir(), "multi-ws")
 	wsRepo := filepath.Join(wsRoot, "demo")
+	wsMgmt := filepath.Join(wsRoot, "management")
 	wsWT := filepath.Join(wsRoot, "worktrees", "feat-a")
-	layout.layouts[space.PathKey(wsRoot)] = struct {
-		kind     space.Kind
-		repoRoot string
-	}{kind: space.KindDevSpace, repoRoot: wsRepo}
+	disc.repos[space.PathKey(wsRoot)] = []space.DiscoveredRepo{
+		{ID: "demo", Name: "demo", Root: wsRepo},
+		{ID: "management", Name: "management", Root: wsMgmt},
+	}
 
 	sha1 := strings.Repeat("1", 40)
 	sha2 := strings.Repeat("2", 40)
@@ -108,14 +104,17 @@ func TestRegisterIdempotentStatusResolveAndUnregister(t *testing.T) {
 		"feat/a": sha2,
 		"fix/b":  sha3,
 	}
+	git.worktrees[space.PathKey(wsMgmt)] = []space.WorktreeInfo{
+		{Path: wsMgmt, Main: true, Branch: "docs", Head: sha3, Exists: true},
+	}
+	git.locals[space.PathKey(wsMgmt)] = map[string]string{"docs": sha3}
 
 	// 普通仓库（含一个外部工作树）。
 	plainRoot := filepath.Join(t.TempDir(), "plain-repo")
 	plainWT := filepath.Join(t.TempDir(), "plain-repo-wt")
-	layout.layouts[space.PathKey(plainRoot)] = struct {
-		kind     space.Kind
-		repoRoot string
-	}{kind: space.KindRepo, repoRoot: plainRoot}
+	disc.repos[space.PathKey(plainRoot)] = []space.DiscoveredRepo{
+		{ID: ".", Name: "plain-repo", Root: plainRoot},
+	}
 	git.worktrees[space.PathKey(plainRoot)] = []space.WorktreeInfo{
 		{Path: plainRoot, Main: true, Branch: "master", Head: sha1, Exists: true},
 		{Path: plainWT, Main: false, Branch: "hotfix", Head: sha2, Exists: true},
@@ -127,10 +126,10 @@ func TestRegisterIdempotentStatusResolveAndUnregister(t *testing.T) {
 		t.Fatal("相对路径应当被拒绝")
 	}
 
-	// 登记 dev-space，再次登记同一路径应幂等返回相同 ID。
+	// 登记多仓库目录，再次登记同一路径应幂等返回相同 ID。
 	reg1, err := svc.Register(wsRoot)
-	if err != nil || reg1.Kind != space.KindDevSpace {
-		t.Fatalf("登记 dev-space 失败：%+v, %v", reg1, err)
+	if err != nil || reg1.Kind != space.KindMultiRepo || reg1.RepoCount != 2 {
+		t.Fatalf("登记多仓库目录失败：%+v, %v", reg1, err)
 	}
 	reg1Again, err := svc.Register(wsRoot)
 	if err != nil || reg1Again.ID != reg1.ID {
@@ -139,7 +138,7 @@ func TestRegisterIdempotentStatusResolveAndUnregister(t *testing.T) {
 
 	// 登记普通本地 Git 仓库。
 	reg2, err := svc.Register(plainRoot)
-	if err != nil || reg2.Kind != space.KindRepo {
+	if err != nil || reg2.Kind != space.KindRepo || reg2.RepoCount != 1 {
 		t.Fatalf("登记普通仓库失败：%+v, %v", reg2, err)
 	}
 
@@ -148,22 +147,39 @@ func TestRegisterIdempotentStatusResolveAndUnregister(t *testing.T) {
 		t.Fatalf("List 数量不对：%+v, %v", list, err)
 	}
 
-	// Status 应包含主工作树、关联工作树与未检出的本地分支。
+	// Status 应返回全部子仓库各自的状态，并默认填充首个子仓库的便捷汇总字段。
 	st, err := svc.Status(ctx, reg1.ID)
 	if err != nil {
 		t.Fatalf("Status 失败：%v", err)
 	}
-	if st.Kind != space.KindDevSpace || st.MainBranch != "main" || st.MainCommit != sha1 || len(st.Branches) != 3 {
+	if st.Kind != space.KindMultiRepo || len(st.Repos) != 2 || st.MainBranch != "main" || st.MainCommit != sha1 || len(st.Branches) != 3 {
 		t.Fatalf("Status 不对：%+v", st)
 	}
+	if st.Repos[1].ID != "management" || st.Repos[1].MainBranch != "docs" || len(st.Repos[1].Branches) != 1 {
+		t.Fatalf("第二个子仓库 Status 不对：%+v", st.Repos[1])
+	}
 
-	// Resolve 覆盖 dev-space 内部与普通仓库外部工作树。
+	// Targets / FileTargets 按 repoID 精确路由至对应子仓库。
+	mgmtTargets, err := svc.Targets(ctx, reg1.ID, "management")
+	if err != nil || len(mgmtTargets) != 1 || mgmtTargets[0].Name != "docs" {
+		t.Fatalf("Targets(management) 不对：%+v, %v", mgmtTargets, err)
+	}
+	fileSet, err := svc.FileTargets(ctx, reg1.ID, "management")
+	if err != nil || fileSet.RepoID != "management" || fileSet.RepoRoot != wsMgmt || len(fileSet.Targets) != 1 {
+		t.Fatalf("FileTargets(management) 不对：%+v, %v", fileSet, err)
+	}
+
+	// Resolve 覆盖多仓库内部子仓库/工作树与普通仓库外部工作树，并返回所在子仓库 ID。
 	locWT, err := svc.Resolve(ctx, filepath.Join(wsWT, "sub"))
-	if err != nil || locWT.Registration.ID != reg1.ID || locWT.Area != AreaBranch || locWT.Branch != "feat/a" {
-		t.Fatalf("Resolve dev-space 工作树不对：%+v, %v", locWT, err)
+	if err != nil || locWT.Registration.ID != reg1.ID || locWT.Area != AreaBranch || locWT.Repo != "demo" || locWT.Branch != "feat/a" {
+		t.Fatalf("Resolve 工作树不对：%+v, %v", locWT, err)
+	}
+	locMgmt, err := svc.Resolve(ctx, filepath.Join(wsMgmt, "notes"))
+	if err != nil || locMgmt.Registration.ID != reg1.ID || locMgmt.Area != AreaSourceRepo || locMgmt.Repo != "management" || locMgmt.Branch != "docs" {
+		t.Fatalf("Resolve 第二子仓库不对：%+v, %v", locMgmt, err)
 	}
 	locPlainExt, err := svc.Resolve(ctx, filepath.Join(plainWT, "src"))
-	if err != nil || locPlainExt.Registration.ID != reg2.ID || locPlainExt.Area != AreaBranch || locPlainExt.Branch != "hotfix" {
+	if err != nil || locPlainExt.Registration.ID != reg2.ID || locPlainExt.Area != AreaBranch || locPlainExt.Repo != "." || locPlainExt.Branch != "hotfix" {
 		t.Fatalf("Resolve 普通仓库外部工作树不对：%+v, %v", locPlainExt, err)
 	}
 
@@ -176,7 +192,7 @@ func TestRegisterIdempotentStatusResolveAndUnregister(t *testing.T) {
 	}
 
 	// 登记目录失效时 List 仍不崩溃，Open 返回可读错误。
-	delete(layout.layouts, space.PathKey(plainRoot))
+	delete(disc.repos, space.PathKey(plainRoot))
 	listAfter, err := svc.List()
 	if err != nil || len(listAfter) != 1 || listAfter[0].Kind != "" {
 		t.Fatalf("缺失目录时 List 不应失败：%+v, %v", listAfter, err)
@@ -189,14 +205,11 @@ func TestRegisterIdempotentStatusResolveAndUnregister(t *testing.T) {
 func TestListIncludesModTimeAndReorderPersistsOrder(t *testing.T) {
 	modTimes := map[string]int64{}
 	seq := 0
-	layout := &fakeLayout{layouts: map[string]struct {
-		kind     space.Kind
-		repoRoot string
-	}{}}
+	disc := &fakeDiscoverer{repos: map[string][]space.DiscoveredRepo{}}
 	dir := &memDir{}
 	svc := New(Deps{
-		Inspector: layout,
-		Directory: dir,
+		Discoverer: disc,
+		Directory:  dir,
 		NewID: func() (space.ID, error) {
 			seq++
 			return space.ID(fmt.Sprintf("%016x", seq)), nil
@@ -214,10 +227,7 @@ func TestListIncludesModTimeAndReorderPersistsOrder(t *testing.T) {
 	base := t.TempDir()
 	r1, r2, r3 := filepath.Join(base, "alpha"), filepath.Join(base, "beta"), filepath.Join(base, "gamma")
 	for _, r := range []string{r1, r2, r3} {
-		layout.layouts[space.PathKey(r)] = struct {
-			kind     space.Kind
-			repoRoot string
-		}{kind: space.KindRepo, repoRoot: r}
+		disc.repos[space.PathKey(r)] = []space.DiscoveredRepo{{ID: ".", Name: filepath.Base(r), Root: r}}
 	}
 	modTimes[space.PathKey(r1)] = 1700000001000
 	modTimes[space.PathKey(r2)] = 1700000002000
@@ -258,12 +268,9 @@ func TestListIncludesModTimeAndReorderPersistsOrder(t *testing.T) {
 }
 
 func TestSetAndClearSpaceIcon(t *testing.T) {
-	svc, layout, _, _ := newTestService(t)
+	svc, disc, _, _ := newTestService(t)
 	root := filepath.Join(t.TempDir(), "icon-repo")
-	layout.layouts[space.PathKey(root)] = struct {
-		kind     space.Kind
-		repoRoot string
-	}{kind: space.KindRepo, repoRoot: root}
+	disc.repos[space.PathKey(root)] = []space.DiscoveredRepo{{ID: ".", Name: "icon-repo", Root: root}}
 
 	reg, err := svc.Register(root)
 	if err != nil {
@@ -305,15 +312,12 @@ func TestSetAndClearSpaceIcon(t *testing.T) {
 }
 
 func TestPlainFolderLifecycleAndGitBoundary(t *testing.T) {
-	svc, layout, _, _ := newTestService(t)
+	svc, disc, _, _ := newTestService(t)
 	folder := filepath.Join(t.TempDir(), "plain-docs")
-	layout.layouts[space.PathKey(folder)] = struct {
-		kind     space.Kind
-		repoRoot string
-	}{kind: space.KindFolder, repoRoot: ""}
+	disc.repos[space.PathKey(folder)] = []space.DiscoveredRepo{}
 
 	reg, err := svc.Register(folder)
-	if err != nil || reg.Kind != space.KindFolder {
+	if err != nil || reg.Kind != space.KindFolder || reg.RepoCount != 0 {
 		t.Fatalf("普通文件夹登记失败：%+v, %v", reg, err)
 	}
 
@@ -321,11 +325,11 @@ func TestPlainFolderLifecycleAndGitBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatalf("普通文件夹 Status 不应依赖 Git 或报错：%v", err)
 	}
-	if st.Kind != space.KindFolder || st.RepoRoot != "" || st.MainBranch != "" || len(st.Branches) != 0 || len(st.Problems) != 0 {
+	if st.Kind != space.KindFolder || len(st.Repos) != 0 || st.RepoRoot != "" || st.MainBranch != "" || len(st.Branches) != 0 || len(st.Problems) != 0 {
 		t.Fatalf("普通文件夹 Status 字段不对：%+v", st)
 	}
 
-	if _, err := svc.Targets(context.Background(), reg.ID); err == nil || !strings.Contains(err.Error(), "普通文件夹") {
+	if _, err := svc.Targets(context.Background(), reg.ID, ""); err == nil || !strings.Contains(err.Error(), "普通文件夹") {
 		t.Fatalf("普通文件夹请求 Git Targets 必须明确报错：%v", err)
 	}
 

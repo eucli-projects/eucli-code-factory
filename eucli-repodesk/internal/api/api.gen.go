@@ -246,17 +246,17 @@ func (e LocationArea) Valid() bool {
 
 // Defines values for SpaceKind.
 const (
-	DevSpace SpaceKind = "dev-space"
-	Folder   SpaceKind = "folder"
-	Repo     SpaceKind = "repo"
+	Folder    SpaceKind = "folder"
+	MultiRepo SpaceKind = "multi-repo"
+	Repo      SpaceKind = "repo"
 )
 
 // Valid indicates whether the value is a known member of the SpaceKind enum.
 func (e SpaceKind) Valid() bool {
 	switch e {
-	case DevSpace:
-		return true
 	case Folder:
+		return true
+	case MultiRepo:
 		return true
 	case Repo:
 		return true
@@ -351,6 +351,9 @@ type FilePreview struct {
 	LinkTarget *string `json:"linkTarget,omitempty"`
 	Path       string  `json:"path"`
 
+	// Repo scope 为 target 时所属子仓库标识
+	Repo *string `json:"repo,omitempty"`
+
 	// Scope space 表示已登记根目录，target 表示仓库内的某个分支或工作树目标
 	Scope FileScope `json:"scope"`
 
@@ -411,6 +414,9 @@ type FileTree struct {
 
 	// Path 当前列举目录的规范相对路径（根目录为空串）
 	Path string `json:"path"`
+
+	// Repo scope 为 target 时所属子仓库标识
+	Repo *string `json:"repo,omitempty"`
 
 	// Scope space 表示已登记根目录，target 表示仓库内的某个分支或工作树目标
 	Scope FileScope `json:"scope"`
@@ -517,6 +523,9 @@ type GitFilesRequest struct {
 	// Items 要取内容的文件；一次不宜过多，调用方按批发送
 	Items []GitFilesItem `json:"items"`
 
+	// Repo 子仓库标识（多仓库目录内指定，单仓库目录可省略）
+	Repo *string `json:"repo,omitempty"`
+
 	// Side commit（第一个父提交 → 该提交）、staged（HEAD → 暂存区）或 unstaged（暂存区 → 工作树）
 	Side GitFilesRequestSide `json:"side"`
 
@@ -591,8 +600,11 @@ type Location struct {
 	Area LocationArea `json:"area"`
 
 	// Branch 所在工作树的分支名或目标名（若在工作树内）
-	Branch *string      `json:"branch,omitempty"`
-	Space  Registration `json:"space"`
+	Branch *string `json:"branch,omitempty"`
+
+	// Repo 所在 Git 仓库在已登记目录内的标识（根目录为 .，子目录为相对路径）
+	Repo  *string      `json:"repo,omitempty"`
+	Space Registration `json:"space"`
 }
 
 // LocationArea defines model for Location.Area.
@@ -617,17 +629,41 @@ type Registration struct {
 	IconSvg *string `json:"iconSvg,omitempty"`
 	Id      string  `json:"id"`
 
-	// Kind dev-space 表示 xxx-dev-space 多分支目录布局；repo 表示普通本地 Git 仓库；folder 表示不含 Git 仓库的普通本地文件夹
+	// Kind repo 表示含 1 个 Git 仓库的目录；multi-repo 表示包含多个独立 Git 仓库的工作区目录；folder 表示不含 Git 仓库的普通本地目录
 	Kind *SpaceKind `json:"kind,omitempty"`
 
 	// ModifiedAt 已登记根目录文件夹的最后修改时间（Unix 毫秒）；目录暂不可读时省略
 	ModifiedAt *int64 `json:"modifiedAt,omitempty"`
-	Root       string `json:"root"`
+
+	// RepoCount 自动扫描发现的独立 Git 仓库数量（0 为纯目录，1 为单仓库，>=2 为多仓库目录）
+	RepoCount *int   `json:"repoCount,omitempty"`
+	Root      string `json:"root"`
 }
 
 // ReorderSpacesRequest defines model for ReorderSpacesRequest.
 type ReorderSpacesRequest struct {
 	Ids []string `json:"ids"`
+}
+
+// RepoStatus defines model for RepoStatus.
+type RepoStatus struct {
+	Branches []BranchStatus `json:"branches"`
+
+	// Id 仓库在已登记目录内的唯一标识（根目录本身为 .，子目录为以 / 分隔的相对路径）
+	Id string `json:"id"`
+
+	// MainBranch 主工作树当前分支名（分离头指针时为目标名）
+	MainBranch string `json:"mainBranch"`
+
+	// MainCommit 主工作树当前 HEAD 提交号
+	MainCommit *string `json:"mainCommit,omitempty"`
+
+	// Name 仓库展示名称
+	Name     string   `json:"name"`
+	Problems []string `json:"problems"`
+
+	// Root 该仓库主工作树的绝对路径
+	Root string `json:"root"`
 }
 
 // SaveFileRequest defines model for SaveFileRequest.
@@ -644,6 +680,9 @@ type SaveFileRequest struct {
 	// Path 以 / 分隔的非空相对文件路径
 	Path string `json:"path"`
 
+	// Repo 子仓库标识（scope 为 target 且为多仓库目录时指定，单仓库可省略）
+	Repo *string `json:"repo,omitempty"`
+
 	// Scope space 表示已登记根目录，target 表示仓库内的某个分支或工作树目标
 	Scope FileScope `json:"scope"`
 
@@ -656,7 +695,7 @@ type SetSpaceIconRequest struct {
 	IconSvg string `json:"iconSvg"`
 }
 
-// SpaceKind dev-space 表示 xxx-dev-space 多分支目录布局；repo 表示普通本地 Git 仓库；folder 表示不含 Git 仓库的普通本地文件夹
+// SpaceKind repo 表示含 1 个 Git 仓库的目录；multi-repo 表示包含多个独立 Git 仓库的工作区目录；folder 表示不含 Git 仓库的普通本地目录
 type SpaceKind string
 
 // Status defines model for Status.
@@ -667,29 +706,38 @@ type Status struct {
 	IconSvg *string `json:"iconSvg,omitempty"`
 	Id      string  `json:"id"`
 
-	// Kind dev-space 表示 xxx-dev-space 多分支目录布局；repo 表示普通本地 Git 仓库；folder 表示不含 Git 仓库的普通本地文件夹
+	// Kind repo 表示含 1 个 Git 仓库的目录；multi-repo 表示包含多个独立 Git 仓库的工作区目录；folder 表示不含 Git 仓库的普通本地目录
 	Kind SpaceKind `json:"kind"`
 
-	// MainBranch 主工作树当前分支名（分离头指针时为目标名）；普通非 Git 文件夹时为空字符串
+	// MainBranch 默认（首个）仓库主工作树当前分支名；不含 Git 仓库时为空字符串
 	MainBranch string `json:"mainBranch"`
 
-	// MainCommit 主工作树当前 HEAD 提交号
+	// MainCommit 默认（首个）仓库主工作树当前 HEAD 提交号
 	MainCommit *string  `json:"mainCommit,omitempty"`
 	Problems   []string `json:"problems"`
 
-	// RepoRoot 主 Git 仓库工作树目录；普通非 Git 文件夹时为空字符串
+	// RepoRoot 默认（首个）Git 仓库主工作树目录；不含 Git 仓库时为空字符串
 	RepoRoot string `json:"repoRoot"`
-	Root     string `json:"root"`
+
+	// Repos 自动发现并按仓库源去重后的全部独立 Git 仓库状态
+	Repos []RepoStatus `json:"repos"`
+	Root  string       `json:"root"`
 }
 
 // GitTargetParam defines model for GitTargetParam.
 type GitTargetParam = string
+
+// RepoParam defines model for RepoParam.
+type RepoParam = string
 
 // SpaceID defines model for SpaceID.
 type SpaceID = string
 
 // SpaceFileChangesParams defines parameters for SpaceFileChanges.
 type SpaceFileChangesParams struct {
+	// Repo 子仓库标识（根目录本身为 .，子目录为相对路径；单仓库目录可省略）
+	Repo *RepoParam `form:"repo,omitempty" json:"repo,omitempty"`
+
 	// Scope space 表示已登记根目录，target 表示具体工作树目标
 	Scope FileScope `form:"scope" json:"scope"`
 
@@ -702,6 +750,9 @@ type SpaceFileChangesParams struct {
 
 // SpaceFileContentParams defines parameters for SpaceFileContent.
 type SpaceFileContentParams struct {
+	// Repo 子仓库标识（根目录本身为 .，子目录为相对路径；单仓库目录可省略）
+	Repo *RepoParam `form:"repo,omitempty" json:"repo,omitempty"`
+
 	// Scope space 表示已登记根目录，target 表示具体工作树或本地分支目标
 	Scope FileScope `form:"scope" json:"scope"`
 
@@ -714,6 +765,9 @@ type SpaceFileContentParams struct {
 
 // SpaceFileTreeParams defines parameters for SpaceFileTree.
 type SpaceFileTreeParams struct {
+	// Repo 子仓库标识（根目录本身为 .，子目录为相对路径；单仓库目录可省略）
+	Repo *RepoParam `form:"repo,omitempty" json:"repo,omitempty"`
+
 	// Scope space 表示已登记根目录，target 表示具体工作树或本地分支目标
 	Scope FileScope `form:"scope" json:"scope"`
 
@@ -729,6 +783,9 @@ type SpaceFileTreeParams struct {
 
 // GitViewChangesParams defines parameters for GitViewChanges.
 type GitViewChangesParams struct {
+	// Repo 子仓库标识（根目录本身为 .，子目录为相对路径；单仓库目录可省略）
+	Repo *RepoParam `form:"repo,omitempty" json:"repo,omitempty"`
+
 	// Target 目标名：分支名或分离头指针目标名
 	Target GitTargetParam `form:"target" json:"target"`
 
@@ -736,8 +793,17 @@ type GitViewChangesParams struct {
 	Since *int64 `form:"since,omitempty" json:"since,omitempty"`
 }
 
+// GitViewCommitParams defines parameters for GitViewCommit.
+type GitViewCommitParams struct {
+	// Repo 子仓库标识（根目录本身为 .，子目录为相对路径；单仓库目录可省略）
+	Repo *RepoParam `form:"repo,omitempty" json:"repo,omitempty"`
+}
+
 // GitViewFileParams defines parameters for GitViewFile.
 type GitViewFileParams struct {
+	// Repo 子仓库标识（根目录本身为 .，子目录为相对路径；单仓库目录可省略）
+	Repo *RepoParam `form:"repo,omitempty" json:"repo,omitempty"`
+
 	// Side commit（第一个父提交 → 该提交）、staged（HEAD → 暂存区）或 unstaged（暂存区 → 工作树）
 	Side GitViewFileParamsSide `form:"side" json:"side"`
 
@@ -759,6 +825,9 @@ type GitViewFileParamsSide string
 
 // GitViewLogParams defines parameters for GitViewLog.
 type GitViewLogParams struct {
+	// Repo 子仓库标识（根目录本身为 .，子目录为相对路径；单仓库目录可省略）
+	Repo *RepoParam `form:"repo,omitempty" json:"repo,omitempty"`
+
 	// Target 只看该目标的历史；缺省时从全部目标的当前提交出发
 	Target *string `form:"target,omitempty" json:"target,omitempty"`
 	Skip   *int    `form:"skip,omitempty" json:"skip,omitempty"`
@@ -769,8 +838,17 @@ type GitViewLogParams struct {
 
 // GitViewStatusParams defines parameters for GitViewStatus.
 type GitViewStatusParams struct {
+	// Repo 子仓库标识（根目录本身为 .，子目录为相对路径；单仓库目录可省略）
+	Repo *RepoParam `form:"repo,omitempty" json:"repo,omitempty"`
+
 	// Target 目标名：分支名或分离头指针目标名
 	Target GitTargetParam `form:"target" json:"target"`
+}
+
+// GitViewTargetsParams defines parameters for GitViewTargets.
+type GitViewTargetsParams struct {
+	// Repo 子仓库标识（根目录本身为 .，子目录为相对路径；单仓库目录可省略）
+	Repo *RepoParam `form:"repo,omitempty" json:"repo,omitempty"`
 }
 
 // ResolveJSONRequestBody defines body for Resolve for application/json ContentType.
@@ -870,54 +948,54 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/ping (the `Ping` operationId).
 	Ping(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ResolveWithBody 确定目录所在的已登记仓库/开发空间与位置
+	// ResolveWithBody 确定本地路径所属的已登记目录、子仓库与工作树位置
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /v1/resolve (the `Resolve` operationId).
 	ResolveWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// Resolve 确定目录所在的已登记仓库/开发空间与位置
+	// Resolve 确定本地路径所属的已登记目录、子仓库与工作树位置
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /v1/resolve (the `Resolve` operationId).
 	Resolve(ctx context.Context, body ResolveJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListSpaces 列出已登记的开发空间与 Git 仓库
+	// ListSpaces 列出已登记的本地目录与 Git 仓库
 	//
 	// Corresponds with GET /v1/spaces (the `ListSpaces` operationId).
 	ListSpaces(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ReorderSpacesWithBody 按指定顺序重排已登记的开发空间与 Git 仓库列表
+	// ReorderSpacesWithBody 按指定顺序重排已登记的目录列表
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PUT /v1/spaces/order (the `ReorderSpaces` operationId).
 	ReorderSpacesWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ReorderSpaces 按指定顺序重排已登记的开发空间与 Git 仓库列表
+	// ReorderSpaces 按指定顺序重排已登记的目录列表
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with PUT /v1/spaces/order (the `ReorderSpaces` operationId).
 	ReorderSpaces(ctx context.Context, body ReorderSpacesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// RegisterSpaceWithBody 登记已有的 xxx-dev-space 开发空间、普通本地 Git 仓库或普通非 Git 文件夹
+	// RegisterSpaceWithBody 登记任意本地目录或 Git 仓库（自动扫描发现其下 0 个、1 个或多个 Git 仓库）
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /v1/spaces/register (the `RegisterSpace` operationId).
 	RegisterSpaceWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// RegisterSpace 登记已有的 xxx-dev-space 开发空间、普通本地 Git 仓库或普通非 Git 文件夹
+	// RegisterSpace 登记任意本地目录或 Git 仓库（自动扫描发现其下 0 个、1 个或多个 Git 仓库）
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /v1/spaces/register (the `RegisterSpace` operationId).
 	RegisterSpace(ctx context.Context, body RegisterSpaceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UnregisterSpace 取消登记，不删除磁盘上的仓库或开发空间
+	// UnregisterSpace 取消登记，不删除磁盘上的任何目录与文件
 	//
 	// Corresponds with DELETE /v1/spaces/{id} (the `UnregisterSpace` operationId).
 	UnregisterSpace(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -927,26 +1005,26 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/spaces/{id}/files/changes (the `SpaceFileChanges` operationId).
 	SpaceFileChanges(ctx context.Context, id SpaceID, params *SpaceFileChangesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SpaceFileContent 只读预览空间根目录、已检出工作树或未检出本地分支下的单个文件
+	// SpaceFileContent 只读预览已登记根目录、已检出工作树或未检出本地分支下的单个文件
 	//
 	// Corresponds with GET /v1/spaces/{id}/files/content (the `SpaceFileContent` operationId).
 	SpaceFileContent(ctx context.Context, id SpaceID, params *SpaceFileContentParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SaveSpaceFileContentWithBody 原子保存空间根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
+	// SaveSpaceFileContentWithBody 原子保存已登记根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PUT /v1/spaces/{id}/files/content (the `SaveSpaceFileContent` operationId).
 	SaveSpaceFileContentWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SaveSpaceFileContent 原子保存空间根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
+	// SaveSpaceFileContent 原子保存已登记根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with PUT /v1/spaces/{id}/files/content (the `SaveSpaceFileContent` operationId).
 	SaveSpaceFileContent(ctx context.Context, id SpaceID, body SaveSpaceFileContentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SpaceFileTree 只读列举空间根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目
+	// SpaceFileTree 只读列举已登记根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目
 	//
 	// Corresponds with GET /v1/spaces/{id}/files/tree (the `SpaceFileTree` operationId).
 	SpaceFileTree(ctx context.Context, id SpaceID, params *SpaceFileTreeParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -959,7 +1037,7 @@ type ClientInterface interface {
 	// GitViewCommit 一次提交的完整信息与它改动的文件（相对第一个父提交）
 	//
 	// Corresponds with GET /v1/spaces/{id}/gitview/commits/{commit} (the `GitViewCommit` operationId).
-	GitViewCommit(ctx context.Context, id SpaceID, commit string, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GitViewCommit(ctx context.Context, id SpaceID, commit string, params *GitViewCommitParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GitViewFile 一个文件改动前、改动后的两份内容
 	//
@@ -999,28 +1077,28 @@ type ClientInterface interface {
 	// GitViewTargets 可查看的目标：主工作树、其余工作树与未检出的本地分支
 	//
 	// Corresponds with GET /v1/spaces/{id}/gitview/targets (the `GitViewTargets` operationId).
-	GitViewTargets(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GitViewTargets(ctx context.Context, id SpaceID, params *GitViewTargetsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ClearSpaceIcon 清除已登记仓库或开发空间的自定义图标，恢复默认占位
+	// ClearSpaceIcon 清除已登记目录的自定义图标，恢复默认占位
 	//
 	// Corresponds with DELETE /v1/spaces/{id}/icon (the `ClearSpaceIcon` operationId).
 	ClearSpaceIcon(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SetSpaceIconWithBody 为已登记的仓库或开发空间设置自定义 SVG 图标
+	// SetSpaceIconWithBody 为已登记目录设置自定义 SVG 图标
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PUT /v1/spaces/{id}/icon (the `SetSpaceIcon` operationId).
 	SetSpaceIconWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SetSpaceIcon 为已登记的仓库或开发空间设置自定义 SVG 图标
+	// SetSpaceIcon 为已登记目录设置自定义 SVG 图标
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with PUT /v1/spaces/{id}/icon (the `SetSpaceIcon` operationId).
 	SetSpaceIcon(ctx context.Context, id SpaceID, body SetSpaceIconJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SpaceStatus 已登记开发空间或仓库的只读状态（主分支、全部工作树与本地分支）
+	// SpaceStatus 已登记目录的只读状态（含自动扫描发现的全部独立 Git 仓库、工作树与本地分支）
 	//
 	// Corresponds with GET /v1/spaces/{id}/status (the `SpaceStatus` operationId).
 	SpaceStatus(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1041,7 +1119,7 @@ func (c *Client) Ping(ctx context.Context, reqEditors ...RequestEditorFn) (*http
 	return c.Client.Do(req)
 }
 
-// ResolveWithBody 确定目录所在的已登记仓库/开发空间与位置
+// ResolveWithBody 确定本地路径所属的已登记目录、子仓库与工作树位置
 //
 // Takes any type of body and a specified content type.
 //
@@ -1058,7 +1136,7 @@ func (c *Client) ResolveWithBody(ctx context.Context, contentType string, body i
 	return c.Client.Do(req)
 }
 
-// Resolve 确定目录所在的已登记仓库/开发空间与位置
+// Resolve 确定本地路径所属的已登记目录、子仓库与工作树位置
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1075,7 +1153,7 @@ func (c *Client) Resolve(ctx context.Context, body ResolveJSONRequestBody, reqEd
 	return c.Client.Do(req)
 }
 
-// ListSpaces 列出已登记的开发空间与 Git 仓库
+// ListSpaces 列出已登记的本地目录与 Git 仓库
 //
 // Corresponds with GET /v1/spaces (the `ListSpaces` operationId).
 func (c *Client) ListSpaces(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1090,7 +1168,7 @@ func (c *Client) ListSpaces(ctx context.Context, reqEditors ...RequestEditorFn) 
 	return c.Client.Do(req)
 }
 
-// ReorderSpacesWithBody 按指定顺序重排已登记的开发空间与 Git 仓库列表
+// ReorderSpacesWithBody 按指定顺序重排已登记的目录列表
 //
 // Takes any type of body and a specified content type.
 //
@@ -1107,7 +1185,7 @@ func (c *Client) ReorderSpacesWithBody(ctx context.Context, contentType string, 
 	return c.Client.Do(req)
 }
 
-// ReorderSpaces 按指定顺序重排已登记的开发空间与 Git 仓库列表
+// ReorderSpaces 按指定顺序重排已登记的目录列表
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1124,7 +1202,7 @@ func (c *Client) ReorderSpaces(ctx context.Context, body ReorderSpacesJSONReques
 	return c.Client.Do(req)
 }
 
-// RegisterSpaceWithBody 登记已有的 xxx-dev-space 开发空间、普通本地 Git 仓库或普通非 Git 文件夹
+// RegisterSpaceWithBody 登记任意本地目录或 Git 仓库（自动扫描发现其下 0 个、1 个或多个 Git 仓库）
 //
 // Takes any type of body and a specified content type.
 //
@@ -1141,7 +1219,7 @@ func (c *Client) RegisterSpaceWithBody(ctx context.Context, contentType string, 
 	return c.Client.Do(req)
 }
 
-// RegisterSpace 登记已有的 xxx-dev-space 开发空间、普通本地 Git 仓库或普通非 Git 文件夹
+// RegisterSpace 登记任意本地目录或 Git 仓库（自动扫描发现其下 0 个、1 个或多个 Git 仓库）
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1158,7 +1236,7 @@ func (c *Client) RegisterSpace(ctx context.Context, body RegisterSpaceJSONReques
 	return c.Client.Do(req)
 }
 
-// UnregisterSpace 取消登记，不删除磁盘上的仓库或开发空间
+// UnregisterSpace 取消登记，不删除磁盘上的任何目录与文件
 //
 // Corresponds with DELETE /v1/spaces/{id} (the `UnregisterSpace` operationId).
 func (c *Client) UnregisterSpace(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1188,7 +1266,7 @@ func (c *Client) SpaceFileChanges(ctx context.Context, id SpaceID, params *Space
 	return c.Client.Do(req)
 }
 
-// SpaceFileContent 只读预览空间根目录、已检出工作树或未检出本地分支下的单个文件
+// SpaceFileContent 只读预览已登记根目录、已检出工作树或未检出本地分支下的单个文件
 //
 // Corresponds with GET /v1/spaces/{id}/files/content (the `SpaceFileContent` operationId).
 func (c *Client) SpaceFileContent(ctx context.Context, id SpaceID, params *SpaceFileContentParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1203,7 +1281,7 @@ func (c *Client) SpaceFileContent(ctx context.Context, id SpaceID, params *Space
 	return c.Client.Do(req)
 }
 
-// SaveSpaceFileContentWithBody 原子保存空间根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
+// SaveSpaceFileContentWithBody 原子保存已登记根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
 //
 // Takes any type of body and a specified content type.
 //
@@ -1220,7 +1298,7 @@ func (c *Client) SaveSpaceFileContentWithBody(ctx context.Context, id SpaceID, c
 	return c.Client.Do(req)
 }
 
-// SaveSpaceFileContent 原子保存空间根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
+// SaveSpaceFileContent 原子保存已登记根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1237,7 +1315,7 @@ func (c *Client) SaveSpaceFileContent(ctx context.Context, id SpaceID, body Save
 	return c.Client.Do(req)
 }
 
-// SpaceFileTree 只读列举空间根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目
+// SpaceFileTree 只读列举已登记根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目
 //
 // Corresponds with GET /v1/spaces/{id}/files/tree (the `SpaceFileTree` operationId).
 func (c *Client) SpaceFileTree(ctx context.Context, id SpaceID, params *SpaceFileTreeParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1270,8 +1348,8 @@ func (c *Client) GitViewChanges(ctx context.Context, id SpaceID, params *GitView
 // GitViewCommit 一次提交的完整信息与它改动的文件（相对第一个父提交）
 //
 // Corresponds with GET /v1/spaces/{id}/gitview/commits/{commit} (the `GitViewCommit` operationId).
-func (c *Client) GitViewCommit(ctx context.Context, id SpaceID, commit string, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGitViewCommitRequest(c.Server, id, commit)
+func (c *Client) GitViewCommit(ctx context.Context, id SpaceID, commit string, params *GitViewCommitParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGitViewCommitRequest(c.Server, id, commit, params)
 	if err != nil {
 		return nil, err
 	}
@@ -1370,8 +1448,8 @@ func (c *Client) GitViewStatus(ctx context.Context, id SpaceID, params *GitViewS
 // GitViewTargets 可查看的目标：主工作树、其余工作树与未检出的本地分支
 //
 // Corresponds with GET /v1/spaces/{id}/gitview/targets (the `GitViewTargets` operationId).
-func (c *Client) GitViewTargets(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGitViewTargetsRequest(c.Server, id)
+func (c *Client) GitViewTargets(ctx context.Context, id SpaceID, params *GitViewTargetsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGitViewTargetsRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -1382,7 +1460,7 @@ func (c *Client) GitViewTargets(ctx context.Context, id SpaceID, reqEditors ...R
 	return c.Client.Do(req)
 }
 
-// ClearSpaceIcon 清除已登记仓库或开发空间的自定义图标，恢复默认占位
+// ClearSpaceIcon 清除已登记目录的自定义图标，恢复默认占位
 //
 // Corresponds with DELETE /v1/spaces/{id}/icon (the `ClearSpaceIcon` operationId).
 func (c *Client) ClearSpaceIcon(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1397,7 +1475,7 @@ func (c *Client) ClearSpaceIcon(ctx context.Context, id SpaceID, reqEditors ...R
 	return c.Client.Do(req)
 }
 
-// SetSpaceIconWithBody 为已登记的仓库或开发空间设置自定义 SVG 图标
+// SetSpaceIconWithBody 为已登记目录设置自定义 SVG 图标
 //
 // Takes any type of body and a specified content type.
 //
@@ -1414,7 +1492,7 @@ func (c *Client) SetSpaceIconWithBody(ctx context.Context, id SpaceID, contentTy
 	return c.Client.Do(req)
 }
 
-// SetSpaceIcon 为已登记的仓库或开发空间设置自定义 SVG 图标
+// SetSpaceIcon 为已登记目录设置自定义 SVG 图标
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1431,7 +1509,7 @@ func (c *Client) SetSpaceIcon(ctx context.Context, id SpaceID, body SetSpaceIcon
 	return c.Client.Do(req)
 }
 
-// SpaceStatus 已登记开发空间或仓库的只读状态（主分支、全部工作树与本地分支）
+// SpaceStatus 已登记目录的只读状态（含自动扫描发现的全部独立 Git 仓库、工作树与本地分支）
 //
 // Corresponds with GET /v1/spaces/{id}/status (the `SpaceStatus` operationId).
 func (c *Client) SpaceStatus(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1689,6 +1767,18 @@ func NewSpaceFileChangesRequest(server string, id SpaceID, params *SpaceFileChan
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
 
+		if params.Repo != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "repo", *params.Repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "scope", params.Scope, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 			return nil, err
 		} else {
@@ -1769,6 +1859,18 @@ func NewSpaceFileContentRequest(server string, id SpaceID, params *SpaceFileCont
 		// styled parameters, preserving literal commas as delimiters
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
+
+		if params.Repo != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "repo", *params.Repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
 
 		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "scope", params.Scope, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 			return nil, err
@@ -1894,6 +1996,18 @@ func NewSpaceFileTreeRequest(server string, id SpaceID, params *SpaceFileTreePar
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
 
+		if params.Repo != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "repo", *params.Repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "scope", params.Scope, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 			return nil, err
 		} else {
@@ -1987,6 +2101,18 @@ func NewGitViewChangesRequest(server string, id SpaceID, params *GitViewChangesP
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
 
+		if params.Repo != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "repo", *params.Repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "target", params.Target, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 			return nil, err
 		} else {
@@ -2022,7 +2148,7 @@ func NewGitViewChangesRequest(server string, id SpaceID, params *GitViewChangesP
 }
 
 // NewGitViewCommitRequest constructs an http.Request for the GitViewCommit method
-func NewGitViewCommitRequest(server string, id SpaceID, commit string) (*http.Request, error) {
+func NewGitViewCommitRequest(server string, id SpaceID, commit string, params *GitViewCommitParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -2052,6 +2178,33 @@ func NewGitViewCommitRequest(server string, id SpaceID, commit string) (*http.Re
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Repo != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "repo", *params.Repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -2096,6 +2249,18 @@ func NewGitViewFileRequest(server string, id SpaceID, params *GitViewFileParams)
 		// styled parameters, preserving literal commas as delimiters
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
+
+		if params.Repo != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "repo", *params.Repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
 
 		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "side", params.Side, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 			return nil, err
@@ -2245,6 +2410,18 @@ func NewGitViewLogRequest(server string, id SpaceID, params *GitViewLogParams) (
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
 
+		if params.Repo != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "repo", *params.Repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.Target != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "target", *params.Target, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
@@ -2330,6 +2507,18 @@ func NewGitViewStatusRequest(server string, id SpaceID, params *GitViewStatusPar
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
 
+		if params.Repo != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "repo", *params.Repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "target", params.Target, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 			return nil, err
 		} else {
@@ -2353,7 +2542,7 @@ func NewGitViewStatusRequest(server string, id SpaceID, params *GitViewStatusPar
 }
 
 // NewGitViewTargetsRequest constructs an http.Request for the GitViewTargets method
-func NewGitViewTargetsRequest(server string, id SpaceID) (*http.Request, error) {
+func NewGitViewTargetsRequest(server string, id SpaceID, params *GitViewTargetsParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -2376,6 +2565,33 @@ func NewGitViewTargetsRequest(server string, id SpaceID) (*http.Request, error) 
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Repo != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "repo", *params.Repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -2552,56 +2768,56 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/ping (the `Ping` operationId).
 	PingWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*PingResponse, error)
 
-	// ResolveWithBodyWithResponse 确定目录所在的已登记仓库/开发空间与位置
+	// ResolveWithBodyWithResponse 确定本地路径所属的已登记目录、子仓库与工作树位置
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /v1/resolve (the `Resolve` operationId).
 	ResolveWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ResolveResponse, error)
 
-	// ResolveWithResponse 确定目录所在的已登记仓库/开发空间与位置
+	// ResolveWithResponse 确定本地路径所属的已登记目录、子仓库与工作树位置
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /v1/resolve (the `Resolve` operationId).
 	ResolveWithResponse(ctx context.Context, body ResolveJSONRequestBody, reqEditors ...RequestEditorFn) (*ResolveResponse, error)
 
-	// ListSpacesWithResponse 列出已登记的开发空间与 Git 仓库
+	// ListSpacesWithResponse 列出已登记的本地目录与 Git 仓库
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/spaces (the `ListSpaces` operationId).
 	ListSpacesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListSpacesResponse, error)
 
-	// ReorderSpacesWithBodyWithResponse 按指定顺序重排已登记的开发空间与 Git 仓库列表
+	// ReorderSpacesWithBodyWithResponse 按指定顺序重排已登记的目录列表
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /v1/spaces/order (the `ReorderSpaces` operationId).
 	ReorderSpacesWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReorderSpacesResponse, error)
 
-	// ReorderSpacesWithResponse 按指定顺序重排已登记的开发空间与 Git 仓库列表
+	// ReorderSpacesWithResponse 按指定顺序重排已登记的目录列表
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /v1/spaces/order (the `ReorderSpaces` operationId).
 	ReorderSpacesWithResponse(ctx context.Context, body ReorderSpacesJSONRequestBody, reqEditors ...RequestEditorFn) (*ReorderSpacesResponse, error)
 
-	// RegisterSpaceWithBodyWithResponse 登记已有的 xxx-dev-space 开发空间、普通本地 Git 仓库或普通非 Git 文件夹
+	// RegisterSpaceWithBodyWithResponse 登记任意本地目录或 Git 仓库（自动扫描发现其下 0 个、1 个或多个 Git 仓库）
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /v1/spaces/register (the `RegisterSpace` operationId).
 	RegisterSpaceWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RegisterSpaceResponse, error)
 
-	// RegisterSpaceWithResponse 登记已有的 xxx-dev-space 开发空间、普通本地 Git 仓库或普通非 Git 文件夹
+	// RegisterSpaceWithResponse 登记任意本地目录或 Git 仓库（自动扫描发现其下 0 个、1 个或多个 Git 仓库）
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /v1/spaces/register (the `RegisterSpace` operationId).
 	RegisterSpaceWithResponse(ctx context.Context, body RegisterSpaceJSONRequestBody, reqEditors ...RequestEditorFn) (*RegisterSpaceResponse, error)
 
-	// UnregisterSpaceWithResponse 取消登记，不删除磁盘上的仓库或开发空间
+	// UnregisterSpaceWithResponse 取消登记，不删除磁盘上的任何目录与文件
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -2615,28 +2831,28 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/spaces/{id}/files/changes (the `SpaceFileChanges` operationId).
 	SpaceFileChangesWithResponse(ctx context.Context, id SpaceID, params *SpaceFileChangesParams, reqEditors ...RequestEditorFn) (*SpaceFileChangesResponse, error)
 
-	// SpaceFileContentWithResponse 只读预览空间根目录、已检出工作树或未检出本地分支下的单个文件
+	// SpaceFileContentWithResponse 只读预览已登记根目录、已检出工作树或未检出本地分支下的单个文件
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/spaces/{id}/files/content (the `SpaceFileContent` operationId).
 	SpaceFileContentWithResponse(ctx context.Context, id SpaceID, params *SpaceFileContentParams, reqEditors ...RequestEditorFn) (*SpaceFileContentResponse, error)
 
-	// SaveSpaceFileContentWithBodyWithResponse 原子保存空间根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
+	// SaveSpaceFileContentWithBodyWithResponse 原子保存已登记根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /v1/spaces/{id}/files/content (the `SaveSpaceFileContent` operationId).
 	SaveSpaceFileContentWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SaveSpaceFileContentResponse, error)
 
-	// SaveSpaceFileContentWithResponse 原子保存空间根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
+	// SaveSpaceFileContentWithResponse 原子保存已登记根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /v1/spaces/{id}/files/content (the `SaveSpaceFileContent` operationId).
 	SaveSpaceFileContentWithResponse(ctx context.Context, id SpaceID, body SaveSpaceFileContentJSONRequestBody, reqEditors ...RequestEditorFn) (*SaveSpaceFileContentResponse, error)
 
-	// SpaceFileTreeWithResponse 只读列举空间根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目
+	// SpaceFileTreeWithResponse 只读列举已登记根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -2655,7 +2871,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/spaces/{id}/gitview/commits/{commit} (the `GitViewCommit` operationId).
-	GitViewCommitWithResponse(ctx context.Context, id SpaceID, commit string, reqEditors ...RequestEditorFn) (*GitViewCommitResponse, error)
+	GitViewCommitWithResponse(ctx context.Context, id SpaceID, commit string, params *GitViewCommitParams, reqEditors ...RequestEditorFn) (*GitViewCommitResponse, error)
 
 	// GitViewFileWithResponse 一个文件改动前、改动后的两份内容
 	//
@@ -2703,30 +2919,30 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/spaces/{id}/gitview/targets (the `GitViewTargets` operationId).
-	GitViewTargetsWithResponse(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*GitViewTargetsResponse, error)
+	GitViewTargetsWithResponse(ctx context.Context, id SpaceID, params *GitViewTargetsParams, reqEditors ...RequestEditorFn) (*GitViewTargetsResponse, error)
 
-	// ClearSpaceIconWithResponse 清除已登记仓库或开发空间的自定义图标，恢复默认占位
+	// ClearSpaceIconWithResponse 清除已登记目录的自定义图标，恢复默认占位
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with DELETE /v1/spaces/{id}/icon (the `ClearSpaceIcon` operationId).
 	ClearSpaceIconWithResponse(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*ClearSpaceIconResponse, error)
 
-	// SetSpaceIconWithBodyWithResponse 为已登记的仓库或开发空间设置自定义 SVG 图标
+	// SetSpaceIconWithBodyWithResponse 为已登记目录设置自定义 SVG 图标
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /v1/spaces/{id}/icon (the `SetSpaceIcon` operationId).
 	SetSpaceIconWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetSpaceIconResponse, error)
 
-	// SetSpaceIconWithResponse 为已登记的仓库或开发空间设置自定义 SVG 图标
+	// SetSpaceIconWithResponse 为已登记目录设置自定义 SVG 图标
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /v1/spaces/{id}/icon (the `SetSpaceIcon` operationId).
 	SetSpaceIconWithResponse(ctx context.Context, id SpaceID, body SetSpaceIconJSONRequestBody, reqEditors ...RequestEditorFn) (*SetSpaceIconResponse, error)
 
-	// SpaceStatusWithResponse 已登记开发空间或仓库的只读状态（主分支、全部工作树与本地分支）
+	// SpaceStatusWithResponse 已登记目录的只读状态（含自动扫描发现的全部独立 Git 仓库、工作树与本地分支）
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -3707,7 +3923,7 @@ func (c *ClientWithResponses) PingWithResponse(ctx context.Context, reqEditors .
 	return ParsePingResponse(rsp)
 }
 
-// ResolveWithBodyWithResponse 确定目录所在的已登记仓库/开发空间与位置
+// ResolveWithBodyWithResponse 确定本地路径所属的已登记目录、子仓库与工作树位置
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -3720,7 +3936,7 @@ func (c *ClientWithResponses) ResolveWithBodyWithResponse(ctx context.Context, c
 	return ParseResolveResponse(rsp)
 }
 
-// ResolveWithResponse 确定目录所在的已登记仓库/开发空间与位置
+// ResolveWithResponse 确定本地路径所属的已登记目录、子仓库与工作树位置
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -3733,7 +3949,7 @@ func (c *ClientWithResponses) ResolveWithResponse(ctx context.Context, body Reso
 	return ParseResolveResponse(rsp)
 }
 
-// ListSpacesWithResponse 列出已登记的开发空间与 Git 仓库
+// ListSpacesWithResponse 列出已登记的本地目录与 Git 仓库
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -3746,7 +3962,7 @@ func (c *ClientWithResponses) ListSpacesWithResponse(ctx context.Context, reqEdi
 	return ParseListSpacesResponse(rsp)
 }
 
-// ReorderSpacesWithBodyWithResponse 按指定顺序重排已登记的开发空间与 Git 仓库列表
+// ReorderSpacesWithBodyWithResponse 按指定顺序重排已登记的目录列表
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -3759,7 +3975,7 @@ func (c *ClientWithResponses) ReorderSpacesWithBodyWithResponse(ctx context.Cont
 	return ParseReorderSpacesResponse(rsp)
 }
 
-// ReorderSpacesWithResponse 按指定顺序重排已登记的开发空间与 Git 仓库列表
+// ReorderSpacesWithResponse 按指定顺序重排已登记的目录列表
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -3772,7 +3988,7 @@ func (c *ClientWithResponses) ReorderSpacesWithResponse(ctx context.Context, bod
 	return ParseReorderSpacesResponse(rsp)
 }
 
-// RegisterSpaceWithBodyWithResponse 登记已有的 xxx-dev-space 开发空间、普通本地 Git 仓库或普通非 Git 文件夹
+// RegisterSpaceWithBodyWithResponse 登记任意本地目录或 Git 仓库（自动扫描发现其下 0 个、1 个或多个 Git 仓库）
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -3785,7 +4001,7 @@ func (c *ClientWithResponses) RegisterSpaceWithBodyWithResponse(ctx context.Cont
 	return ParseRegisterSpaceResponse(rsp)
 }
 
-// RegisterSpaceWithResponse 登记已有的 xxx-dev-space 开发空间、普通本地 Git 仓库或普通非 Git 文件夹
+// RegisterSpaceWithResponse 登记任意本地目录或 Git 仓库（自动扫描发现其下 0 个、1 个或多个 Git 仓库）
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -3798,7 +4014,7 @@ func (c *ClientWithResponses) RegisterSpaceWithResponse(ctx context.Context, bod
 	return ParseRegisterSpaceResponse(rsp)
 }
 
-// UnregisterSpaceWithResponse 取消登记，不删除磁盘上的仓库或开发空间
+// UnregisterSpaceWithResponse 取消登记，不删除磁盘上的任何目录与文件
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -3824,7 +4040,7 @@ func (c *ClientWithResponses) SpaceFileChangesWithResponse(ctx context.Context, 
 	return ParseSpaceFileChangesResponse(rsp)
 }
 
-// SpaceFileContentWithResponse 只读预览空间根目录、已检出工作树或未检出本地分支下的单个文件
+// SpaceFileContentWithResponse 只读预览已登记根目录、已检出工作树或未检出本地分支下的单个文件
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -3837,7 +4053,7 @@ func (c *ClientWithResponses) SpaceFileContentWithResponse(ctx context.Context, 
 	return ParseSpaceFileContentResponse(rsp)
 }
 
-// SaveSpaceFileContentWithBodyWithResponse 原子保存空间根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
+// SaveSpaceFileContentWithBodyWithResponse 原子保存已登记根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -3850,7 +4066,7 @@ func (c *ClientWithResponses) SaveSpaceFileContentWithBodyWithResponse(ctx conte
 	return ParseSaveSpaceFileContentResponse(rsp)
 }
 
-// SaveSpaceFileContentWithResponse 原子保存空间根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
+// SaveSpaceFileContentWithResponse 原子保存已登记根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -3863,7 +4079,7 @@ func (c *ClientWithResponses) SaveSpaceFileContentWithResponse(ctx context.Conte
 	return ParseSaveSpaceFileContentResponse(rsp)
 }
 
-// SpaceFileTreeWithResponse 只读列举空间根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目
+// SpaceFileTreeWithResponse 只读列举已登记根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -3894,8 +4110,8 @@ func (c *ClientWithResponses) GitViewChangesWithResponse(ctx context.Context, id
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v1/spaces/{id}/gitview/commits/{commit} (the `GitViewCommit` operationId).
-func (c *ClientWithResponses) GitViewCommitWithResponse(ctx context.Context, id SpaceID, commit string, reqEditors ...RequestEditorFn) (*GitViewCommitResponse, error) {
-	rsp, err := c.GitViewCommit(ctx, id, commit, reqEditors...)
+func (c *ClientWithResponses) GitViewCommitWithResponse(ctx context.Context, id SpaceID, commit string, params *GitViewCommitParams, reqEditors ...RequestEditorFn) (*GitViewCommitResponse, error) {
+	rsp, err := c.GitViewCommit(ctx, id, commit, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -3978,15 +4194,15 @@ func (c *ClientWithResponses) GitViewStatusWithResponse(ctx context.Context, id 
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v1/spaces/{id}/gitview/targets (the `GitViewTargets` operationId).
-func (c *ClientWithResponses) GitViewTargetsWithResponse(ctx context.Context, id SpaceID, reqEditors ...RequestEditorFn) (*GitViewTargetsResponse, error) {
-	rsp, err := c.GitViewTargets(ctx, id, reqEditors...)
+func (c *ClientWithResponses) GitViewTargetsWithResponse(ctx context.Context, id SpaceID, params *GitViewTargetsParams, reqEditors ...RequestEditorFn) (*GitViewTargetsResponse, error) {
+	rsp, err := c.GitViewTargets(ctx, id, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseGitViewTargetsResponse(rsp)
 }
 
-// ClearSpaceIconWithResponse 清除已登记仓库或开发空间的自定义图标，恢复默认占位
+// ClearSpaceIconWithResponse 清除已登记目录的自定义图标，恢复默认占位
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -3999,7 +4215,7 @@ func (c *ClientWithResponses) ClearSpaceIconWithResponse(ctx context.Context, id
 	return ParseClearSpaceIconResponse(rsp)
 }
 
-// SetSpaceIconWithBodyWithResponse 为已登记的仓库或开发空间设置自定义 SVG 图标
+// SetSpaceIconWithBodyWithResponse 为已登记目录设置自定义 SVG 图标
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4012,7 +4228,7 @@ func (c *ClientWithResponses) SetSpaceIconWithBodyWithResponse(ctx context.Conte
 	return ParseSetSpaceIconResponse(rsp)
 }
 
-// SetSpaceIconWithResponse 为已登记的仓库或开发空间设置自定义 SVG 图标
+// SetSpaceIconWithResponse 为已登记目录设置自定义 SVG 图标
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4025,7 +4241,7 @@ func (c *ClientWithResponses) SetSpaceIconWithResponse(ctx context.Context, id S
 	return ParseSetSpaceIconResponse(rsp)
 }
 
-// SpaceStatusWithResponse 已登记开发空间或仓库的只读状态（主分支、全部工作树与本地分支）
+// SpaceStatusWithResponse 已登记目录的只读状态（含自动扫描发现的全部独立 Git 仓库、工作树与本地分支）
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -4706,31 +4922,31 @@ type ServerInterface interface {
 	// Ping 检查连接、Key 与接口版本
 	// (GET /v1/ping)
 	Ping(w http.ResponseWriter, r *http.Request)
-	// Resolve 确定目录所在的已登记仓库/开发空间与位置
+	// Resolve 确定本地路径所属的已登记目录、子仓库与工作树位置
 	// (POST /v1/resolve)
 	Resolve(w http.ResponseWriter, r *http.Request)
-	// ListSpaces 列出已登记的开发空间与 Git 仓库
+	// ListSpaces 列出已登记的本地目录与 Git 仓库
 	// (GET /v1/spaces)
 	ListSpaces(w http.ResponseWriter, r *http.Request)
-	// ReorderSpaces 按指定顺序重排已登记的开发空间与 Git 仓库列表
+	// ReorderSpaces 按指定顺序重排已登记的目录列表
 	// (PUT /v1/spaces/order)
 	ReorderSpaces(w http.ResponseWriter, r *http.Request)
-	// RegisterSpace 登记已有的 xxx-dev-space 开发空间、普通本地 Git 仓库或普通非 Git 文件夹
+	// RegisterSpace 登记任意本地目录或 Git 仓库（自动扫描发现其下 0 个、1 个或多个 Git 仓库）
 	// (POST /v1/spaces/register)
 	RegisterSpace(w http.ResponseWriter, r *http.Request)
-	// UnregisterSpace 取消登记，不删除磁盘上的仓库或开发空间
+	// UnregisterSpace 取消登记，不删除磁盘上的任何目录与文件
 	// (DELETE /v1/spaces/{id})
 	UnregisterSpace(w http.ResponseWriter, r *http.Request, id SpaceID)
 	// SpaceFileChanges 按需监听当前浏览目录的文件变化（长轮询），变化后推进版本号；离开页面后空闲自动释放监听
 	// (GET /v1/spaces/{id}/files/changes)
 	SpaceFileChanges(w http.ResponseWriter, r *http.Request, id SpaceID, params SpaceFileChangesParams)
-	// SpaceFileContent 只读预览空间根目录、已检出工作树或未检出本地分支下的单个文件
+	// SpaceFileContent 只读预览已登记根目录、已检出工作树或未检出本地分支下的单个文件
 	// (GET /v1/spaces/{id}/files/content)
 	SpaceFileContent(w http.ResponseWriter, r *http.Request, id SpaceID, params SpaceFileContentParams)
-	// SaveSpaceFileContent 原子保存空间根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
+	// SaveSpaceFileContent 原子保存已登记根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
 	// (PUT /v1/spaces/{id}/files/content)
 	SaveSpaceFileContent(w http.ResponseWriter, r *http.Request, id SpaceID)
-	// SpaceFileTree 只读列举空间根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目
+	// SpaceFileTree 只读列举已登记根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目
 	// (GET /v1/spaces/{id}/files/tree)
 	SpaceFileTree(w http.ResponseWriter, r *http.Request, id SpaceID, params SpaceFileTreeParams)
 	// GitViewChanges 长轮询：目标的未提交改动或当前提交有变化时返回新版本号，否则最多等待 25 秒后返回原版本号
@@ -4738,7 +4954,7 @@ type ServerInterface interface {
 	GitViewChanges(w http.ResponseWriter, r *http.Request, id SpaceID, params GitViewChangesParams)
 	// GitViewCommit 一次提交的完整信息与它改动的文件（相对第一个父提交）
 	// (GET /v1/spaces/{id}/gitview/commits/{commit})
-	GitViewCommit(w http.ResponseWriter, r *http.Request, id SpaceID, commit string)
+	GitViewCommit(w http.ResponseWriter, r *http.Request, id SpaceID, commit string, params GitViewCommitParams)
 	// GitViewFile 一个文件改动前、改动后的两份内容
 	// (GET /v1/spaces/{id}/gitview/file)
 	GitViewFile(w http.ResponseWriter, r *http.Request, id SpaceID, params GitViewFileParams)
@@ -4753,14 +4969,14 @@ type ServerInterface interface {
 	GitViewStatus(w http.ResponseWriter, r *http.Request, id SpaceID, params GitViewStatusParams)
 	// GitViewTargets 可查看的目标：主工作树、其余工作树与未检出的本地分支
 	// (GET /v1/spaces/{id}/gitview/targets)
-	GitViewTargets(w http.ResponseWriter, r *http.Request, id SpaceID)
-	// ClearSpaceIcon 清除已登记仓库或开发空间的自定义图标，恢复默认占位
+	GitViewTargets(w http.ResponseWriter, r *http.Request, id SpaceID, params GitViewTargetsParams)
+	// ClearSpaceIcon 清除已登记目录的自定义图标，恢复默认占位
 	// (DELETE /v1/spaces/{id}/icon)
 	ClearSpaceIcon(w http.ResponseWriter, r *http.Request, id SpaceID)
-	// SetSpaceIcon 为已登记的仓库或开发空间设置自定义 SVG 图标
+	// SetSpaceIcon 为已登记目录设置自定义 SVG 图标
 	// (PUT /v1/spaces/{id}/icon)
 	SetSpaceIcon(w http.ResponseWriter, r *http.Request, id SpaceID)
-	// SpaceStatus 已登记开发空间或仓库的只读状态（主分支、全部工作树与本地分支）
+	// SpaceStatus 已登记目录的只读状态（含自动扫描发现的全部独立 Git 仓库、工作树与本地分支）
 	// (GET /v1/spaces/{id}/status)
 	SpaceStatus(w http.ResponseWriter, r *http.Request, id SpaceID)
 }
@@ -4888,6 +5104,19 @@ func (siw *ServerInterfaceWrapper) SpaceFileChanges(w http.ResponseWriter, r *ht
 	// Parameter object where we will unmarshal all parameters from the context
 	var params SpaceFileChangesParams
 
+	// ------------- Optional query parameter "repo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "repo", r.URL.Query(), &params.Repo, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		}
+		return
+	}
+
 	// ------------- Required query parameter "scope" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, true, "scope", r.URL.Query(), &params.Scope, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -4955,6 +5184,19 @@ func (siw *ServerInterfaceWrapper) SpaceFileContent(w http.ResponseWriter, r *ht
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params SpaceFileContentParams
+
+	// ------------- Optional query parameter "repo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "repo", r.URL.Query(), &params.Repo, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		}
+		return
+	}
 
 	// ------------- Required query parameter "scope" -------------
 
@@ -5050,6 +5292,19 @@ func (siw *ServerInterfaceWrapper) SpaceFileTree(w http.ResponseWriter, r *http.
 	// Parameter object where we will unmarshal all parameters from the context
 	var params SpaceFileTreeParams
 
+	// ------------- Optional query parameter "repo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "repo", r.URL.Query(), &params.Repo, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		}
+		return
+	}
+
 	// ------------- Required query parameter "scope" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, true, "scope", r.URL.Query(), &params.Scope, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -5131,6 +5386,19 @@ func (siw *ServerInterfaceWrapper) GitViewChanges(w http.ResponseWriter, r *http
 	// Parameter object where we will unmarshal all parameters from the context
 	var params GitViewChangesParams
 
+	// ------------- Optional query parameter "repo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "repo", r.URL.Query(), &params.Repo, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		}
+		return
+	}
+
 	// ------------- Required query parameter "target" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, true, "target", r.URL.Query(), &params.Target, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -5192,8 +5460,24 @@ func (siw *ServerInterfaceWrapper) GitViewCommit(w http.ResponseWriter, r *http.
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GitViewCommitParams
+
+	// ------------- Optional query parameter "repo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "repo", r.URL.Query(), &params.Repo, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GitViewCommit(w, r, id, commit)
+		siw.Handler.GitViewCommit(w, r, id, commit, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5220,6 +5504,19 @@ func (siw *ServerInterfaceWrapper) GitViewFile(w http.ResponseWriter, r *http.Re
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params GitViewFileParams
+
+	// ------------- Optional query parameter "repo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "repo", r.URL.Query(), &params.Repo, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		}
+		return
+	}
 
 	// ------------- Required query parameter "side" -------------
 
@@ -5341,6 +5638,19 @@ func (siw *ServerInterfaceWrapper) GitViewLog(w http.ResponseWriter, r *http.Req
 	// Parameter object where we will unmarshal all parameters from the context
 	var params GitViewLogParams
 
+	// ------------- Optional query parameter "repo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "repo", r.URL.Query(), &params.Repo, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "target" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "target", r.URL.Query(), &params.Target, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -5409,6 +5719,19 @@ func (siw *ServerInterfaceWrapper) GitViewStatus(w http.ResponseWriter, r *http.
 	// Parameter object where we will unmarshal all parameters from the context
 	var params GitViewStatusParams
 
+	// ------------- Optional query parameter "repo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "repo", r.URL.Query(), &params.Repo, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		}
+		return
+	}
+
 	// ------------- Required query parameter "target" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, true, "target", r.URL.Query(), &params.Target, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -5448,8 +5771,24 @@ func (siw *ServerInterfaceWrapper) GitViewTargets(w http.ResponseWriter, r *http
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GitViewTargetsParams
+
+	// ------------- Optional query parameter "repo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "repo", r.URL.Query(), &params.Repo, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GitViewTargets(w, r, id)
+		siw.Handler.GitViewTargets(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6126,6 +6465,7 @@ func (response GitViewChangesdefaultJSONResponse) VisitGitViewChangesResponse(w 
 type GitViewCommitRequestObject struct {
 	Id     SpaceID `json:"id"`
 	Commit string  `json:"commit"`
+	Params GitViewCommitParams
 }
 
 type GitViewCommitResponseObject interface {
@@ -6324,7 +6664,8 @@ func (response GitViewStatusdefaultJSONResponse) VisitGitViewStatusResponse(w ht
 }
 
 type GitViewTargetsRequestObject struct {
-	Id SpaceID `json:"id"`
+	Id     SpaceID `json:"id"`
+	Params GitViewTargetsParams
 }
 
 type GitViewTargetsResponseObject interface {
@@ -6485,31 +6826,31 @@ type StrictServerInterface interface {
 	// Ping 检查连接、Key 与接口版本
 	// (GET /v1/ping)
 	Ping(ctx context.Context, request PingRequestObject) (PingResponseObject, error)
-	// Resolve 确定目录所在的已登记仓库/开发空间与位置
+	// Resolve 确定本地路径所属的已登记目录、子仓库与工作树位置
 	// (POST /v1/resolve)
 	Resolve(ctx context.Context, request ResolveRequestObject) (ResolveResponseObject, error)
-	// ListSpaces 列出已登记的开发空间与 Git 仓库
+	// ListSpaces 列出已登记的本地目录与 Git 仓库
 	// (GET /v1/spaces)
 	ListSpaces(ctx context.Context, request ListSpacesRequestObject) (ListSpacesResponseObject, error)
-	// ReorderSpaces 按指定顺序重排已登记的开发空间与 Git 仓库列表
+	// ReorderSpaces 按指定顺序重排已登记的目录列表
 	// (PUT /v1/spaces/order)
 	ReorderSpaces(ctx context.Context, request ReorderSpacesRequestObject) (ReorderSpacesResponseObject, error)
-	// RegisterSpace 登记已有的 xxx-dev-space 开发空间、普通本地 Git 仓库或普通非 Git 文件夹
+	// RegisterSpace 登记任意本地目录或 Git 仓库（自动扫描发现其下 0 个、1 个或多个 Git 仓库）
 	// (POST /v1/spaces/register)
 	RegisterSpace(ctx context.Context, request RegisterSpaceRequestObject) (RegisterSpaceResponseObject, error)
-	// UnregisterSpace 取消登记，不删除磁盘上的仓库或开发空间
+	// UnregisterSpace 取消登记，不删除磁盘上的任何目录与文件
 	// (DELETE /v1/spaces/{id})
 	UnregisterSpace(ctx context.Context, request UnregisterSpaceRequestObject) (UnregisterSpaceResponseObject, error)
 	// SpaceFileChanges 按需监听当前浏览目录的文件变化（长轮询），变化后推进版本号；离开页面后空闲自动释放监听
 	// (GET /v1/spaces/{id}/files/changes)
 	SpaceFileChanges(ctx context.Context, request SpaceFileChangesRequestObject) (SpaceFileChangesResponseObject, error)
-	// SpaceFileContent 只读预览空间根目录、已检出工作树或未检出本地分支下的单个文件
+	// SpaceFileContent 只读预览已登记根目录、已检出工作树或未检出本地分支下的单个文件
 	// (GET /v1/spaces/{id}/files/content)
 	SpaceFileContent(ctx context.Context, request SpaceFileContentRequestObject) (SpaceFileContentResponseObject, error)
-	// SaveSpaceFileContent 原子保存空间根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
+	// SaveSpaceFileContent 原子保存已登记根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
 	// (PUT /v1/spaces/{id}/files/content)
 	SaveSpaceFileContent(ctx context.Context, request SaveSpaceFileContentRequestObject) (SaveSpaceFileContentResponseObject, error)
-	// SpaceFileTree 只读列举空间根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目
+	// SpaceFileTree 只读列举已登记根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目
 	// (GET /v1/spaces/{id}/files/tree)
 	SpaceFileTree(ctx context.Context, request SpaceFileTreeRequestObject) (SpaceFileTreeResponseObject, error)
 	// GitViewChanges 长轮询：目标的未提交改动或当前提交有变化时返回新版本号，否则最多等待 25 秒后返回原版本号
@@ -6533,13 +6874,13 @@ type StrictServerInterface interface {
 	// GitViewTargets 可查看的目标：主工作树、其余工作树与未检出的本地分支
 	// (GET /v1/spaces/{id}/gitview/targets)
 	GitViewTargets(ctx context.Context, request GitViewTargetsRequestObject) (GitViewTargetsResponseObject, error)
-	// ClearSpaceIcon 清除已登记仓库或开发空间的自定义图标，恢复默认占位
+	// ClearSpaceIcon 清除已登记目录的自定义图标，恢复默认占位
 	// (DELETE /v1/spaces/{id}/icon)
 	ClearSpaceIcon(ctx context.Context, request ClearSpaceIconRequestObject) (ClearSpaceIconResponseObject, error)
-	// SetSpaceIcon 为已登记的仓库或开发空间设置自定义 SVG 图标
+	// SetSpaceIcon 为已登记目录设置自定义 SVG 图标
 	// (PUT /v1/spaces/{id}/icon)
 	SetSpaceIcon(ctx context.Context, request SetSpaceIconRequestObject) (SetSpaceIconResponseObject, error)
-	// SpaceStatus 已登记开发空间或仓库的只读状态（主分支、全部工作树与本地分支）
+	// SpaceStatus 已登记目录的只读状态（含自动扫描发现的全部独立 Git 仓库、工作树与本地分支）
 	// (GET /v1/spaces/{id}/status)
 	SpaceStatus(ctx context.Context, request SpaceStatusRequestObject) (SpaceStatusResponseObject, error)
 }
@@ -6892,11 +7233,12 @@ func (sh *strictHandler) GitViewChanges(w http.ResponseWriter, r *http.Request, 
 }
 
 // GitViewCommit operation middleware
-func (sh *strictHandler) GitViewCommit(w http.ResponseWriter, r *http.Request, id SpaceID, commit string) {
+func (sh *strictHandler) GitViewCommit(w http.ResponseWriter, r *http.Request, id SpaceID, commit string, params GitViewCommitParams) {
 	var request GitViewCommitRequestObject
 
 	request.Id = id
 	request.Commit = commit
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.GitViewCommit(ctx, request.(GitViewCommitRequestObject))
@@ -7033,10 +7375,11 @@ func (sh *strictHandler) GitViewStatus(w http.ResponseWriter, r *http.Request, i
 }
 
 // GitViewTargets operation middleware
-func (sh *strictHandler) GitViewTargets(w http.ResponseWriter, r *http.Request, id SpaceID) {
+func (sh *strictHandler) GitViewTargets(w http.ResponseWriter, r *http.Request, id SpaceID, params GitViewTargetsParams) {
 	var request GitViewTargetsRequestObject
 
 	request.Id = id
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.GitViewTargets(ctx, request.(GitViewTargetsRequestObject))

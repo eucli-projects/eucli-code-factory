@@ -15,6 +15,7 @@ import {
 
 export type ConflictModalState = {
   fileKey: string
+  repo: string | undefined
   scope: FileScope
   target: string | undefined
   path: string
@@ -25,6 +26,7 @@ export type ConflictModalState = {
 
 export type UseFileEditorArgs = {
   space: string
+  repo: string | undefined
   scope: FileScope
   target: string | undefined
   viewValue: string
@@ -43,6 +45,7 @@ export type UseFileEditorArgs = {
 export function useFileEditor(args: UseFileEditorArgs) {
   const {
     space,
+    repo,
     scope,
     target,
     viewValue,
@@ -100,7 +103,15 @@ export function useFileEditor(args: UseFileEditorArgs) {
   const executeSave = React.useCallback(
     async (
       params: ReturnType<typeof buildSaveParams>,
-      meta: { fileKey: string; scope: FileScope; target: string | undefined; path: string; eol: LineEnding; draft: string },
+      meta: {
+        fileKey: string
+        repo: string | undefined
+        scope: FileScope
+        target: string | undefined
+        path: string
+        eol: LineEnding
+        draft: string
+      },
       fromConflict: boolean,
     ) => {
       setSaving(true)
@@ -117,6 +128,7 @@ export function useFileEditor(args: UseFileEditorArgs) {
         if (res.status === 'conflict' && res.conflict) {
           setConflict({
             fileKey: meta.fileKey,
+            repo: meta.repo,
             scope: meta.scope,
             target: meta.target,
             path: meta.path,
@@ -143,6 +155,7 @@ export function useFileEditor(args: UseFileEditorArgs) {
     if (saving || !currentSession || !selectedPath) return
     const params = buildSaveParams({
       space,
+      repo,
       scope,
       target,
       path: selectedPath,
@@ -154,6 +167,7 @@ export function useFileEditor(args: UseFileEditorArgs) {
       params,
       {
         fileKey,
+        repo,
         scope,
         target,
         path: selectedPath,
@@ -162,7 +176,7 @@ export function useFileEditor(args: UseFileEditorArgs) {
       },
       false,
     )
-  }, [currentSession, executeSave, fileKey, saving, scope, selectedPath, space, target])
+  }, [currentSession, executeSave, fileKey, repo, saving, scope, selectedPath, space, target])
 
   const handleUseDisk = React.useCallback(() => {
     const path = conflict?.path ?? selectedPath
@@ -176,6 +190,7 @@ export function useFileEditor(args: UseFileEditorArgs) {
     const useHash = conflict.conflict.diskState === 'diskModified' && Boolean(conflict.conflict.diskHash)
     const params = buildSaveParams({
       space,
+      repo: conflict.repo,
       scope: conflict.scope,
       target: conflict.target,
       path: conflict.path,
@@ -188,6 +203,7 @@ export function useFileEditor(args: UseFileEditorArgs) {
       params,
       {
         fileKey: conflict.fileKey,
+        repo: conflict.repo,
         scope: conflict.scope,
         target: conflict.target,
         path: conflict.path,

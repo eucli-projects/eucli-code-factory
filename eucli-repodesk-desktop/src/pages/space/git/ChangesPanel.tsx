@@ -12,6 +12,7 @@ import { useFileContents } from './FileDiffView.tsx'
 
 export type ChangesPanelProps = {
   space: string
+  repo?: string
   call: Call
   target: string
   head: string
@@ -25,7 +26,7 @@ export type ChangesPanelProps = {
  * 已暂存是 HEAD 到暂存区，未暂存是暂存区到工作树。
  */
 export function ChangesPanel(props: ChangesPanelProps): JSX.Element {
-  const { space, call, target, head, version } = props
+  const { space, repo, call, target, head, version } = props
   // 工作区里的文件改动不动 .git，服务器不会主动通知，所以在看的时候自己定期问一次。
   // 没人看这个页签就不发请求；窗口不在前台也停。
   const active = useWindowActive()
@@ -39,8 +40,8 @@ export function ChangesPanel(props: ChangesPanelProps): JSX.Element {
   }, [active, head])
 
   const status = useGitData<GitWorktreeStatus>(
-    () => call('gitview.status', { space, target }),
-    [space, target, version, tick].join('|'),
+    () => call('gitview.status', { space, repo, target }),
+    [space, repo ?? '', target, version, tick].join('|'),
     head !== '',
   )
 
@@ -77,6 +78,7 @@ export function ChangesPanel(props: ChangesPanelProps): JSX.Element {
         {chosen ? (
           <SingleChange
             space={space}
+            repo={repo}
             target={target}
             kind={chosen.kind}
             change={chosen.change}
@@ -153,12 +155,13 @@ function FileGroup(props: {
 /** SingleChange 只取并渲染选中的那一个文件，并在工作区持续改动时原地刷新 diff 内容。 */
 function SingleChange(props: {
   space: string
+  repo?: string
   target: string
   kind: 'staged' | 'unstaged'
   change: GitFileChange
   refreshKey: string
 }): JSX.Element {
-  const { space, target, kind, change, refreshKey } = props
+  const { space, repo, target, kind, change, refreshKey } = props
   const { path, oldPath, kind: changeKind, binary, stats } = change
   const added = stats?.added
   const removed = stats?.removed
@@ -175,6 +178,6 @@ function SingleChange(props: {
     ],
     [path, oldPath, changeKind, binary, added, removed],
   )
-  const contents = useFileContents(space, kind, target, '', files, refreshKey)
+  const contents = useFileContents(space, repo, kind, target, '', files, refreshKey)
   return <FileDiffList changes={files} contents={contents.entries} loading={contents.loading} />
 }

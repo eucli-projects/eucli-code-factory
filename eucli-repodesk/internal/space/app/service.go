@@ -1,4 +1,4 @@
-// Package app 实现已登记仓库与开发空间的用例：登记、取消登记、列出、打开、状态查询、目标发现与目录定位。
+// Package app 实现已登记目录与 Git 仓库的用例：登记、取消登记、列出、打开、状态查询、目标发现与目录定位。
 package app
 
 import (
@@ -11,50 +11,50 @@ import (
 	space "eucli-repodesk/internal/space/domain"
 )
 
-// LayoutInspector 纯粹从磁盘目录与 .git 元数据识别仓库形态与主 Git 仓库目录。
-type LayoutInspector interface {
-	InspectLayout(root string) (space.Kind, string, error)
+// RepoDiscoverer 纯粹从磁盘目录与 .git 元数据自动发现并按共同仓库源去重目录内的全部 Git 仓库。
+type RepoDiscoverer interface {
+	DiscoverRepos(root string) ([]space.DiscoveredRepo, error)
 }
 
-// GitReader 只读读取主仓库的工作树与本地分支元数据。
+// GitReader 只读读取单个 Git 仓库的工作树与本地分支元数据。
 type GitReader interface {
 	InspectWorktrees(ctx context.Context, repo string) ([]space.WorktreeInfo, string, error)
 	LocalBranches(ctx context.Context, repo string) (map[string]string, error)
 }
 
-// Directory 持久化服务器中已登记的仓库与开发空间。
+// Directory 持久化服务器中已登记的本地目录。
 type Directory interface {
 	LoadSpaces() ([]space.Registration, error)
 	SaveSpaces([]space.Registration) error
 }
 
-// Deps 汇集空间用例依赖的外部能力。
+// Deps 汇集目录登记用例依赖的外部能力。
 type Deps struct {
-	Inspector LayoutInspector
-	Git       GitReader
-	Directory Directory
-	NewID     func() (space.ID, error)
-	Canonical func(path string) (string, error)
-	ModTime   func(path string) (int64, error)
+	Discoverer RepoDiscoverer
+	Git        GitReader
+	Directory  Directory
+	NewID      func() (space.ID, error)
+	Canonical  func(path string) (string, error)
+	ModTime    func(path string) (int64, error)
 }
 
-// Opened 表示一个已登记并通过结构探测的仓库或开发空间。
+// Opened 表示一个已登记并完成仓库探测的目录。
 type Opened struct {
 	Registration space.Registration
 	Kind         space.Kind
-	RepoRoot     string
+	Repos        []space.DiscoveredRepo
 }
 
-// Service 实现仓库/开发空间登记与只读查询用例。
+// Service 实现目录登记与只读查询用例。
 type Service struct {
 	d  Deps
 	mu sync.Mutex
 }
 
-// New 创建仓库登记服务。
+// New 创建目录登记服务。
 func New(d Deps) *Service { return &Service{d: d} }
 
-// Register 登记已有的 xxx-dev-space 目录、普通本地 Git 仓库或普通非 Git 文件夹。
+// Register 登记任意本地目录或 Git 仓库（自动扫描发现其下 0 个、1 个或多个独立 Git 仓库）。
 // 若该规范路径已登记，则幂等返回既有登记记录（不产生重复 ID）。
 func (s *Service) Register(root string) (space.Registration, error) {
 	if !filepath.IsAbs(root) {
@@ -64,10 +64,11 @@ func (s *Service) Register(root string) (space.Registration, error) {
 	if err != nil {
 		return space.Registration{}, err
 	}
-	kind, _, err := s.d.Inspector.InspectLayout(canonical)
+	repos, err := s.d.Discoverer.DiscoverRepos(canonical)
 	if err != nil {
 		return space.Registration{}, fmt.Errorf("%s 无法登记：%w", canonical, err)
 	}
+	kind := space.KindFromRepoCount(len(repos))
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -84,7 +85,7 @@ func (s *Service) Register(root string) (space.Registration, error) {
 					return space.Registration{}, err
 				}
 			}
-			return s.enrich(space.Registration{ID: existing.ID, Root: canonical, IconSVG: existing.IconSVG}, kind), nil
+			return s.enrich(space.Registration{ID: existing.ID, Root: canonical, IconSVG: existing.IconSVG}, kind, len(repos)), nil
 		}
 	}
 
@@ -92,7 +93,7 @@ func (s *Service) Register(root string) (space.Registration, error) {
 	if err != nil {
 		return space.Registration{}, fmt.Errorf("生成登记 ID 失败：%w", err)
 	}
-	reg := s.enrich(space.Registration{ID: id, Root: canonical}, kind)
+	reg := s.enrich(space.Registration{ID: id, Root: canonical}, kind, len(repos))
 	list = append(list, space.Registration{ID: id, Root: canonical})
 	if err := s.d.Directory.SaveSpaces(list); err != nil {
 		return space.Registration{}, err
@@ -118,12 +119,12 @@ func (s *Service) Unregister(id space.ID) error {
 		kept = append(kept, r)
 	}
 	if !found {
-		return fmt.Errorf("仓库或开发空间 %s 未登记", id)
+		return fmt.Errorf("目录 %s 未登记", id)
 	}
 	return s.d.Directory.SaveSpaces(kept)
 }
 
-// List 返回已登记的仓库与开发空间列表，按磁盘结构附带形态与根目录修改时间；单个目录缺失时不阻断列表。
+// List 返回已登记目录列表，按实时扫描结果附带形态、仓库数与修改时间；单个目录缺失时不阻断列表。
 func (s *Service) List() ([]space.Registration, error) {
 	s.mu.Lock()
 	list, err := s.d.Directory.LoadSpaces()
@@ -185,7 +186,7 @@ func (s *Service) updateIcon(id space.ID, iconSVG string) (space.Registration, e
 	}
 	if idx == -1 {
 		s.mu.Unlock()
-		return space.Registration{}, fmt.Errorf("仓库或开发空间 %s 未登记", id)
+		return space.Registration{}, fmt.Errorf("目录 %s 未登记", id)
 	}
 	list[idx].IconSVG = iconSVG
 	updated := list[idx]
@@ -195,26 +196,31 @@ func (s *Service) updateIcon(id space.ID, iconSVG string) (space.Registration, e
 	}
 	s.mu.Unlock()
 	var kind space.Kind
-	if k, _, inspectErr := s.d.Inspector.InspectLayout(updated.Root); inspectErr == nil {
-		kind = k
+	repoCount := 0
+	if repos, inspectErr := s.d.Discoverer.DiscoverRepos(updated.Root); inspectErr == nil {
+		kind = space.KindFromRepoCount(len(repos))
+		repoCount = len(repos)
 	}
-	return s.enrich(updated, kind), nil
+	return s.enrich(updated, kind, repoCount), nil
 }
 
 func (s *Service) enrichList(list []space.Registration) []space.Registration {
 	out := make([]space.Registration, len(list))
 	for i, r := range list {
 		var kind space.Kind
-		if k, _, inspectErr := s.d.Inspector.InspectLayout(r.Root); inspectErr == nil {
-			kind = k
+		repoCount := 0
+		if repos, inspectErr := s.d.Discoverer.DiscoverRepos(r.Root); inspectErr == nil {
+			kind = space.KindFromRepoCount(len(repos))
+			repoCount = len(repos)
 		}
-		out[i] = s.enrich(r, kind)
+		out[i] = s.enrich(r, kind, repoCount)
 	}
 	return out
 }
 
-func (s *Service) enrich(r space.Registration, kind space.Kind) space.Registration {
+func (s *Service) enrich(r space.Registration, kind space.Kind, repoCount int) space.Registration {
 	r.Kind = kind
+	r.RepoCount = repoCount
 	if s.d.ModTime != nil {
 		if ts, err := s.d.ModTime(r.Root); err == nil && ts > 0 {
 			r.ModifiedAt = ts
@@ -223,7 +229,7 @@ func (s *Service) enrich(r space.Registration, kind space.Kind) space.Registrati
 	return r
 }
 
-// Open 按 ID 查找已登记条目并实时探测其目录结构。
+// Open 按 ID 查找已登记条目并实时扫描其下全部独立 Git 仓库。
 func (s *Service) Open(id space.ID) (Opened, error) {
 	s.mu.Lock()
 	list, err := s.d.Directory.LoadSpaces()
@@ -235,74 +241,153 @@ func (s *Service) Open(id space.ID) (Opened, error) {
 		if reg.ID != id {
 			continue
 		}
-		kind, repoRoot, err := s.d.Inspector.InspectLayout(reg.Root)
+		repos, err := s.d.Discoverer.DiscoverRepos(reg.Root)
 		if err != nil {
 			return Opened{}, fmt.Errorf("登记的路径 %s 当前不可用：%w；如目录已搬移，请取消旧登记后重新登记新路径", reg.Root, err)
 		}
+		kind := space.KindFromRepoCount(len(repos))
 		reg.Kind = kind
-		return Opened{Registration: reg, Kind: kind, RepoRoot: repoRoot}, nil
+		reg.RepoCount = len(repos)
+		return Opened{Registration: reg, Kind: kind, Repos: repos}, nil
 	}
-	return Opened{}, fmt.Errorf("仓库或开发空间 %s 未登记", id)
+	return Opened{}, fmt.Errorf("目录 %s 未登记", id)
 }
 
-// Status 返回已登记开发空间、普通 Git 仓库或普通本地文件夹的只读状态。
+// Status 返回已登记目录的只读状态（含自动扫描发现的 0 个、1 个或多个独立 Git 仓库）。
 func (s *Service) Status(ctx context.Context, id space.ID) (space.Status, error) {
 	opened, err := s.Open(id)
 	if err != nil {
 		return space.Status{}, err
 	}
-	if opened.Kind == space.KindFolder {
+	if len(opened.Repos) == 0 {
 		return space.Status{
 			ID:       opened.Registration.ID.String(),
 			Root:     opened.Registration.Root,
 			Kind:     space.KindFolder,
 			IconSVG:  opened.Registration.IconSVG,
+			Repos:    []space.RepoStatus{},
 			Branches: []space.BranchTarget{},
 			Problems: []string{},
 		}, nil
 	}
-	mainBranch, mainCommit, targets, problems, err := s.inspectGit(ctx, opened)
-	if err != nil {
-		return space.Status{}, err
+
+	multi := len(opened.Repos) > 1
+	repoStatuses := make([]space.RepoStatus, 0, len(opened.Repos))
+	allProblems := []string{}
+	for _, repo := range opened.Repos {
+		mainBranch, mainCommit, targets, problems, err := s.inspectGit(ctx, repo.Root)
+		if err != nil {
+			if !multi {
+				return space.Status{}, err
+			}
+			msg := fmt.Sprintf("[%s] 读取仓库状态失败：%v", repo.Name, err)
+			repoStatuses = append(repoStatuses, space.RepoStatus{
+				ID:       repo.ID,
+				Name:     repo.Name,
+				Root:     repo.Root,
+				Branches: []space.BranchTarget{},
+				Problems: []string{err.Error()},
+			})
+			allProblems = append(allProblems, msg)
+			continue
+		}
+		repoStatuses = append(repoStatuses, space.RepoStatus{
+			ID:         repo.ID,
+			Name:       repo.Name,
+			Root:       repo.Root,
+			MainBranch: mainBranch,
+			MainCommit: mainCommit,
+			Branches:   targets,
+			Problems:   problems,
+		})
+		for _, p := range problems {
+			if multi {
+				allProblems = append(allProblems, fmt.Sprintf("[%s] %s", repo.Name, p))
+			} else {
+				allProblems = append(allProblems, p)
+			}
+		}
 	}
+
+	first := repoStatuses[0]
 	return space.Status{
 		ID:         opened.Registration.ID.String(),
 		Root:       opened.Registration.Root,
 		Kind:       opened.Kind,
 		IconSVG:    opened.Registration.IconSVG,
-		RepoRoot:   opened.RepoRoot,
-		MainBranch: mainBranch,
-		MainCommit: mainCommit,
-		Branches:   targets,
-		Problems:   problems,
+		Repos:      repoStatuses,
+		RepoRoot:   first.Root,
+		MainBranch: first.MainBranch,
+		MainCommit: first.MainCommit,
+		Branches:   first.Branches,
+		Problems:   allProblems,
 	}, nil
 }
 
-// Targets 返回已登记开发空间或仓库中可查看的全部目标（主工作树、其余工作树与未检出本地分支）。
-// 普通非 Git 文件夹不含 Git 仓库，直接返回清晰错误。
-func (s *Service) Targets(ctx context.Context, id space.ID) ([]space.BranchTarget, error) {
+// Targets 返回指定目录（及可选子仓库 repoID）可查看的全部目标（主工作树、其余工作树与未检出本地分支）。
+func (s *Service) Targets(ctx context.Context, id space.ID, repoID string) ([]space.BranchTarget, error) {
 	opened, err := s.Open(id)
 	if err != nil {
 		return nil, err
 	}
-	if opened.Kind == space.KindFolder {
+	if len(opened.Repos) == 0 {
 		return nil, fmt.Errorf("目录 %s 为普通文件夹，不含 Git 仓库", opened.Registration.Root)
 	}
-	_, _, targets, _, err := s.inspectGit(ctx, opened)
+	repo, err := space.ResolveRepo(opened.Repos, repoID)
+	if err != nil {
+		return nil, err
+	}
+	_, _, targets, _, err := s.inspectGit(ctx, repo.Root)
 	if err != nil {
 		return nil, err
 	}
 	return targets, nil
 }
 
-func (s *Service) inspectGit(ctx context.Context, opened Opened) (
+// RepoTargetSet 描述文件视图所需的根目录与选定子仓库的目标清单。
+type RepoTargetSet struct {
+	Root     string
+	RepoID   string
+	RepoRoot string
+	Targets  []space.BranchTarget
+}
+
+// FileTargets 为文件视图解析已登记根目录，并在需要时解析指定子仓库（repoID 为空时默认首个仓库）的目标列表。
+func (s *Service) FileTargets(ctx context.Context, id space.ID, repoID string) (RepoTargetSet, error) {
+	opened, err := s.Open(id)
+	if err != nil {
+		return RepoTargetSet{}, err
+	}
+	if len(opened.Repos) == 0 {
+		if repoID != "" {
+			return RepoTargetSet{}, fmt.Errorf("目录 %s 为普通文件夹，不含 Git 仓库", opened.Registration.Root)
+		}
+		return RepoTargetSet{Root: opened.Registration.Root}, nil
+	}
+	repo, err := space.ResolveRepo(opened.Repos, repoID)
+	if err != nil {
+		return RepoTargetSet{}, err
+	}
+	_, _, targets, _, err := s.inspectGit(ctx, repo.Root)
+	if err != nil {
+		return RepoTargetSet{}, err
+	}
+	return RepoTargetSet{
+		Root:     opened.Registration.Root,
+		RepoID:   repo.ID,
+		RepoRoot: repo.Root,
+		Targets:  targets,
+	}, nil
+}
+
+func (s *Service) inspectGit(ctx context.Context, repoRoot string) (
 	string, string, []space.BranchTarget, []string, error,
 ) {
-	worktrees, gitDir, err := s.d.Git.InspectWorktrees(ctx, opened.RepoRoot)
+	worktrees, gitDir, err := s.d.Git.InspectWorktrees(ctx, repoRoot)
 	if err != nil {
 		return "", "", nil, nil, err
 	}
-	locals, err := s.d.Git.LocalBranches(ctx, opened.RepoRoot)
+	locals, err := s.d.Git.LocalBranches(ctx, repoRoot)
 	if err != nil {
 		return "", "", nil, nil, err
 	}
@@ -310,23 +395,24 @@ func (s *Service) inspectGit(ctx context.Context, opened Opened) (
 	return mainBranch, mainCommit, targets, problems, nil
 }
 
-// Area 是目录在已登记仓库或开发空间中的位置。
+// Area 是目录在已登记条目中的位置。
 type Area string
 
 const (
-	AreaSourceRepo Area = "source-repo" // 主仓库工作树
-	AreaBranch     Area = "branch"      // 关联工作树
-	AreaOther      Area = "other"       // 开发空间内的其他位置
+	AreaSourceRepo Area = "source-repo" // 某仓库主工作树
+	AreaBranch     Area = "branch"      // 某仓库关联工作树
+	AreaOther      Area = "other"       // 已登记目录内的其他位置
 )
 
-// Location 是一个目录所在的已登记仓库/开发空间与位置。
+// Location 是一个本地路径所在的已登记目录、子仓库与工作树位置。
 type Location struct {
 	Registration space.Registration
 	Area         Area
+	Repo         string // 所在子仓库标识（若有）
 	Branch       string // 所在工作树对应的目标名（若有）
 }
 
-// Resolve 确定目录所在的已登记仓库/开发空间与位置（支持主工作树、开发空间内及普通仓库外部的关联工作树）。
+// Resolve 确定本地路径所属的已登记目录、子仓库与工作树位置（支持任意子仓库与外部关联工作树）。
 func (s *Service) Resolve(ctx context.Context, dir string) (Location, error) {
 	if !filepath.IsAbs(dir) {
 		return Location{}, fmt.Errorf("%s 不是绝对路径", dir)
@@ -362,35 +448,43 @@ func (s *Service) Resolve(ctx context.Context, dir string) (Location, error) {
 	if best != nil {
 		return *best, nil
 	}
-	return Location{}, fmt.Errorf("%s 不在任何已登记的目录、开发空间或 Git 仓库内", canonicalDir)
+	return Location{}, fmt.Errorf("%s 不在任何已登记的目录或 Git 仓库内", canonicalDir)
 }
 
 func (s *Service) resolveInSpace(ctx context.Context, reg space.Registration, canonicalDir string) (Location, string, bool) {
-	kind, repoRoot, inspectErr := s.d.Inspector.InspectLayout(reg.Root)
+	repos, inspectErr := s.d.Discoverer.DiscoverRepos(reg.Root)
 	if inspectErr != nil {
 		return Location{}, "", false
 	}
-	reg.Kind = kind
+	reg.Kind = space.KindFromRepoCount(len(repos))
+	reg.RepoCount = len(repos)
 
-	if kind != space.KindFolder && repoRoot != "" {
-		if loc, matched, ok := s.resolveByWorktrees(ctx, reg, repoRoot, canonicalDir); ok {
-			return loc, matched, true
+	var bestLoc Location
+	var bestMatched string
+	bestScore := -1
+	for _, repo := range repos {
+		loc, matched, ok := s.resolveByWorktrees(ctx, reg, repo, canonicalDir)
+		if !ok {
+			continue
 		}
+		score := len(space.PathKey(matched))
+		if score > bestScore {
+			bestLoc, bestMatched, bestScore = loc, matched, score
+		}
+	}
+	if bestScore >= 0 {
+		return bestLoc, bestMatched, true
 	}
 
 	rootPath := s.canonicalOrClean(reg.Root)
 	if _, ok := within(rootPath, canonicalDir); !ok {
 		return Location{}, "", false
 	}
-	area := AreaOther
-	if kind == space.KindRepo {
-		area = AreaSourceRepo
-	}
-	return Location{Registration: reg, Area: area}, rootPath, true
+	return Location{Registration: reg, Area: AreaOther}, rootPath, true
 }
 
-func (s *Service) resolveByWorktrees(ctx context.Context, reg space.Registration, repoRoot, canonicalDir string) (Location, string, bool) {
-	worktrees, gitDir, wtErr := s.d.Git.InspectWorktrees(ctx, repoRoot)
+func (s *Service) resolveByWorktrees(ctx context.Context, reg space.Registration, repo space.DiscoveredRepo, canonicalDir string) (Location, string, bool) {
+	worktrees, gitDir, wtErr := s.d.Git.InspectWorktrees(ctx, repo.Root)
 	if wtErr != nil {
 		return Location{}, "", false
 	}
@@ -407,11 +501,11 @@ func (s *Service) resolveByWorktrees(ctx context.Context, reg space.Registration
 		if t.Main {
 			area = AreaSourceRepo
 		}
-		return Location{Registration: reg, Area: area, Branch: t.Name}, wtPath, true
+		return Location{Registration: reg, Area: area, Repo: repo.ID, Branch: t.Name}, wtPath, true
 	}
-	normRepo := s.canonicalOrClean(repoRoot)
+	normRepo := s.canonicalOrClean(repo.Root)
 	if _, ok := within(normRepo, canonicalDir); ok {
-		return Location{Registration: reg, Area: AreaSourceRepo, Branch: mainBranch}, normRepo, true
+		return Location{Registration: reg, Area: AreaSourceRepo, Repo: repo.ID, Branch: mainBranch}, normRepo, true
 	}
 	return Location{}, "", false
 }

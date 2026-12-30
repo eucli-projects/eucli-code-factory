@@ -3,12 +3,13 @@ info:
   title: eucli-repodesk
   description: |
     eucli-rdd（服务器）与客户端之间的接口约定，是两者之间接口的唯一定义。
-    定位为多分支仓库、本地目录登记与只读文件/Git 查看服务，支持登记 xxx-dev-space 多分支目录、普通本地 Git 仓库与普通非 Git 文件夹。
+    定位为本地目录与 Git 仓库登记、文件浏览编辑与只读 Git 查看服务：
+    登记任意本地目录后，自动扫描并按仓库共享源去重识别其下的 0 个、1 个或多个独立 Git 仓库。
     每个请求都必须携带：
     - Authorization: Bearer <Key>
     - X-Eucli-Api-Version: 接口版本（见 internal/api 中的 APIVersion）
     出错时返回 Error，error 字段说明原因。
-  version: "5"
+  version: "6"
 security:
   - bearerAuth: []
 paths:
@@ -26,10 +27,10 @@ paths:
   /v1/spaces:
     get:
       operationId: listSpaces
-      summary: 列出已登记的开发空间与 Git 仓库
+      summary: 列出已登记的本地目录与 Git 仓库
       responses:
         "200":
-          description: 已登记的仓库列表
+          description: 已登记的目录列表
           content:
             application/json:
               schema:
@@ -39,7 +40,7 @@ paths:
   /v1/spaces/register:
     post:
       operationId: registerSpace
-      summary: 登记已有的 xxx-dev-space 开发空间、普通本地 Git 仓库或普通非 Git 文件夹
+      summary: 登记任意本地目录或 Git 仓库（自动扫描发现其下 0 个、1 个或多个 Git 仓库）
       requestBody:
         required: true
         content:
@@ -55,7 +56,7 @@ paths:
   /v1/spaces/order:
     put:
       operationId: reorderSpaces
-      summary: 按指定顺序重排已登记的开发空间与 Git 仓库列表
+      summary: 按指定顺序重排已登记的目录列表
       requestBody:
         required: true
         content:
@@ -73,7 +74,7 @@ paths:
   /v1/spaces/{id}:
     delete:
       operationId: unregisterSpace
-      summary: 取消登记，不删除磁盘上的仓库或开发空间
+      summary: 取消登记，不删除磁盘上的任何目录与文件
       parameters:
         - $ref: "#/components/parameters/SpaceID"
       responses:
@@ -83,7 +84,7 @@ paths:
   /v1/spaces/{id}/icon:
     put:
       operationId: setSpaceIcon
-      summary: 为已登记的仓库或开发空间设置自定义 SVG 图标
+      summary: 为已登记目录设置自定义 SVG 图标
       parameters:
         - $ref: "#/components/parameters/SpaceID"
       requestBody:
@@ -100,7 +101,7 @@ paths:
         default: { $ref: "#/components/responses/Error" }
     delete:
       operationId: clearSpaceIcon
-      summary: 清除已登记仓库或开发空间的自定义图标，恢复默认占位
+      summary: 清除已登记目录的自定义图标，恢复默认占位
       parameters:
         - $ref: "#/components/parameters/SpaceID"
       responses:
@@ -113,7 +114,7 @@ paths:
   /v1/spaces/{id}/status:
     get:
       operationId: spaceStatus
-      summary: 已登记开发空间或仓库的只读状态（主分支、全部工作树与本地分支）
+      summary: 已登记目录的只读状态（含自动扫描发现的全部独立 Git 仓库、工作树与本地分支）
       parameters:
         - $ref: "#/components/parameters/SpaceID"
       responses:
@@ -126,7 +127,7 @@ paths:
   /v1/resolve:
     post:
       operationId: resolve
-      summary: 确定目录所在的已登记仓库/开发空间与位置
+      summary: 确定本地路径所属的已登记目录、子仓库与工作树位置
       requestBody:
         required: true
         content:
@@ -145,6 +146,7 @@ paths:
       summary: 可查看的目标：主工作树、其余工作树与未检出的本地分支
       parameters:
         - $ref: "#/components/parameters/SpaceID"
+        - $ref: "#/components/parameters/RepoParam"
       responses:
         "200":
           description: 目标列表，主工作树在前
@@ -158,6 +160,7 @@ paths:
       summary: 提交图的一页（拓扑顺序，新的在前）
       parameters:
         - $ref: "#/components/parameters/SpaceID"
+        - $ref: "#/components/parameters/RepoParam"
         - name: target
           in: query
           required: false
@@ -185,6 +188,7 @@ paths:
       summary: 一次提交的完整信息与它改动的文件（相对第一个父提交）
       parameters:
         - $ref: "#/components/parameters/SpaceID"
+        - $ref: "#/components/parameters/RepoParam"
         - name: commit
           in: path
           required: true
@@ -203,6 +207,7 @@ paths:
       summary: 目标工作树的未提交改动：已暂存与未暂存（含未跟踪）
       parameters:
         - $ref: "#/components/parameters/SpaceID"
+        - $ref: "#/components/parameters/RepoParam"
         - $ref: "#/components/parameters/GitTargetParam"
       responses:
         "200":
@@ -217,6 +222,7 @@ paths:
       summary: 一个文件改动前、改动后的两份内容
       parameters:
         - $ref: "#/components/parameters/SpaceID"
+        - $ref: "#/components/parameters/RepoParam"
         - name: side
           in: query
           required: true
@@ -276,6 +282,7 @@ paths:
       summary: 长轮询：目标的未提交改动或当前提交有变化时返回新版本号，否则最多等待 25 秒后返回原版本号
       parameters:
         - $ref: "#/components/parameters/SpaceID"
+        - $ref: "#/components/parameters/RepoParam"
         - $ref: "#/components/parameters/GitTargetParam"
         - name: since
           in: query
@@ -292,9 +299,10 @@ paths:
   /v1/spaces/{id}/files/tree:
     get:
       operationId: spaceFileTree
-      summary: 只读列举空间根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目
+      summary: 只读列举已登记根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目
       parameters:
         - $ref: "#/components/parameters/SpaceID"
+        - $ref: "#/components/parameters/RepoParam"
         - name: scope
           in: query
           required: true
@@ -325,9 +333,10 @@ paths:
   /v1/spaces/{id}/files/content:
     get:
       operationId: spaceFileContent
-      summary: 只读预览空间根目录、已检出工作树或未检出本地分支下的单个文件
+      summary: 只读预览已登记根目录、已检出工作树或未检出本地分支下的单个文件
       parameters:
         - $ref: "#/components/parameters/SpaceID"
+        - $ref: "#/components/parameters/RepoParam"
         - name: scope
           in: query
           required: true
@@ -352,7 +361,7 @@ paths:
         default: { $ref: "#/components/responses/Error" }
     put:
       operationId: saveSpaceFileContent
-      summary: 原子保存空间根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
+      summary: 原子保存已登记根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
       parameters:
         - $ref: "#/components/parameters/SpaceID"
       requestBody:
@@ -378,6 +387,7 @@ paths:
       summary: 按需监听当前浏览目录的文件变化（长轮询），变化后推进版本号；离开页面后空闲自动释放监听
       parameters:
         - $ref: "#/components/parameters/SpaceID"
+        - $ref: "#/components/parameters/RepoParam"
         - name: scope
           in: query
           required: true
@@ -411,6 +421,12 @@ components:
       in: path
       required: true
       schema: { type: string }
+    RepoParam:
+      name: repo
+      in: query
+      required: false
+      description: 子仓库标识（根目录本身为 .，子目录为相对路径；单仓库目录可省略）
+      schema: { type: string }
     GitTargetParam:
       name: target
       in: query
@@ -437,8 +453,8 @@ components:
         apiVersion: { type: string }
     SpaceKind:
       type: string
-      enum: [dev-space, repo, folder]
-      description: dev-space 表示 xxx-dev-space 多分支目录布局；repo 表示普通本地 Git 仓库；folder 表示不含 Git 仓库的普通本地文件夹
+      enum: [repo, multi-repo, folder]
+      description: repo 表示含 1 个 Git 仓库的目录；multi-repo 表示包含多个独立 Git 仓库的工作区目录；folder 表示不含 Git 仓库的普通本地目录
     Registration:
       type: object
       required: [id, root]
@@ -446,6 +462,9 @@ components:
         id: { type: string }
         root: { type: string }
         kind: { $ref: "#/components/schemas/SpaceKind" }
+        repoCount:
+          type: integer
+          description: 自动扫描发现的独立 Git 仓库数量（0 为纯目录，1 为单仓库，>=2 为多仓库目录）
         modifiedAt:
           type: integer
           format: int64
@@ -478,6 +497,7 @@ components:
         area:
           type: string
           enum: [source-repo, branch, other]
+        repo: { type: string, description: 所在 Git 仓库在已登记目录内的标识（根目录为 .，子目录为相对路径） }
         branch: { type: string, description: 所在工作树的分支名或目标名（若在工作树内） }
     BranchStatus:
       type: object
@@ -490,17 +510,36 @@ components:
         worktree: { type: string, description: 工作树路径（checkedOut 为 true 时有值） }
         head: { type: string, description: 当前提交号（可读时有值） }
         problem: { type: string, description: 工作树缺失或读取 HEAD 失败的原因 }
+    RepoStatus:
+      type: object
+      required: [id, name, root, mainBranch, branches, problems]
+      properties:
+        id: { type: string, description: 仓库在已登记目录内的唯一标识（根目录本身为 .，子目录为以 / 分隔的相对路径） }
+        name: { type: string, description: 仓库展示名称 }
+        root: { type: string, description: 该仓库主工作树的绝对路径 }
+        mainBranch: { type: string, description: 主工作树当前分支名（分离头指针时为目标名） }
+        mainCommit: { type: string, description: 主工作树当前 HEAD 提交号 }
+        branches:
+          type: array
+          items: { $ref: "#/components/schemas/BranchStatus" }
+        problems:
+          type: array
+          items: { type: string }
     Status:
       type: object
-      required: [id, root, kind, repoRoot, mainBranch, branches, problems]
+      required: [id, root, kind, repos, repoRoot, mainBranch, branches, problems]
       properties:
         id: { type: string }
         root: { type: string }
         kind: { $ref: "#/components/schemas/SpaceKind" }
         iconSvg: { type: string, description: 自定义 SVG 图标源码；未设置时省略 }
-        repoRoot: { type: string, description: 主 Git 仓库工作树目录；普通非 Git 文件夹时为空字符串 }
-        mainBranch: { type: string, description: 主工作树当前分支名（分离头指针时为目标名）；普通非 Git 文件夹时为空字符串 }
-        mainCommit: { type: string, description: 主工作树当前 HEAD 提交号 }
+        repos:
+          type: array
+          items: { $ref: "#/components/schemas/RepoStatus" }
+          description: 自动发现并按仓库源去重后的全部独立 Git 仓库状态
+        repoRoot: { type: string, description: 默认（首个）Git 仓库主工作树目录；不含 Git 仓库时为空字符串 }
+        mainBranch: { type: string, description: 默认（首个）仓库主工作树当前分支名；不含 Git 仓库时为空字符串 }
+        mainCommit: { type: string, description: 默认（首个）仓库主工作树当前 HEAD 提交号 }
         branches:
           type: array
           items: { $ref: "#/components/schemas/BranchStatus" }
@@ -595,6 +634,9 @@ components:
       type: object
       required: [side, items]
       properties:
+        repo:
+          type: string
+          description: 子仓库标识（多仓库目录内指定，单仓库目录可省略）
         side:
           type: string
           enum: [commit, staged, unstaged]
@@ -665,6 +707,7 @@ components:
       required: [scope, source, path, includeIgnored, hiddenIgnoredCount, entries]
       properties:
         scope: { $ref: "#/components/schemas/FileScope" }
+        repo: { type: string, description: scope 为 target 时所属子仓库标识 }
         target: { type: string, description: scope 为 target 时的目标名 }
         source: { $ref: "#/components/schemas/FileSourceKind" }
         commit: { type: string, description: source 为 git 时对应的提交号 }
@@ -679,6 +722,7 @@ components:
       required: [scope, source, path, entryKind, content]
       properties:
         scope: { $ref: "#/components/schemas/FileScope" }
+        repo: { type: string, description: scope 为 target 时所属子仓库标识 }
         target: { type: string, description: scope 为 target 时的目标名 }
         source: { $ref: "#/components/schemas/FileSourceKind" }
         commit: { type: string, description: source 为 git 时对应的提交号 }
@@ -696,6 +740,7 @@ components:
       required: [scope, path, content]
       properties:
         scope: { $ref: "#/components/schemas/FileScope" }
+        repo: { type: string, description: 子仓库标识（scope 为 target 且为多仓库目录时指定，单仓库可省略） }
         target: { type: string, description: scope 为 target 时必填：工作树目标名 }
         path: { type: string, description: 以 / 分隔的非空相对文件路径 }
         content: { type: string, description: 要写入的 UTF-8 文本正文 }

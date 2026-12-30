@@ -75,10 +75,16 @@ function useChangeVersion(
 /**
  * useGitVersion 按版本号长轮询一个 Git 目标（HEAD 或未提交改动变化时推进版本号）。
  */
-export function useGitVersion(call: Call, space: string, target: string, enabled: boolean): number {
+export function useGitVersion(
+  call: Call,
+  space: string,
+  repo: string | undefined,
+  target: string,
+  enabled: boolean,
+): number {
   return useChangeVersion(
-    since => call('gitview.changes', { space, target, since }),
-    `git:${space}\u0000${target}`,
+    since => call('gitview.changes', { space, repo, target, since }),
+    `git:${space}\u0000${repo ?? ''}\u0000${target}`,
     enabled,
   )
 }
@@ -89,14 +95,22 @@ export function useGitVersion(call: Call, space: string, target: string, enabled
 export function useFileVersion(
   call: Call,
   space: string,
+  repo: string | undefined,
   scope: FileScope,
   target: string | undefined,
   enabled: boolean,
   onChanged?: (version: number) => void,
 ): number {
   return useChangeVersion(
-    since => call('files.changes', { space, scope, target, since }),
-    `files:${space}\u0000${scope}\u0000${target ?? ''}`,
+    since =>
+      call('files.changes', {
+        space,
+        repo: scope === 'target' ? repo : undefined,
+        scope,
+        target,
+        since,
+      }),
+    `files:${space}\u0000${scope === 'target' ? (repo ?? '') : ''}\u0000${scope}\u0000${target ?? ''}`,
     enabled,
     onChanged,
   )

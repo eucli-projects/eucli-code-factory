@@ -13,12 +13,14 @@ import {
 const SEED = 20261212
 const OPTIONS = { seed: SEED, numRuns: 200 }
 
-void test('encodeViewChoice 与 decodeViewChoice 对任意目标名保持无损往返', () => {
+void test('encodeViewChoice 与 decodeViewChoice 对任意子仓库与目标名保持无损往返', () => {
+  const noNul = fc.string().filter(s => !s.includes('\u0000'))
   fc.assert(
-    fc.property(fc.constantFrom('space' as const, 'target' as const), fc.string(), (scope, target) => {
+    fc.property(fc.constantFrom('space' as const, 'target' as const), noNul, noNul, (scope, repo, target) => {
+      const normalizedRepo = scope === 'space' ? '' : repo
       const normalizedTarget = scope === 'space' ? '' : target
-      const decoded = decodeViewChoice(encodeViewChoice(scope, normalizedTarget))
-      return decoded.scope === scope && decoded.target === normalizedTarget
+      const decoded = decodeViewChoice(encodeViewChoice(scope, normalizedRepo, normalizedTarget))
+      return decoded.scope === scope && decoded.repo === normalizedRepo && decoded.target === normalizedTarget
     }),
     OPTIONS,
   )

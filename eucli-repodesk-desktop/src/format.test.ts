@@ -28,11 +28,12 @@ void test('spaceName 取路径最后一段，兼容两种分隔符与末尾分�
 })
 
 void test('spaceKindLabel 与 spaceRootLabel 覆盖全部形态与缺省值', () => {
-  assert.equal(spaceKindLabel('dev-space'), '开发空间')
+  assert.equal(spaceKindLabel('multi-repo'), '多仓库目录')
+  assert.equal(spaceKindLabel('multi-repo', 3), '3 个仓库')
   assert.equal(spaceKindLabel('repo'), 'Git 仓库')
   assert.equal(spaceKindLabel('folder'), '文件夹')
   assert.equal(spaceKindLabel(undefined), '未探测')
-  assert.equal(spaceRootLabel('dev-space'), '空间根目录')
+  assert.equal(spaceRootLabel('multi-repo'), '目录根目录')
   assert.equal(spaceRootLabel('repo'), '仓库根目录')
   assert.equal(spaceRootLabel('folder'), '文件夹根目录')
   assert.equal(spaceRootLabel(undefined), '仓库根目录')

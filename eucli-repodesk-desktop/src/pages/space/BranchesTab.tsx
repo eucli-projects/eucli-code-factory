@@ -1,4 +1,4 @@
-import type { BranchStatus, Status } from '../../api/types.ts'
+import type { BranchStatus, RepoStatus } from '../../api/types.ts'
 import { shortCommit } from '../../format.ts'
 import { Badge } from '../../ui/Badge.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -7,42 +7,52 @@ import { Mono } from '../../ui/Mono.tsx'
 import { branchFilesViewable } from './files/fileTreeModel.ts'
 
 export type BranchesTabProps = {
-  status: Status | undefined
+  branches: BranchStatus[]
+  activeRepo?: RepoStatus
   onInspectGit: (targetName: string) => void
   onInspectFiles: (targetName: string) => void
 }
 
-/** BranchesTab 以只读表格列出全部工作树与本地分支，点击可直接进入 Git 视图或文件浏览。 */
+/** BranchesTab 以只读表格列出当前仓库的全部工作树与本地分支，点击可直接进入 Git 视图或文件浏览。 */
 export function BranchesTab(props: BranchesTabProps): JSX.Element {
-  const { status, onInspectGit, onInspectFiles } = props
-  const branches = status?.branches ?? []
+  const { branches, activeRepo, onInspectGit, onInspectFiles } = props
 
   if (branches.length === 0) {
     return <EmptyState title="没有可显示的分支或工作树" detail="请确认该仓库包含有效提交或工作树。" />
   }
 
   return (
-    <table className="cc-table">
-      <thead>
-        <tr>
-          <th>分支 / 工作树</th>
-          <th>形态</th>
-          <th>当前提交</th>
-          <th>状态</th>
-          <th>查看</th>
-        </tr>
-      </thead>
-      <tbody>
-        {branches.map(branch => (
-          <BranchRow
-            key={`${branch.name}:${branch.worktree ?? ''}`}
-            branch={branch}
-            onInspectGit={onInspectGit}
-            onInspectFiles={onInspectFiles}
-          />
-        ))}
-      </tbody>
-    </table>
+    <>
+      {activeRepo ? (
+        <div className="cc-toolbar" style={{ marginBottom: 12 }}>
+          <strong className="cc-inline">{activeRepo.name}</strong>
+          <span className="cc-toolbar__meta">
+            <Mono>{activeRepo.root}</Mono>
+          </span>
+        </div>
+      ) : null}
+      <table className="cc-table">
+        <thead>
+          <tr>
+            <th>分支 / 工作树</th>
+            <th>形态</th>
+            <th>当前提交</th>
+            <th>状态</th>
+            <th>查看</th>
+          </tr>
+        </thead>
+        <tbody>
+          {branches.map(branch => (
+            <BranchRow
+              key={`${branch.name}:${branch.worktree ?? ''}`}
+              branch={branch}
+              onInspectGit={onInspectGit}
+              onInspectFiles={onInspectFiles}
+            />
+          ))}
+        </tbody>
+      </table>
+    </>
   )
 }
 

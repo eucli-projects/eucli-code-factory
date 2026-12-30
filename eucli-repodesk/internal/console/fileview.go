@@ -8,7 +8,7 @@ import (
 	"eucli-repodesk/internal/infra/rddclient"
 )
 
-// fileViewMethods 是界面浏览目录树与文件内容的只读方法组。
+// fileViewMethods 是界面浏览目录树、文件内容与实时保存的方法组。
 var fileViewMethods = map[string]handler{
 	"files.tree": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
 		p, err := decode[filesTreeParams](raw)
@@ -26,6 +26,7 @@ var fileViewMethods = map[string]handler{
 			return nil, err
 		}
 		params := &api.SpaceFileTreeParams{
+			Repo:           optionalString(p.Repo),
 			Scope:          api.FileScope(p.Scope),
 			Target:         optionalString(p.Target),
 			Path:           optionalString(p.Path),
@@ -56,6 +57,7 @@ var fileViewMethods = map[string]handler{
 			return nil, err
 		}
 		params := &api.SpaceFileContentParams{
+			Repo:   optionalString(p.Repo),
 			Scope:  api.FileScope(p.Scope),
 			Target: optionalString(p.Target),
 			Path:   p.Path,
@@ -82,6 +84,7 @@ var fileViewMethods = map[string]handler{
 			return nil, err
 		}
 		params := &api.SpaceFileChangesParams{
+			Repo:   optionalString(p.Repo),
 			Scope:  api.FileScope(p.Scope),
 			Target: optionalString(p.Target),
 			Since:  p.Since,
@@ -114,6 +117,7 @@ var fileViewMethods = map[string]handler{
 			return nil, err
 		}
 		body := api.SaveFileRequest{
+			Repo:         optionalString(p.Repo),
 			Scope:        api.FileScope(p.Scope),
 			Target:       optionalString(p.Target),
 			Path:         p.Path,
@@ -137,6 +141,7 @@ var fileViewMethods = map[string]handler{
 
 type filesTreeParams struct {
 	Space          string `json:"space"`
+	Repo           string `json:"repo"`
 	Scope          string `json:"scope"`
 	Target         string `json:"target"`
 	Path           string `json:"path"`
@@ -145,6 +150,7 @@ type filesTreeParams struct {
 
 type filesContentParams struct {
 	Space  string `json:"space"`
+	Repo   string `json:"repo"`
 	Scope  string `json:"scope"`
 	Target string `json:"target"`
 	Path   string `json:"path"`
@@ -152,6 +158,7 @@ type filesContentParams struct {
 
 type filesChangesParams struct {
 	Space  string `json:"space"`
+	Repo   string `json:"repo"`
 	Scope  string `json:"scope"`
 	Target string `json:"target"`
 	Since  *int64 `json:"since"`
@@ -159,6 +166,7 @@ type filesChangesParams struct {
 
 type filesSaveParams struct {
 	Space        string  `json:"space"`
+	Repo         string  `json:"repo"`
 	Scope        string  `json:"scope"`
 	Target       string  `json:"target"`
 	Path         string  `json:"path"`

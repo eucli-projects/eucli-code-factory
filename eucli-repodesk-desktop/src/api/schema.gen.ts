@@ -28,7 +28,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 列出已登记的开发空间与 Git 仓库 */
+        /** 列出已登记的本地目录与 Git 仓库 */
         get: operations["listSpaces"];
         put?: never;
         post?: never;
@@ -47,7 +47,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 登记已有的 xxx-dev-space 开发空间、普通本地 Git 仓库或普通非 Git 文件夹 */
+        /** 登记任意本地目录或 Git 仓库（自动扫描发现其下 0 个、1 个或多个 Git 仓库） */
         post: operations["registerSpace"];
         delete?: never;
         options?: never;
@@ -63,7 +63,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** 按指定顺序重排已登记的开发空间与 Git 仓库列表 */
+        /** 按指定顺序重排已登记的目录列表 */
         put: operations["reorderSpaces"];
         post?: never;
         delete?: never;
@@ -82,7 +82,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** 取消登记，不删除磁盘上的仓库或开发空间 */
+        /** 取消登记，不删除磁盘上的任何目录与文件 */
         delete: operations["unregisterSpace"];
         options?: never;
         head?: never;
@@ -97,10 +97,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** 为已登记的仓库或开发空间设置自定义 SVG 图标 */
+        /** 为已登记目录设置自定义 SVG 图标 */
         put: operations["setSpaceIcon"];
         post?: never;
-        /** 清除已登记仓库或开发空间的自定义图标，恢复默认占位 */
+        /** 清除已登记目录的自定义图标，恢复默认占位 */
         delete: operations["clearSpaceIcon"];
         options?: never;
         head?: never;
@@ -114,7 +114,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 已登记开发空间或仓库的只读状态（主分支、全部工作树与本地分支） */
+        /** 已登记目录的只读状态（含自动扫描发现的全部独立 Git 仓库、工作树与本地分支） */
         get: operations["spaceStatus"];
         put?: never;
         post?: never;
@@ -133,7 +133,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 确定目录所在的已登记仓库/开发空间与位置 */
+        /** 确定本地路径所属的已登记目录、子仓库与工作树位置 */
         post: operations["resolve"];
         delete?: never;
         options?: never;
@@ -271,7 +271,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 只读列举空间根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目 */
+        /** 只读列举已登记根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目 */
         get: operations["spaceFileTree"];
         put?: never;
         post?: never;
@@ -288,9 +288,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 只读预览空间根目录、已检出工作树或未检出本地分支下的单个文件 */
+        /** 只读预览已登记根目录、已检出工作树或未检出本地分支下的单个文件 */
         get: operations["spaceFileContent"];
-        /** 原子保存空间根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改 */
+        /** 原子保存已登记根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改 */
         put: operations["saveSpaceFileContent"];
         post?: never;
         delete?: never;
@@ -329,14 +329,16 @@ export interface components {
             apiVersion: string;
         };
         /**
-         * @description dev-space 表示 xxx-dev-space 多分支目录布局；repo 表示普通本地 Git 仓库；folder 表示不含 Git 仓库的普通本地文件夹
+         * @description repo 表示含 1 个 Git 仓库的目录；multi-repo 表示包含多个独立 Git 仓库的工作区目录；folder 表示不含 Git 仓库的普通本地目录
          * @enum {string}
          */
-        SpaceKind: "dev-space" | "repo" | "folder";
+        SpaceKind: "repo" | "multi-repo" | "folder";
         Registration: {
             id: string;
             root: string;
             kind?: components["schemas"]["SpaceKind"];
+            /** @description 自动扫描发现的独立 Git 仓库数量（0 为纯目录，1 为单仓库，>=2 为多仓库目录） */
+            repoCount?: number;
             /**
              * Format: int64
              * @description 已登记根目录文件夹的最后修改时间（Unix 毫秒）；目录暂不可读时省略
@@ -358,6 +360,8 @@ export interface components {
             space: components["schemas"]["Registration"];
             /** @enum {string} */
             area: "source-repo" | "branch" | "other";
+            /** @description 所在 Git 仓库在已登记目录内的标识（根目录为 .，子目录为相对路径） */
+            repo?: string;
             /** @description 所在工作树的分支名或目标名（若在工作树内） */
             branch?: string;
         };
@@ -377,17 +381,33 @@ export interface components {
             /** @description 工作树缺失或读取 HEAD 失败的原因 */
             problem?: string;
         };
+        RepoStatus: {
+            /** @description 仓库在已登记目录内的唯一标识（根目录本身为 .，子目录为以 / 分隔的相对路径） */
+            id: string;
+            /** @description 仓库展示名称 */
+            name: string;
+            /** @description 该仓库主工作树的绝对路径 */
+            root: string;
+            /** @description 主工作树当前分支名（分离头指针时为目标名） */
+            mainBranch: string;
+            /** @description 主工作树当前 HEAD 提交号 */
+            mainCommit?: string;
+            branches: components["schemas"]["BranchStatus"][];
+            problems: string[];
+        };
         Status: {
             id: string;
             root: string;
             kind: components["schemas"]["SpaceKind"];
             /** @description 自定义 SVG 图标源码；未设置时省略 */
             iconSvg?: string;
-            /** @description 主 Git 仓库工作树目录；普通非 Git 文件夹时为空字符串 */
+            /** @description 自动发现并按仓库源去重后的全部独立 Git 仓库状态 */
+            repos: components["schemas"]["RepoStatus"][];
+            /** @description 默认（首个）Git 仓库主工作树目录；不含 Git 仓库时为空字符串 */
             repoRoot: string;
-            /** @description 主工作树当前分支名（分离头指针时为目标名）；普通非 Git 文件夹时为空字符串 */
+            /** @description 默认（首个）仓库主工作树当前分支名；不含 Git 仓库时为空字符串 */
             mainBranch: string;
-            /** @description 主工作树当前 HEAD 提交号 */
+            /** @description 默认（首个）仓库主工作树当前 HEAD 提交号 */
             mainCommit?: string;
             branches: components["schemas"]["BranchStatus"][];
             problems: string[];
@@ -478,6 +498,8 @@ export interface components {
             after: components["schemas"]["GitContent"];
         };
         GitFilesRequest: {
+            /** @description 子仓库标识（多仓库目录内指定，单仓库目录可省略） */
+            repo?: string;
             /**
              * @description commit（第一个父提交 → 该提交）、staged（HEAD → 暂存区）或 unstaged（暂存区 → 工作树）
              * @enum {string}
@@ -547,6 +569,8 @@ export interface components {
         };
         FileTree: {
             scope: components["schemas"]["FileScope"];
+            /** @description scope 为 target 时所属子仓库标识 */
+            repo?: string;
             /** @description scope 为 target 时的目标名 */
             target?: string;
             source: components["schemas"]["FileSourceKind"];
@@ -561,6 +585,8 @@ export interface components {
         };
         FilePreview: {
             scope: components["schemas"]["FileScope"];
+            /** @description scope 为 target 时所属子仓库标识 */
+            repo?: string;
             /** @description scope 为 target 时的目标名 */
             target?: string;
             source: components["schemas"]["FileSourceKind"];
@@ -583,6 +609,8 @@ export interface components {
         };
         SaveFileRequest: {
             scope: components["schemas"]["FileScope"];
+            /** @description 子仓库标识（scope 为 target 且为多仓库目录时指定，单仓库可省略） */
+            repo?: string;
             /** @description scope 为 target 时必填：工作树目标名 */
             target?: string;
             /** @description 以 / 分隔的非空相对文件路径 */
@@ -629,6 +657,8 @@ export interface components {
     };
     parameters: {
         SpaceID: string;
+        /** @description 子仓库标识（根目录本身为 .，子目录为相对路径；单仓库目录可省略） */
+        RepoParam: string;
         /** @description 目标名：分支名或分离头指针目标名 */
         GitTargetParam: string;
     };
@@ -668,7 +698,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 已登记的仓库列表 */
+            /** @description 已登记的目录列表 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -851,7 +881,10 @@ export interface operations {
     };
     gitViewTargets: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 子仓库标识（根目录本身为 .，子目录为相对路径；单仓库目录可省略） */
+                repo?: components["parameters"]["RepoParam"];
+            };
             header?: never;
             path: {
                 id: components["parameters"]["SpaceID"];
@@ -875,6 +908,8 @@ export interface operations {
     gitViewLog: {
         parameters: {
             query?: {
+                /** @description 子仓库标识（根目录本身为 .，子目录为相对路径；单仓库目录可省略） */
+                repo?: components["parameters"]["RepoParam"];
                 /** @description 只看该目标的历史；缺省时从全部目标的当前提交出发 */
                 target?: string;
                 skip?: number;
@@ -903,7 +938,10 @@ export interface operations {
     };
     gitViewCommit: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 子仓库标识（根目录本身为 .，子目录为相对路径；单仓库目录可省略） */
+                repo?: components["parameters"]["RepoParam"];
+            };
             header?: never;
             path: {
                 id: components["parameters"]["SpaceID"];
@@ -929,6 +967,8 @@ export interface operations {
     gitViewStatus: {
         parameters: {
             query: {
+                /** @description 子仓库标识（根目录本身为 .，子目录为相对路径；单仓库目录可省略） */
+                repo?: components["parameters"]["RepoParam"];
                 /** @description 目标名：分支名或分离头指针目标名 */
                 target: components["parameters"]["GitTargetParam"];
             };
@@ -955,6 +995,8 @@ export interface operations {
     gitViewFile: {
         parameters: {
             query: {
+                /** @description 子仓库标识（根目录本身为 .，子目录为相对路径；单仓库目录可省略） */
+                repo?: components["parameters"]["RepoParam"];
                 /** @description commit（第一个父提交 → 该提交）、staged（HEAD → 暂存区）或 unstaged（暂存区 → 工作树） */
                 side: "commit" | "staged" | "unstaged";
                 /** @description side 为 staged 或 unstaged 时必填 */
@@ -1016,6 +1058,8 @@ export interface operations {
     gitViewChanges: {
         parameters: {
             query: {
+                /** @description 子仓库标识（根目录本身为 .，子目录为相对路径；单仓库目录可省略） */
+                repo?: components["parameters"]["RepoParam"];
                 /** @description 目标名：分支名或分离头指针目标名 */
                 target: components["parameters"]["GitTargetParam"];
                 /** @description 上次拿到的版本号；缺省为 0，表示开始关注该目标并立即返回当前版本号 */
@@ -1044,6 +1088,8 @@ export interface operations {
     spaceFileTree: {
         parameters: {
             query: {
+                /** @description 子仓库标识（根目录本身为 .，子目录为相对路径；单仓库目录可省略） */
+                repo?: components["parameters"]["RepoParam"];
                 /** @description space 表示已登记根目录，target 表示具体工作树或本地分支目标 */
                 scope: components["schemas"]["FileScope"];
                 /** @description scope 为 target 时必填：分支名或分离头指针目标名 */
@@ -1076,6 +1122,8 @@ export interface operations {
     spaceFileContent: {
         parameters: {
             query: {
+                /** @description 子仓库标识（根目录本身为 .，子目录为相对路径；单仓库目录可省略） */
+                repo?: components["parameters"]["RepoParam"];
                 /** @description space 表示已登记根目录，target 表示具体工作树或本地分支目标 */
                 scope: components["schemas"]["FileScope"];
                 /** @description scope 为 target 时必填：分支名或分离头指针目标名 */
@@ -1142,6 +1190,8 @@ export interface operations {
     spaceFileChanges: {
         parameters: {
             query: {
+                /** @description 子仓库标识（根目录本身为 .，子目录为相对路径；单仓库目录可省略） */
+                repo?: components["parameters"]["RepoParam"];
                 /** @description space 表示已登记根目录，target 表示具体工作树目标 */
                 scope: components["schemas"]["FileScope"];
                 /** @description scope 为 target 时必填：工作树分支名或分离头指针目标名 */

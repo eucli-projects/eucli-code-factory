@@ -1,6 +1,6 @@
 import * as React from 'react'
 import type { Call } from '../../api/methods.ts'
-import type { GitTarget } from '../../api/types.ts'
+import type { GitTarget, RepoStatus } from '../../api/types.ts'
 import { useFileVersion, useGitData, useGitVersion } from '../../hooks/useGitData.ts'
 import { EmptyState } from '../../ui/EmptyState.tsx'
 import { ErrorBanner } from '../../ui/ErrorBanner.tsx'
@@ -9,10 +9,13 @@ import { Segmented } from '../../ui/Segmented.tsx'
 import { ChangesPanel } from './git/ChangesPanel.tsx'
 import { CommitDetailPanel, HistoryPanel } from './git/HistoryPanel.tsx'
 import type { Selection } from './git/HistoryPanel.tsx'
-import { SpaceWorkspaceLayout } from './SpaceShell.tsx'
+import { SpaceWorkspaceLayout, SubRepoPicker } from './SpaceShell.tsx'
 
 export type GitTabProps = {
   space: string
+  repo?: string
+  repos: RepoStatus[]
+  onSelectRepo: (repoId: string) => void
   call: Call
   initialTarget?: string
   /** 由 SpacePage 传入的分支快照指纹：分支新增/移除或提交号变化时自动同步目标列表。 */
@@ -37,60 +40,65 @@ function resolveCurrentTarget(list: GitTarget[], selected: string): GitTarget | 
 }
 
 /**
- * GitTab 是只读 Git 视图：分支选择与视图模式切换归入仓库左侧侧边栏，右侧全高展示改动与提交历史。
+ * GitTab 是只读 Git 视图：子仓库选择、分支选择与视图模式切换归入仓库左侧侧边栏，右侧全高展示改动与提交历史。
  */
 export function GitTab(props: GitTabProps): JSX.Element {
-  const { space, call, initialTarget, targetsHint = '', sidebarHeader, banners } = props
-  const targets = useGitData(() => call('gitview.targets', { space }), `targets:${space}:${targetsHint}`)
+  const { space, repo, repos, onSelectRepo, call, initialTarget, targetsHint = '', sidebarHeader, banners } = props
+  const targets = useGitData(
+    () => call('gitview.targets', { space, repo }),
+    `targets:${space}:${repo ?? ''}:${targetsHint}`,
+  )
   const [target, setTarget] = React.useState(initialTarget ?? '')
   const [mode, setMode] = React.useState<Mode>('changes')
   const [selection, setSelection] = React.useState<Selection>({ commit: '', file: '' })
 
   const list = targets.data?.targets ?? []
   const current = resolveCurrentTarget(list, target)
+  const currentName = current?.name ?? ''
+  const head = current?.head ?? ''
+  const isUnborn = isUnbornTarget(current)
 
   React.useEffect(() => {
     if (list.length > 0 && !list.some(item => item.name === target)) setTarget(list[0].name)
   }, [list, target])
 
-  const head = current?.head ?? ''
-  const isUnborn = Boolean(current) && head === '' && !current?.problem
-  const version = useGitVersion(call, space, current?.name ?? '', head !== '')
-  useFileVersion(call, space, 'space', undefined, isUnborn, targets.refresh)
+  const version = useGitVersion(call, space, repo, currentName, head !== '')
+  useFileVersion(call, space, repo, 'space', undefined, isUnborn, targets.refresh)
 
   React.useEffect(() => {
     setSelection({ commit: '', file: '' })
-  }, [space, current?.name])
+  }, [space, repo, currentName])
 
-  if (targets.error) {
+  const activeRepoId = repo ?? repos[0]?.id ?? ''
+  const fallback = renderGitFallback({
+    error: targets.error,
+    loading: targets.loading && list.length === 0,
+    hasCurrent: Boolean(current),
+    onRetry: targets.refresh,
+  })
+  if (fallback) {
     return (
-      <SpaceWorkspaceLayout sidebarHeader={sidebarHeader} banners={banners}>
-        <ErrorBanner error={targets.error} onRetry={targets.refresh} />
-      </SpaceWorkspaceLayout>
-    )
-  }
-  if (targets.loading && list.length === 0) {
-    return (
-      <SpaceWorkspaceLayout sidebarHeader={sidebarHeader} banners={banners}>
-        <Loading />
-      </SpaceWorkspaceLayout>
-    )
-  }
-  if (!current) {
-    return (
-      <SpaceWorkspaceLayout sidebarHeader={sidebarHeader} banners={banners}>
-        <EmptyState title="没有可查看的分支" detail="该仓库目前没有可读取的工作树或本地分支。" />
+      <SpaceWorkspaceLayout
+        sidebarHeader={sidebarHeader}
+        sidebarExtra={buildRepoOnlySidebar(repos, activeRepoId, onSelectRepo)}
+        banners={banners}
+      >
+        {fallback}
       </SpaceWorkspaceLayout>
     )
   }
 
-  const hasWorktree = current.checkedOut && Boolean(current.worktree)
+  const activeTarget = current as GitTarget
+  const hasWorktree = activeTarget.checkedOut && Boolean(activeTarget.worktree)
   const effectiveMode: Mode = hasWorktree ? mode : 'history'
 
   const sidebarControls = (
     <GitSidebarControls
+      repos={repos}
+      activeRepoId={activeRepoId}
+      onSelectRepo={onSelectRepo}
       list={list}
-      current={current}
+      current={activeTarget}
       hasWorktree={hasWorktree}
       mode={effectiveMode}
       onSelectTarget={setTarget}
@@ -109,8 +117,9 @@ export function GitTab(props: GitTabProps): JSX.Element {
         ) : (
           <GitTabBody
             space={space}
+            repo={repo}
             call={call}
-            target={current.name}
+            target={activeTarget.name}
             head={head}
             version={version}
             mode={effectiveMode}
@@ -123,7 +132,41 @@ export function GitTab(props: GitTabProps): JSX.Element {
   )
 }
 
+function isUnbornTarget(target: GitTarget | undefined): boolean {
+  return Boolean(target && !target.head && !target.problem)
+}
+
+function buildRepoOnlySidebar(
+  repos: RepoStatus[],
+  activeRepoId: string,
+  onSelectRepo: (repoId: string) => void,
+): React.ReactNode {
+  if (repos.length <= 1) return undefined
+  return (
+    <div className="cc-git-tab__bar">
+      <SubRepoPicker repos={repos} activeRepoId={activeRepoId} onSelectRepo={onSelectRepo} />
+    </div>
+  )
+}
+
+function renderGitFallback(state: {
+  error: import('../../backend/errors.ts').BackendError | undefined
+  loading: boolean
+  hasCurrent: boolean
+  onRetry: () => void
+}): JSX.Element | null {
+  if (state.error) return <ErrorBanner error={state.error} onRetry={state.onRetry} />
+  if (state.loading) return <Loading />
+  if (!state.hasCurrent) {
+    return <EmptyState title="没有可查看的分支" detail="该仓库目前没有可读取的工作树或本地分支。" />
+  }
+  return null
+}
+
 function GitSidebarControls(props: {
+  repos: RepoStatus[]
+  activeRepoId: string
+  onSelectRepo: (repoId: string) => void
   list: GitTarget[]
   current: GitTarget
   hasWorktree: boolean
@@ -131,7 +174,7 @@ function GitSidebarControls(props: {
   onSelectTarget: (name: string) => void
   onSelectMode: (mode: Mode) => void
 }): JSX.Element {
-  const { list, current, hasWorktree, mode, onSelectTarget, onSelectMode } = props
+  const { repos, activeRepoId, onSelectRepo, list, current, hasWorktree, mode, onSelectTarget, onSelectMode } = props
   const options = hasWorktree
     ? [
         { value: 'changes', label: '未提交改动' },
@@ -141,6 +184,7 @@ function GitSidebarControls(props: {
 
   return (
     <div className="cc-git-tab__bar">
+      <SubRepoPicker repos={repos} activeRepoId={activeRepoId} onSelectRepo={onSelectRepo} />
       <label className="cc-git__picker">
         <span>分支</span>
         <select value={current.name} onChange={event => onSelectTarget(event.target.value)}>
@@ -169,6 +213,7 @@ function GitSidebarControls(props: {
 
 function GitTabBody(props: {
   space: string
+  repo?: string
   call: Call
   target: string
   head: string
@@ -177,17 +222,24 @@ function GitTabBody(props: {
   selection: Selection
   onSelect: (selection: Selection) => void
 }): JSX.Element {
-  const { space, call, target, head, version, mode, selection, onSelect } = props
+  const { space, repo, call, target, head, version, mode, selection, onSelect } = props
   if (mode === 'changes') {
-    return <ChangesPanel space={space} call={call} target={target} head={head} version={version} />
+    return <ChangesPanel space={space} repo={repo} call={call} target={target} head={head} version={version} />
   }
   return (
     <div className="cc-git">
       <aside className="cc-git__side">
-        <HistoryPanel space={space} target={target} version={version} selection={selection} onSelect={onSelect} />
+        <HistoryPanel
+          space={space}
+          repo={repo}
+          target={target}
+          version={version}
+          selection={selection}
+          onSelect={onSelect}
+        />
       </aside>
       <div className="cc-git__main">
-        <CommitDetailPanel space={space} target={target} commit={selection.commit} file={selection.file} />
+        <CommitDetailPanel space={space} repo={repo} target={target} commit={selection.commit} file={selection.file} />
       </div>
     </div>
   )

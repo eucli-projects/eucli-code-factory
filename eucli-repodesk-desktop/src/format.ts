@@ -26,20 +26,23 @@ export function spaceName(root: string): string {
 }
 
 const SPACE_KIND_LABELS: Record<SpaceKind, string> = {
-  'dev-space': '开发空间',
   repo: 'Git 仓库',
+  'multi-repo': '多仓库目录',
   folder: '文件夹',
 }
 
-/** 仓库/目录形态展示文案。 */
-export function spaceKindLabel(kind: SpaceKind | undefined): string {
+/** 仓库/目录形态展示文案；多仓库目录提供 repoCount 时直观显示「N 个仓库」。 */
+export function spaceKindLabel(kind: SpaceKind | undefined, repoCount?: number): string {
   if (!kind) return '未探测'
+  if (kind === 'multi-repo' && typeof repoCount === 'number' && repoCount > 1) {
+    return `${repoCount} 个仓库`
+  }
   return SPACE_KIND_LABELS[kind] ?? String(kind)
 }
 
 /** 已登记目录根目录在文件视图中的展示名。 */
 export function spaceRootLabel(kind: SpaceKind | undefined): string {
-  if (kind === 'dev-space') return '空间根目录'
+  if (kind === 'multi-repo') return '目录根目录'
   if (kind === 'folder') return '文件夹根目录'
   return '仓库根目录'
 }

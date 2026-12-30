@@ -29,12 +29,24 @@ type BranchTarget struct {
 	Problem    string // 不可查看的原因（工作树缺失或读不到 HEAD）
 }
 
-// Status 是已登记开发空间或普通 Git 仓库的只读状态。
+// RepoStatus 是已登记目录内单个独立 Git 仓库的只读状态。
+type RepoStatus struct {
+	ID         string
+	Name       string
+	Root       string
+	MainBranch string
+	MainCommit string
+	Branches   []BranchTarget
+	Problems   []string
+}
+
+// Status 是已登记目录或 Git 仓库的只读状态（支持 0 个、1 个或多个独立仓库）。
 type Status struct {
 	ID         string
 	Root       string
 	Kind       Kind
 	IconSVG    string
+	Repos      []RepoStatus
 	RepoRoot   string
 	MainBranch string
 	MainCommit string

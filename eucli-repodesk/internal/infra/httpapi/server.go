@@ -208,14 +208,31 @@ func (s *Server) SpaceStatus(ctx context.Context, req api.SpaceStatusRequestObje
 		Root:       st.Root,
 		Kind:       api.SpaceKind(st.Kind),
 		IconSvg:    optional(st.IconSVG),
+		Repos:      make([]api.RepoStatus, 0, len(st.Repos)),
 		RepoRoot:   st.RepoRoot,
 		MainBranch: st.MainBranch,
 		MainCommit: optional(st.MainCommit),
-		Branches:   make([]api.BranchStatus, 0, len(st.Branches)),
+		Branches:   apiBranches(st.Branches),
 		Problems:   nonNilStrings(st.Problems),
 	}
-	for _, b := range st.Branches {
-		out.Branches = append(out.Branches, api.BranchStatus{
+	for _, repo := range st.Repos {
+		out.Repos = append(out.Repos, api.RepoStatus{
+			Id:         repo.ID,
+			Name:       repo.Name,
+			Root:       repo.Root,
+			MainBranch: repo.MainBranch,
+			MainCommit: optional(repo.MainCommit),
+			Branches:   apiBranches(repo.Branches),
+			Problems:   nonNilStrings(repo.Problems),
+		})
+	}
+	return api.SpaceStatus200JSONResponse(out), nil
+}
+
+func apiBranches(in []space.BranchTarget) []api.BranchStatus {
+	out := make([]api.BranchStatus, 0, len(in))
+	for _, b := range in {
+		out = append(out, api.BranchStatus{
 			Name:       b.Name,
 			Main:       b.Main,
 			CheckedOut: b.CheckedOut,
@@ -225,7 +242,7 @@ func (s *Server) SpaceStatus(ctx context.Context, req api.SpaceStatusRequestObje
 			Problem:    optional(b.Problem),
 		})
 	}
-	return api.SpaceStatus200JSONResponse(out), nil
+	return out
 }
 
 func (s *Server) Resolve(ctx context.Context, req api.ResolveRequestObject) (api.ResolveResponseObject, error) {
@@ -236,6 +253,7 @@ func (s *Server) Resolve(ctx context.Context, req api.ResolveRequestObject) (api
 	out := api.Location{
 		Space:  registration(loc.Registration),
 		Area:   api.LocationArea(loc.Area),
+		Repo:   optional(loc.Repo),
 		Branch: optional(loc.Branch),
 	}
 	return api.Resolve200JSONResponse(out), nil
@@ -246,6 +264,8 @@ func registration(r space.Registration) api.Registration {
 	if r.Kind != "" {
 		k := api.SpaceKind(r.Kind)
 		reg.Kind = &k
+		rc := r.RepoCount
+		reg.RepoCount = &rc
 	}
 	if r.ModifiedAt > 0 {
 		ts := r.ModifiedAt

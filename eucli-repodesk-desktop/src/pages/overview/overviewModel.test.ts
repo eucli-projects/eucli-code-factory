@@ -13,7 +13,7 @@ import {
 
 const SPACES: Registration[] = [
   { id: 's1', root: 'E:\\proj\\zeta-repo', kind: 'repo', modifiedAt: 1700000002000 },
-  { id: 's2', root: 'E:\\proj\\alpha-dev-space', kind: 'dev-space', modifiedAt: 1700000005000 },
+  { id: 's2', root: 'E:\\proj\\alpha-workspace', kind: 'multi-repo', repoCount: 2, modifiedAt: 1700000005000 },
   { id: 's3', root: 'E:\\work\\beta-2', kind: 'repo', modifiedAt: 1700000001000 },
   { id: 's4', root: 'E:\\work\\beta-10', kind: 'repo' },
 ]

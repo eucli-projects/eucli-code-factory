@@ -213,52 +213,56 @@ func TestHeadWorktreesAndLocalBranchesMatchRealGit(t *testing.T) {
 	}
 }
 
-func TestInspectLayoutDevSpaceAndOrdinaryRepo(t *testing.T) {
+func TestDiscoverReposGenericMultiRepoAndWorktreeDedup(t *testing.T) {
 	pure := NewReader()
 
-	t.Run("普通本地 Git 仓库直接识别", func(t *testing.T) {
+	t.Run("普通本地 Git 仓库直接识别为单仓库", func(t *testing.T) {
 		repo := newSource(t)
-		kind, repoRoot, err := pure.InspectLayout(repo)
+		repos, err := pure.DiscoverRepos(repo)
 		if err != nil {
 			t.Fatalf("普通仓库识别失败：%v", err)
 		}
-		if kind != space.KindRepo || !strings.EqualFold(normalizeTestPath(repoRoot), normalizeTestPath(repo)) {
-			t.Fatalf("got=(%q, %q) want=(repo, %q)", kind, repoRoot, repo)
+		if len(repos) != 1 || repos[0].ID != "." || !strings.EqualFold(normalizeTestPath(repos[0].Root), normalizeTestPath(repo)) {
+			t.Fatalf("got=%+v want single root repo %q", repos, repo)
 		}
 	})
 
-	t.Run("无 .eucli-dev-space 的标准 xxx-dev-space（含独立 management/.git 且目录名与仓库名不同）", func(t *testing.T) {
-		ws := filepath.Join(t.TempDir(), "eucli-repodesk-dev-space")
-		repo := filepath.Join(ws, "eucli-repodesk")
+	t.Run("多仓库目录自动扫描全部独立子仓库并按深度与字母排序且跳过构建与隐藏目录", func(t *testing.T) {
+		ws := filepath.Join(t.TempDir(), "my-projects")
+		app := filepath.Join(ws, "app")
 		mgmt := filepath.Join(ws, "management")
-		wts := filepath.Join(ws, "worktrees")
-		for _, d := range []string{repo, mgmt, wts} {
+		nested := filepath.Join(ws, "group", "sub-repo")
+		ignored := filepath.Join(ws, "node_modules", "dep-repo")
+		hidden := filepath.Join(ws, ".hidden", "secret-repo")
+		wt := filepath.Join(ws, "worktrees", "feat-x")
+		for _, d := range []string{app, mgmt, nested, ignored, hidden} {
 			if err := os.MkdirAll(d, 0o755); err != nil {
 				t.Fatal(err)
 			}
+			raw(t, d, "init", "-q", "-b", "main")
+			commitFile(t, d, "README.md", "hi\n")
 		}
-		raw(t, repo, "init", "-q", "-b", "main")
-		commitFile(t, repo, "README.md", "hi\n")
-		raw(t, mgmt, "init", "-q", "-b", "main")
-		commitFile(t, mgmt, "README.md", "mgmt\n")
+		raw(t, app, "worktree", "add", "-q", "-b", "feat/x", wt, "main")
 
-		// 故意不创建 .eucli-dev-space 目录。
-		kind, repoRoot, err := pure.InspectLayout(ws)
+		repos, err := pure.DiscoverRepos(ws)
 		if err != nil {
-			t.Fatalf("dev-space 识别失败：%v", err)
+			t.Fatalf("多仓库目录扫描失败：%v", err)
 		}
-		if kind != space.KindDevSpace || !strings.EqualFold(normalizeTestPath(repoRoot), normalizeTestPath(repo)) {
-			t.Fatalf("got=(%q, %q) want=(dev-space, %q)", kind, repoRoot, repo)
+		if len(repos) != 3 {
+			t.Fatalf("应发现 3 个独立仓库（关联工作树自动归并，node_modules 与隐藏目录被跳过），实际：%+v", repos)
 		}
-		if _, err := os.Stat(filepath.Join(ws, ".eucli-dev-space")); !os.IsNotExist(err) {
-			t.Fatal("识别过程绝不能创建 .eucli-dev-space")
+		if repos[0].ID != "app" || repos[1].ID != "management" || repos[2].ID != "group/sub-repo" {
+			t.Fatalf("子仓库顺序或 ID 不对：%+v", repos)
+		}
+		if !strings.EqualFold(normalizeTestPath(repos[0].Root), normalizeTestPath(app)) {
+			t.Fatalf("主仓库路径不对：%+v", repos[0])
 		}
 	})
 
-	t.Run("带非 -dev-space 目录名但有 worktrees 布局的目录也能识别", func(t *testing.T) {
+	t.Run("含单仓库及其关联工作树的父目录自动去重归并为单仓库", func(t *testing.T) {
 		ws := filepath.Join(t.TempDir(), "custom-ws")
 		repo := filepath.Join(ws, "app")
-		wt := filepath.Join(ws, "worktrees", "feat-a")
+		wt := filepath.Join(ws, "any-wt-dir", "feat-a")
 		if err := os.MkdirAll(repo, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -266,75 +270,45 @@ func TestInspectLayoutDevSpaceAndOrdinaryRepo(t *testing.T) {
 		commitFile(t, repo, "a.txt", "1\n")
 		raw(t, repo, "worktree", "add", "-q", "-b", "feat/a", wt, "main")
 
-		kind, repoRoot, err := pure.InspectLayout(ws)
+		repos, err := pure.DiscoverRepos(ws)
 		if err != nil {
-			t.Fatalf("自定义目录名 dev-space 识别失败：%v", err)
+			t.Fatalf("单仓库+工作树父目录识别失败：%v", err)
 		}
-		if kind != space.KindDevSpace || !strings.EqualFold(normalizeTestPath(repoRoot), normalizeTestPath(repo)) {
-			t.Fatalf("got=(%q, %q)", kind, repoRoot)
+		if len(repos) != 1 || repos[0].ID != "app" || !strings.EqualFold(normalizeTestPath(repos[0].Root), normalizeTestPath(repo)) {
+			t.Fatalf("关联工作树应与主仓库去重合并为 1 个仓库，实际：%+v", repos)
 		}
 
 		// 直接传关联工作树目录应拒绝并给出主仓库指引。
-		if _, _, err := pure.InspectLayout(wt); err == nil || !strings.Contains(err.Error(), "工作树") {
+		if _, err := pure.DiscoverRepos(wt); err == nil || !strings.Contains(err.Error(), "工作树") {
 			t.Fatalf("直接登记工作树目录应当报错并提示，实际：%v", err)
 		}
 	})
 
-	t.Run("不含 dev-space 特征的普通父目录按 folder 识别而不误判为 dev-space", func(t *testing.T) {
-		parent := filepath.Join(t.TempDir(), "random-folder")
-		repo := filepath.Join(parent, "lonely-repo")
-		if err := os.MkdirAll(repo, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		raw(t, repo, "init", "-q", "-b", "main")
-		commitFile(t, repo, "a.txt", "1\n")
-
-		kind, repoRoot, err := pure.InspectLayout(parent)
-		if err != nil || kind != space.KindFolder || repoRoot != "" {
-			t.Fatalf("普通父目录应识别为 folder 且 repoRoot 为空，实际：(%q, %q, %v)", kind, repoRoot, err)
-		}
-	})
-
-	t.Run("含多候选且带 dev-space 特征但无法消歧的目录拒绝", func(t *testing.T) {
-		ws := filepath.Join(t.TempDir(), "ambiguous-dev-space")
-		for _, sub := range []string{"alpha", "beta"} {
-			dir := filepath.Join(ws, sub)
-			if err := os.MkdirAll(dir, 0o755); err != nil {
-				t.Fatal(err)
-			}
-			raw(t, dir, "init", "-q", "-b", "main")
-			commitFile(t, dir, "a.txt", "1\n")
-		}
-		if _, _, err := pure.InspectLayout(ws); err == nil {
-			t.Fatal("无法消歧的 dev-space 目录应当拒绝")
-		}
-	})
-
-	t.Run("普通非 Git 文件夹（含空目录）按 folder 识别且后续初始化 Git 自动升级为 repo", func(t *testing.T) {
+	t.Run("普通非 Git 文件夹（含空目录）返回 0 个仓库且后续初始化 Git 自动升级", func(t *testing.T) {
 		dir := filepath.Join(t.TempDir(), "plain-notes")
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		kind, repoRoot, err := pure.InspectLayout(dir)
-		if err != nil || kind != space.KindFolder || repoRoot != "" {
-			t.Fatalf("普通非 Git 目录应识别为 folder，实际：(%q, %q, %v)", kind, repoRoot, err)
+		repos, err := pure.DiscoverRepos(dir)
+		if err != nil || len(repos) != 0 {
+			t.Fatalf("普通非 Git 目录应返回 0 个仓库，实际：(%+v, %v)", repos, err)
 		}
 		raw(t, dir, "init", "-q", "-b", "main")
 		commitFile(t, dir, "note.md", "# hi\n")
-		kindAfter, repoRootAfter, err := pure.InspectLayout(dir)
-		if err != nil || kindAfter != space.KindRepo || !strings.EqualFold(normalizeTestPath(repoRootAfter), normalizeTestPath(dir)) {
-			t.Fatalf("初始化 Git 后应自动升级为 repo，实际：(%q, %q, %v)", kindAfter, repoRootAfter, err)
+		reposAfter, err := pure.DiscoverRepos(dir)
+		if err != nil || len(reposAfter) != 1 || reposAfter[0].ID != "." || !strings.EqualFold(normalizeTestPath(reposAfter[0].Root), normalizeTestPath(dir)) {
+			t.Fatalf("初始化 Git 后应自动发现根目录仓库，实际：(%+v, %v)", reposAfter, err)
 		}
 	})
 
 	t.Run("不存在的路径或普通文件拒绝", func(t *testing.T) {
 		missing := filepath.Join(t.TempDir(), "does-not-exist")
-		if _, _, err := pure.InspectLayout(missing); err == nil {
+		if _, err := pure.DiscoverRepos(missing); err == nil {
 			t.Fatal("不存在的路径应当拒绝")
 		}
 		file := filepath.Join(t.TempDir(), "plain.txt")
 		write(t, file, "hello")
-		if _, _, err := pure.InspectLayout(file); err == nil {
+		if _, err := pure.DiscoverRepos(file); err == nil {
 			t.Fatal("普通文件应当拒绝")
 		}
 	})
@@ -374,9 +348,9 @@ func TestHeadSymbolicRefAndSHA256AndFailFast(t *testing.T) {
 			t.Fatal(err)
 		}
 		raw(t, dir, "init", "-q", "-b", "main")
-		kind, repoRoot, err := pure.InspectLayout(dir)
-		if err != nil || kind != space.KindRepo || !strings.EqualFold(normalizeTestPath(repoRoot), normalizeTestPath(dir)) {
-			t.Fatalf("空仓库应能识别：kind=%q repoRoot=%q err=%v", kind, repoRoot, err)
+		repos, err := pure.DiscoverRepos(dir)
+		if err != nil || len(repos) != 1 || !strings.EqualFold(normalizeTestPath(repos[0].Root), normalizeTestPath(dir)) {
+			t.Fatalf("空仓库应能识别：repos=%+v err=%v", repos, err)
 		}
 		infos, gitDir, err := pure.InspectWorktrees(ctx, dir)
 		if err != nil || len(infos) != 1 || infos[0].Branch != "main" || infos[0].Head != "" || infos[0].Problem != "" {
@@ -398,8 +372,8 @@ func TestHeadSymbolicRefAndSHA256AndFailFast(t *testing.T) {
 		if _, err := pure.Head(ctx, dir); err == nil || !strings.Contains(err.Error(), "reftable") {
 			t.Fatalf("reftable 应明确报错：%v", err)
 		}
-		if _, _, err := pure.InspectLayout(dir); err == nil || !strings.Contains(err.Error(), "reftable") {
-			t.Fatalf("reftable InspectLayout 应明确报错：%v", err)
+		if _, err := pure.DiscoverRepos(dir); err == nil || !strings.Contains(err.Error(), "reftable") {
+			t.Fatalf("reftable DiscoverRepos 应明确报错：%v", err)
 		}
 
 		src := newSource(t)

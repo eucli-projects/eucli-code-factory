@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import type { Registration, SpaceKind, Status } from '../../api/types.ts'
+import type { Registration, RepoStatus, SpaceKind, Status } from '../../api/types.ts'
 import { useCall } from '../../backend/BackendProvider.tsx'
 import type { BackendError } from '../../backend/errors.ts'
 import { POLL, usePolling } from '../../hooks/usePolling.ts'
@@ -22,6 +22,8 @@ export type SpaceItemState = {
   statusError: BackendError | undefined
   refreshStatus: () => void
   kind: SpaceKind | undefined
+  repos: RepoStatus[]
+  repoCount: number
   worktreeCount: number
   branchCount: number
   problemCount: number
@@ -65,14 +67,18 @@ export function useSpaceItemState(
     onChanged()
   }, [call, confirm, onChanged, space.id, space.root, toast])
 
-  const branches = status.data?.branches ?? []
+  const repos = status.data?.repos ?? []
+  const allBranches = repos.length > 0 ? repos.flatMap(repo => repo.branches) : (status.data?.branches ?? [])
+  const repoCount = status.data ? repos.length : (space.repoCount ?? (space.kind === 'repo' ? 1 : 0))
   return {
     statusData: status.data,
     statusError: status.error,
     refreshStatus: status.refresh,
     kind: status.data?.kind ?? space.kind,
-    worktreeCount: branches.filter(item => item.checkedOut).length,
-    branchCount: branches.length,
+    repos,
+    repoCount,
+    worktreeCount: allBranches.filter(item => item.checkedOut).length,
+    branchCount: allBranches.length,
     problemCount: status.data?.problems.length ?? 0,
     unregister,
   }
@@ -128,6 +134,18 @@ export const STOP_ITEM_BUBBLE: Pick<React.HTMLAttributes<HTMLElement>, 'onClick'
   onClick: event => event.stopPropagation(),
   onPointerDown: event => event.stopPropagation(),
   onKeyDown: event => event.stopPropagation(),
+}
+
+/** 汇总多仓库目录的子仓库预览文案（卡片与列表共用）。 */
+export function formatRepoPreview(repos: RepoStatus[], repoCount: number, maxItems: number, sep: string): string {
+  if (repos.length > 0) {
+    const head = repos
+      .slice(0, maxItems)
+      .map(repo => repo.name)
+      .join(sep)
+    return repos.length > maxItems ? `${head} 等 ${repos.length} 个` : head
+  }
+  return repoCount > 0 ? `共 ${repoCount} 个子仓库` : '—'
 }
 
 /** 拼接卡片/列表行通用状态类名。 */

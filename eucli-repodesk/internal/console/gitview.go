@@ -9,10 +9,10 @@ import (
 )
 
 // gitViewMethods 是界面查看 Git 的方法：目标、提交图、提交详情、工作区状态、文件两侧内容与变化通知。
-// 全部只读，参数与结果形状与服务器接口一致。
+// 全部只读，参数与结果形状与服务器接口一致（支持多仓库目录内按 repo 选择子仓库）。
 var gitViewMethods = map[string]handler{
 	"gitview.targets": func(ctx context.Context, s *Service, raw json.RawMessage) (any, error) {
-		p, err := decode[spaceParams](raw)
+		p, err := decode[gitViewRepoParams](raw)
 		if err != nil {
 			return nil, err
 		}
@@ -23,7 +23,9 @@ var gitViewMethods = map[string]handler{
 		if err != nil {
 			return nil, err
 		}
-		resp, err := c.GitViewTargetsWithResponse(ctx, p.Space)
+		resp, err := c.GitViewTargetsWithResponse(ctx, p.Space, &api.GitViewTargetsParams{
+			Repo: optionalString(p.Repo),
+		})
 		if err != nil {
 			return nil, rddclient.Unreachable(server, err)
 		}
@@ -37,9 +39,11 @@ var gitViewMethods = map[string]handler{
 		if err := required("space", p.Space); err != nil {
 			return nil, err
 		}
-		params := &api.GitViewLogParams{Skip: p.Skip, Limit: p.Limit}
-		if p.Target != "" {
-			params.Target = &p.Target
+		params := &api.GitViewLogParams{
+			Repo:   optionalString(p.Repo),
+			Target: optionalString(p.Target),
+			Skip:   p.Skip,
+			Limit:  p.Limit,
 		}
 		c, server, err := s.connected(ctx)
 		if err != nil {
@@ -66,7 +70,9 @@ var gitViewMethods = map[string]handler{
 		if err != nil {
 			return nil, err
 		}
-		resp, err := c.GitViewCommitWithResponse(ctx, p.Space, p.Commit)
+		resp, err := c.GitViewCommitWithResponse(ctx, p.Space, p.Commit, &api.GitViewCommitParams{
+			Repo: optionalString(p.Repo),
+		})
 		if err != nil {
 			return nil, rddclient.Unreachable(server, err)
 		}
@@ -87,7 +93,10 @@ var gitViewMethods = map[string]handler{
 		if err != nil {
 			return nil, err
 		}
-		resp, err := c.GitViewStatusWithResponse(ctx, p.Space, &api.GitViewStatusParams{Target: p.Target})
+		resp, err := c.GitViewStatusWithResponse(ctx, p.Space, &api.GitViewStatusParams{
+			Repo:   optionalString(p.Repo),
+			Target: p.Target,
+		})
 		if err != nil {
 			return nil, rddclient.Unreachable(server, err)
 		}
@@ -107,8 +116,14 @@ var gitViewMethods = map[string]handler{
 		if err := required("path", p.Path); err != nil {
 			return nil, err
 		}
-		params := api.GitViewFileParams{Side: api.GitViewFileParamsSide(p.Side), Path: p.Path,
-			Target: optionalString(p.Target), Commit: optionalString(p.Commit), OldPath: optionalString(p.OldPath)}
+		params := api.GitViewFileParams{
+			Repo:    optionalString(p.Repo),
+			Side:    api.GitViewFileParamsSide(p.Side),
+			Path:    p.Path,
+			Target:  optionalString(p.Target),
+			Commit:  optionalString(p.Commit),
+			OldPath: optionalString(p.OldPath),
+		}
 		c, server, err := s.connected(ctx)
 		if err != nil {
 			return nil, err
@@ -140,8 +155,13 @@ var gitViewMethods = map[string]handler{
 			}
 			items = append(items, api.GitFilesItem{Path: item.Path, OldPath: optionalString(item.OldPath)})
 		}
-		body := api.GitFilesRequest{Side: api.GitFilesRequestSide(p.Side), Items: items,
-			Target: optionalString(p.Target), Commit: optionalString(p.Commit)}
+		body := api.GitFilesRequest{
+			Repo:   optionalString(p.Repo),
+			Side:   api.GitFilesRequestSide(p.Side),
+			Items:  items,
+			Target: optionalString(p.Target),
+			Commit: optionalString(p.Commit),
+		}
 		c, server, err := s.connected(ctx)
 		if err != nil {
 			return nil, err
@@ -167,7 +187,11 @@ var gitViewMethods = map[string]handler{
 		if err != nil {
 			return nil, err
 		}
-		resp, err := c.GitViewChangesWithResponse(ctx, p.Space, &api.GitViewChangesParams{Target: p.Target, Since: p.Since})
+		resp, err := c.GitViewChangesWithResponse(ctx, p.Space, &api.GitViewChangesParams{
+			Repo:   optionalString(p.Repo),
+			Target: p.Target,
+			Since:  p.Since,
+		})
 		if err != nil {
 			return nil, rddclient.Unreachable(server, err)
 		}
@@ -175,29 +199,34 @@ var gitViewMethods = map[string]handler{
 	},
 }
 
-// gitViewTargetParams 是只带目标的方法参数，如 gitview.status。
+type gitViewRepoParams struct {
+	Space string `json:"space"`
+	Repo  string `json:"repo"`
+}
+
 type gitViewTargetParams struct {
 	Space  string `json:"space"`
+	Repo   string `json:"repo"`
 	Target string `json:"target"`
 }
 
-// gitViewLogParams 是 gitview.log 的参数。
 type gitViewLogParams struct {
 	Space  string `json:"space"`
+	Repo   string `json:"repo"`
 	Target string `json:"target"`
 	Skip   *int   `json:"skip"`
 	Limit  *int   `json:"limit"`
 }
 
-// gitViewCommitParams 是 gitview.commit 的参数。
 type gitViewCommitParams struct {
 	Space  string `json:"space"`
+	Repo   string `json:"repo"`
 	Commit string `json:"commit"`
 }
 
-// gitViewFileParams 是 gitview.file 的参数。
 type gitViewFileParams struct {
 	Space   string `json:"space"`
+	Repo    string `json:"repo"`
 	Side    string `json:"side"`
 	Target  string `json:"target"`
 	Commit  string `json:"commit"`
@@ -205,9 +234,9 @@ type gitViewFileParams struct {
 	OldPath string `json:"oldPath"`
 }
 
-// gitViewChangesParams 是 gitview.changes 的参数；since 缺省为 0。
 type gitViewChangesParams struct {
 	Space  string `json:"space"`
+	Repo   string `json:"repo"`
 	Target string `json:"target"`
 	Since  *int64 `json:"since"`
 }
@@ -219,16 +248,15 @@ func optionalString(s string) *string {
 	return &s
 }
 
-// gitViewFilesParams 是 gitview.files 的参数。
 type gitViewFilesParams struct {
 	Space  string                   `json:"space"`
+	Repo   string                   `json:"repo"`
 	Side   string                   `json:"side"`
 	Target string                   `json:"target"`
 	Commit string                   `json:"commit"`
 	Items  []gitViewFilesParamsItem `json:"items"`
 }
 
-// gitViewFilesParamsItem 是批量里的一个文件。
 type gitViewFilesParamsItem struct {
 	Path    string `json:"path"`
 	OldPath string `json:"oldPath"`
