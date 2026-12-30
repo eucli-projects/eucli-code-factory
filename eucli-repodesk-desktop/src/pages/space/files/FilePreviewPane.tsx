@@ -90,17 +90,16 @@ export function FilePreviewPane(props: FilePreviewPaneProps): JSX.Element {
   return (
     <article className="cc-files-preview">
       <header className="cc-files-preview__head">
-        <div className="cc-files-preview__title-group">
-          <div className="cc-inline">
-            <h2 className="cc-files-preview__name">{fileName}</h2>
-            <PreviewBadges preview={preview} isDirty={isDirty} diskChanged={diskChanged} />
-          </div>
-          <div className="cc-files-preview__meta">
-            <Mono>{displayPath}</Mono>
-            {preview?.size !== undefined ? <span>{formatBytes(preview.size)}</span> : null}
-            {isText ? <span>{lines.length} 行</span> : null}
-            {showEditor ? <span className="cc-files-preview__shortcut">Ctrl+S 保存</span> : null}
-          </div>
+        <div className="cc-inline cc-files-preview__title-row">
+          <h2 className="cc-files-preview__name" title={displayPath}>
+            {fileName}
+          </h2>
+          <PreviewBadges preview={preview} isDirty={isDirty} diskChanged={diskChanged} />
+          <PreviewStats
+            size={preview?.size}
+            lineCount={isText ? lines.length : undefined}
+            showShortcut={showEditor}
+          />
         </div>
         <PreviewActions
           path={displayPath}
@@ -122,6 +121,22 @@ export function FilePreviewPane(props: FilePreviewPaneProps): JSX.Element {
         ) : null}
       </div>
     </article>
+  )
+}
+
+function PreviewStats(props: {
+  size: number | undefined
+  lineCount: number | undefined
+  showShortcut: boolean
+}): JSX.Element | null {
+  const { size, lineCount, showShortcut } = props
+  if (size === undefined && lineCount === undefined && !showShortcut) return null
+  return (
+    <span className="cc-files-preview__stats">
+      {size !== undefined ? <span>{formatBytes(size)}</span> : null}
+      {lineCount !== undefined ? <span>{lineCount} 行</span> : null}
+      {showShortcut ? <span className="cc-files-preview__shortcut">Ctrl+S 保存</span> : null}
+    </span>
   )
 }
 
