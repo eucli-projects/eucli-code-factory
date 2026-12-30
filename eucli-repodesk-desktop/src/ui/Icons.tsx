@@ -89,3 +89,88 @@ export function IconReset({ size = 14, className }: IconProps): JSX.Element {
     </svg>
   )
 }
+
+export function IconArrowLeft({ size = 14, className }: IconProps): JSX.Element {
+  return (
+    <svg className={className} aria-hidden="true" viewBox="0 0 16 16" width={size} height={size} fill="none">
+      <path
+        d="M10.25 3.5L5.75 8l4.5 4.5"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+export function IconArrowRight({ size = 14, className }: IconProps): JSX.Element {
+  return (
+    <svg className={className} aria-hidden="true" viewBox="0 0 16 16" width={size} height={size} fill="none">
+      <path
+        d="M5.75 3.5L10.25 8l-4.5 4.5"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+export function IconChevronDown({ size = 14, className }: IconProps): JSX.Element {
+  return (
+    <svg className={className} aria-hidden="true" viewBox="0 0 16 16" width={size} height={size} fill="none">
+      <path
+        d="M4 6l4 4 4-4"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+export function IconChevronRight({ size = 14, className }: IconProps): JSX.Element {
+  return (
+    <svg className={className} aria-hidden="true" viewBox="0 0 16 16" width={size} height={size} fill="none">
+      <path
+        d="M6 4l4 4-4 4"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+export function IconFolder({ size = 15, className }: IconProps): JSX.Element {
+  return (
+    <svg className={className} aria-hidden="true" viewBox="0 0 16 16" width={size} height={size} fill="none">
+      <path
+        d="M2.2 4.3a1.3 1.3 0 0 1 1.3-1.3h2.8l1.3 1.4h4.9a1.3 1.3 0 0 1 1.3 1.3v6a1.3 1.3 0 0 1-1.3 1.3h-9a1.3 1.3 0 0 1-1.3-1.3V4.3Z"
+        fill="currentColor"
+        fillOpacity="0.16"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+export function IconFile({ size = 15, className }: IconProps): JSX.Element {
+  return (
+    <svg className={className} aria-hidden="true" viewBox="0 0 16 16" width={size} height={size} fill="none">
+      <path
+        d="M4 2.5h5.2L12.5 5.8v7.7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1Z"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinejoin="round"
+      />
+      <path d="M9 2.5v3.5h3.5" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+    </svg>
+  )
+}

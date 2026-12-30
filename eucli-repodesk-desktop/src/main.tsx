@@ -10,6 +10,7 @@ import './styles/components.css'
 import './styles/pages.css'
 import './styles/git.css'
 import './styles/files.css'
+import './styles/file-drilldown.css'
 import './styles/appearance.css'
 
 const host = document.getElementById('app')

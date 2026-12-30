@@ -9,9 +9,22 @@ import { Button } from '../../ui/Button.tsx'
 import { useConfirm } from '../../ui/Confirm.tsx'
 import { EmptyState } from '../../ui/EmptyState.tsx'
 import { Mono } from '../../ui/Mono.tsx'
+import { Segmented } from '../../ui/Segmented.tsx'
 import { Switch } from '../../ui/Switch.tsx'
 import { useToast } from '../../ui/Toast.tsx'
 import { FileConflictDialog } from './files/FileConflictDialog.tsx'
+import { FileDrilldownPane } from './files/FileDrilldownPane.tsx'
+import {
+  type DrilldownNavState,
+  type FileBrowseMode,
+  createDrilldownNav,
+  goBackDrilldown,
+  goForwardDrilldown,
+  loadFileBrowseMode,
+  navigateDrilldown,
+  parentDirOf,
+  saveFileBrowseMode,
+} from './files/fileDrilldownModel.ts'
 import { FilePreviewPane } from './files/FilePreviewPane.tsx'
 import { FileTreePane } from './files/FileTreePane.tsx'
 import type { DirectoryState, FileViewChoice } from './files/fileTreeModel.ts'
@@ -37,9 +50,14 @@ export type FilesTabProps = {
   banners?: React.ReactNode
 }
 
+const BROWSE_MODE_OPTIONS: { value: FileBrowseMode; label: string }[] = [
+  { value: 'tree', label: '树状' },
+  { value: 'drilldown', label: '层级' },
+]
+
 /**
- * FilesTab 提供目录树浏览、实时文件预览与轻量文本编辑（Ctrl+S 保存及外部修改冲突二选一）：
- * 视图选择、忽略目录开关、刷新与路径面包屑全部归入仓库左侧侧边栏，右侧全高呈现目录树与编辑区。
+ * FilesTab 提供目录树浏览、HyperCortex 风格层级下钻浏览、实时文件预览与轻量文本编辑（Ctrl+S 保存及外部修改冲突二选一）：
+ * 视图选择、忽略目录开关、刷新与路径面包屑全部归入仓库左侧侧边栏，右侧全高呈现目录面板与编辑区。
  */
 export function FilesTab(props: FilesTabProps): JSX.Element {
   const { space, status, call, initialRepo, initialTarget, onDirectoryChanged, onDirtyChange, sidebarHeader, banners } = props
@@ -49,6 +67,8 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
   const [choice, setChoice] = React.useState<FileViewChoice>(() =>
     initialTarget ? { scope: 'target', repo: initialRepo ?? '', target: initialTarget } : { scope: 'space', repo: '', target: '' },
   )
+  const [browseMode, setBrowseMode] = React.useState<FileBrowseMode>(() => loadFileBrowseMode())
+  const [drilldownNav, setDrilldownNav] = React.useState<DrilldownNavState>(() => createDrilldownNav())
   const [includeIgnored, setIncludeIgnored] = React.useState(false)
   const [refreshSeq, setRefreshSeq] = React.useState(0)
   const [selectedPath, setSelectedPath] = React.useState('')
@@ -124,11 +144,13 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
   const reloadExpanded = React.useCallback(
     (nextIncludeIgnored: boolean, nextGen: number, silent = false): void => {
       if (!silent) setSubDirs(new Map())
-      for (const dirPath of expanded) {
+      const dirsToReload = new Set<string>(expanded)
+      if (drilldownNav.currentDir) dirsToReload.add(drilldownNav.currentDir)
+      for (const dirPath of dirsToReload) {
         fetchDir(dirPath, active.scope, active.repo, active.target, nextIncludeIgnored, nextGen, silent)
       }
     },
-    [active.repo, active.scope, active.target, expanded, fetchDir],
+    [active.repo, active.scope, active.target, drilldownNav.currentDir, expanded, fetchDir],
   )
 
   const handleLiveChange = React.useCallback(() => {
@@ -226,6 +248,7 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
       setSelectedPath('')
       setExpanded(new Set())
       setSubDirs(new Map())
+      setDrilldownNav(createDrilldownNav())
     })
   }
 
@@ -235,10 +258,22 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
     reloadExpanded(nextValue, nextGen)
   }
 
+  const ensureDirLoaded = (dirPath: string): void => {
+    if (!dirPath) return
+    const existing = subDirs.get(dirPath)
+    if (!existing || existing.error) {
+      fetchDir(dirPath, active.scope, active.repo, active.target, includeIgnored, genRef.current)
+    }
+  }
+
+  const handleSelectFile = (entry: FileEntry): void => {
+    if (entry.path === selectedPath) return
+    runWithDirtyGuard(() => setSelectedPath(entry.path))
+  }
+
   const handleSelectEntry = (entry: FileEntry): void => {
     if (entry.kind !== 'dir') {
-      if (entry.path === selectedPath) return
-      runWithDirtyGuard(() => setSelectedPath(entry.path))
+      handleSelectFile(entry)
       return
     }
     const isOpen = expanded.has(entry.path)
@@ -250,9 +285,39 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
     }
     nextExpanded.add(entry.path)
     setExpanded(nextExpanded)
-    const existing = subDirs.get(entry.path)
-    if (!existing || existing.error) {
-      fetchDir(entry.path, active.scope, active.repo, active.target, includeIgnored, genRef.current)
+    ensureDirLoaded(entry.path)
+  }
+
+  const handleDrilldownNavigate = (dirPath: string): void => {
+    const next = navigateDrilldown(drilldownNav, dirPath)
+    setDrilldownNav(next)
+    ensureDirLoaded(next.currentDir)
+  }
+
+  const handleDrilldownBack = (): void => {
+    const next = goBackDrilldown(drilldownNav)
+    setDrilldownNav(next)
+    ensureDirLoaded(next.currentDir)
+  }
+
+  const handleDrilldownForward = (): void => {
+    const next = goForwardDrilldown(drilldownNav)
+    setDrilldownNav(next)
+    ensureDirLoaded(next.currentDir)
+  }
+
+  const handleBrowseModeChange = (nextMode: FileBrowseMode): void => {
+    setBrowseMode(nextMode)
+    saveFileBrowseMode(nextMode)
+    if (nextMode !== 'drilldown') return
+    if (drilldownNav.currentDir) {
+      ensureDirLoaded(drilldownNav.currentDir)
+      return
+    }
+    const parent = parentDirOf(selectedPath)
+    if (parent) {
+      setDrilldownNav(createDrilldownNav(parent))
+      ensureDirLoaded(parent)
     }
   }
 
@@ -313,17 +378,33 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
         ) : (
           <div className="cc-files-split">
             <aside className="cc-files-split__side">
-              <FileTreePane
-                nodes={flatNodes}
-                loading={rootTree.loading}
-                error={rootTree.error}
+              <FilesSideBrowser
+                browseMode={browseMode}
+                onBrowseModeChange={handleBrowseModeChange}
+                flatNodes={flatNodes}
+                rootEntries={rootEntries}
+                rootLoading={rootTree.loading}
+                rootError={rootTree.error}
+                subDirs={subDirs}
+                drilldownNav={drilldownNav}
+                drilldownRootLabel={
+                  active.scope === 'space'
+                    ? spaceRootLabel(status?.kind)
+                    : active.repoName
+                      ? `${active.repoName} · ${active.target}`
+                      : active.target
+                }
                 selectedPath={selectedPath}
                 includeIgnored={includeIgnored}
                 onRetryRoot={rootTree.refresh}
-                onSelectEntry={handleSelectEntry}
                 onRetryDir={dirPath =>
                   fetchDir(dirPath, active.scope, active.repo, active.target, includeIgnored, genRef.current)
                 }
+                onSelectTreeEntry={handleSelectEntry}
+                onSelectFile={handleSelectFile}
+                onDrilldownNavigate={handleDrilldownNavigate}
+                onDrilldownBack={handleDrilldownBack}
+                onDrilldownForward={handleDrilldownForward}
               />
             </aside>
             <section className="cc-files-split__main">
@@ -360,6 +441,95 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
         ) : null}
       </div>
     </SpaceWorkspaceLayout>
+  )
+}
+
+function FilesSideBrowser(props: {
+  browseMode: FileBrowseMode
+  onBrowseModeChange: (mode: FileBrowseMode) => void
+  flatNodes: ReturnType<typeof flattenTree>
+  rootEntries: FileEntry[]
+  rootLoading: boolean
+  rootError: import('../../backend/errors.ts').BackendError | undefined
+  subDirs: ReadonlyMap<string, DirectoryState>
+  drilldownNav: DrilldownNavState
+  drilldownRootLabel: string
+  selectedPath: string
+  includeIgnored: boolean
+  onRetryRoot: () => void
+  onRetryDir: (dirPath: string) => void
+  onSelectTreeEntry: (entry: FileEntry) => void
+  onSelectFile: (entry: FileEntry) => void
+  onDrilldownNavigate: (dirPath: string) => void
+  onDrilldownBack: () => void
+  onDrilldownForward: () => void
+}): JSX.Element {
+  const {
+    browseMode,
+    onBrowseModeChange,
+    flatNodes,
+    rootEntries,
+    rootLoading,
+    rootError,
+    subDirs,
+    drilldownNav,
+    drilldownRootLabel,
+    selectedPath,
+    includeIgnored,
+    onRetryRoot,
+    onRetryDir,
+    onSelectTreeEntry,
+    onSelectFile,
+    onDrilldownNavigate,
+    onDrilldownBack,
+    onDrilldownForward,
+  } = props
+
+  const currentDir = drilldownNav.currentDir
+  const activeSub = currentDir ? subDirs.get(currentDir) : undefined
+  const drilldownEntries = currentDir ? (activeSub?.entries ?? []) : rootEntries
+  const drilldownLoading = currentDir ? (!activeSub || activeSub.loading) : rootLoading
+
+  return (
+    <>
+      <div className="cc-files-pane-head">
+        <span className="cc-files-pane-head__title">{browseMode === 'drilldown' ? '层级浏览' : '目录树'}</span>
+        <Segmented
+          ariaLabel="文件浏览方式"
+          options={BROWSE_MODE_OPTIONS}
+          value={browseMode}
+          onChange={value => onBrowseModeChange(value as FileBrowseMode)}
+        />
+      </div>
+      {browseMode === 'drilldown' ? (
+        <FileDrilldownPane
+          nav={drilldownNav}
+          rootLabel={drilldownRootLabel}
+          entries={drilldownEntries}
+          loading={drilldownLoading}
+          errorMessage={currentDir ? activeSub?.error : undefined}
+          rootError={currentDir ? undefined : rootError}
+          selectedPath={selectedPath}
+          includeIgnored={includeIgnored}
+          onNavigateDir={onDrilldownNavigate}
+          onBack={onDrilldownBack}
+          onForward={onDrilldownForward}
+          onRetry={() => (currentDir ? onRetryDir(currentDir) : onRetryRoot())}
+          onSelectFile={onSelectFile}
+        />
+      ) : (
+        <FileTreePane
+          nodes={flatNodes}
+          loading={rootLoading}
+          error={rootError}
+          selectedPath={selectedPath}
+          includeIgnored={includeIgnored}
+          onRetryRoot={onRetryRoot}
+          onSelectEntry={onSelectTreeEntry}
+          onRetryDir={onRetryDir}
+        />
+      )}
+    </>
   )
 }
 

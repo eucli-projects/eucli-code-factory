@@ -156,6 +156,10 @@
   overflow: hidden;
 }
 
+.cc-files-split__side {
+  overflow: visible;
+}
+
 .cc-shell[data-wallpaper-active="true"] .cc-files-split__side,
 .cc-shell[data-wallpaper-active="true"] .cc-files-split__main {
   background: color-mix(in srgb, var(--cc-surface) 88%, transparent);

@@ -4,7 +4,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { assertSafeColorValue, formatCssColor, parseCssColor, wcagContrast } from './colorMath.ts'
-import { buildRootThemeCss, deriveThemeTokens, getThemeTokens } from './derive.ts'
+import { buildRootThemeCss, deriveThemeTokens, getThemeTokens, themeCssVariables } from './derive.ts'
 import {
   cloneColorThemeDraft,
   defaultColorThemeSettings,
@@ -21,13 +21,13 @@ import { COLOR_THEME_BUILTIN_PRESETS, DEFAULT_COLOR_THEME_PRESET } from './prese
 
 const SRC_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
-function collectCssFiles(dir: string): string[] {
+function collectSourceFiles(dir: string, ext: string): string[] {
   const results: string[] = []
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name)
     if (entry.isDirectory()) {
-      results.push(...collectCssFiles(full))
-    } else if (entry.isFile() && entry.name.endsWith('.css')) {
+      results.push(...collectSourceFiles(full, ext))
+    } else if (entry.isFile() && entry.name.endsWith(ext)) {
       results.push(full)
     }
   }
@@ -35,7 +35,7 @@ function collectCssFiles(dir: string): string[] {
 }
 
 void test('src 下全部 CSS 样式文件零硬编码色值（全部颜色经 src/theme/presets.ts 语义变量注入）', () => {
-  const cssFiles = collectCssFiles(SRC_DIR)
+  const cssFiles = collectSourceFiles(SRC_DIR, '.css')
   assert.ok(cssFiles.length >= 2)
   const findings: string[] = []
   for (const file of cssFiles) {
@@ -47,6 +47,38 @@ void test('src 下全部 CSS 样式文件零硬编码色值（全部颜色经 sr
     }
   }
   assert.deepEqual(findings, [])
+})
+
+void test('src 下全部 CSS 样式文件仅引用已定义的 --cc-* 语义令牌（杜绝静默失效的旧变量名）', () => {
+  const cssFiles = collectSourceFiles(SRC_DIR, '.css')
+  const tsxFiles = collectSourceFiles(SRC_DIR, '.tsx')
+  const defined = new Set<string>(Object.keys(themeCssVariables(getThemeTokens(DEFAULT_COLOR_THEME_PRESET))))
+
+  for (const file of cssFiles) {
+    const css = fs.readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    for (const match of css.matchAll(/(--cc-[a-z0-9-]+)\s*:/g)) {
+      defined.add(match[1])
+    }
+  }
+  for (const file of tsxFiles) {
+    const tsx = fs.readFileSync(file, 'utf8')
+    for (const match of tsx.matchAll(/['"](--cc-[a-z0-9-]+)['"]/g)) {
+      defined.add(match[1])
+    }
+  }
+
+  const undefinedRefs: string[] = []
+  for (const file of cssFiles) {
+    const css = fs.readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const badInFile = new Set<string>()
+    for (const match of css.matchAll(/var\(\s*(--cc-[a-z0-9-]+)/g)) {
+      if (!defined.has(match[1])) badInFile.add(match[1])
+    }
+    for (const token of [...badInFile].sort()) {
+      undefinedRefs.push(`${path.relative(SRC_DIR, file)}: ${token}`)
+    }
+  }
+  assert.deepEqual(undefinedRefs, [])
 })
 
 void test('全部内置预设标识唯一、默认无线条（border 透明）且正文与代码块均满足 WCAG AA 对比度', () => {
