@@ -9,6 +9,7 @@ import type { DataDirStatus } from '../shell/shell.ts'
 import { shell } from '../shell/shell.ts'
 import { AsyncButton } from '../ui/AsyncButton.tsx'
 import { Badge } from '../ui/Badge.tsx'
+import { Button } from '../ui/Button.tsx'
 import { ErrorBanner } from '../ui/ErrorBanner.tsx'
 import { TextField } from '../ui/Field.tsx'
 import { Loading } from '../ui/Loading.tsx'
@@ -17,6 +18,7 @@ import { useToast } from '../ui/Toast.tsx'
 
 export type ConnectionPageProps = {
   onSaved: () => void
+  onBack?: () => void
   dataDirStatus: DataDirStatus | undefined
   onDataDirChanged: () => void
 }
@@ -27,7 +29,7 @@ type TestResult =
 
 /** ConnectionPage 是连接设置页：支持开箱即用的内置服务器与外部独立 eucli-rdd 服务器自由切换。 */
 export function ConnectionPage(props: ConnectionPageProps): JSX.Element {
-  const { onSaved, dataDirStatus, onDataDirChanged } = props
+  const { onSaved, onBack, dataDirStatus, onDataDirChanged } = props
   const call = useCall()
   const toast = useToast()
   const backend = useBackend()
@@ -117,7 +119,16 @@ export function ConnectionPage(props: ConnectionPageProps): JSX.Element {
 
   return (
     <section className="cc-page">
-      <h1 className="cc-page__title">连接设置</h1>
+      <header className="cc-page__header">
+        <div className="cc-inline">
+          {onBack ? (
+            <Button variant="ghost" onClick={onBack}>
+              ← 总览
+            </Button>
+          ) : null}
+          <h1 className="cc-page__title">连接设置</h1>
+        </div>
+      </header>
       <CurrentConnectionPanel view={view} />
       <ServerSourcePanel
         view={view}

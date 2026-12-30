@@ -28,9 +28,22 @@
 }
 
 .cc-topbar__app {
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--cc-radius);
+  background: transparent;
   font-weight: 600;
   color: var(--cc-primary-strong);
   white-space: nowrap;
+  cursor: pointer;
+}
+
+.cc-topbar__app:hover:not(:disabled) {
+  background: var(--cc-primary-soft);
+}
+
+.cc-topbar__app:disabled {
+  cursor: default;
 }
 
 .cc-topbar__sep {
@@ -100,6 +113,35 @@
   color: var(--cc-primary-strong);
 }
 
+.cc-topbar__settings-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--cc-radius);
+  background: transparent;
+  color: var(--cc-text-muted);
+  cursor: pointer;
+}
+
+.cc-topbar__settings-btn:hover {
+  background: var(--cc-primary-soft);
+  color: var(--cc-primary-strong);
+}
+
+.cc-topbar__settings-btn--active {
+  border-color: var(--cc-primary);
+  background: var(--cc-primary-soft);
+  color: var(--cc-primary-strong);
+}
+
+.cc-topbar__gear-icon {
+  display: block;
+}
+
 .cc-topbar__window-controls {
   display: flex;
   align-items: center;
@@ -122,55 +164,6 @@
 .cc-topbar__window-controls .cc-topbar__close:hover {
   background: var(--cc-bad-soft);
   color: var(--cc-bad);
-}
-
-/* 侧栏 */
-.cc-sidebar {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: var(--cc-sidebar-w);
-  min-width: var(--cc-sidebar-w);
-  padding: 12px 8px;
-  background: var(--cc-surface);
-  border-right: 1px solid var(--cc-border);
-  overflow: auto;
-}
-
-.cc-sidebar__item {
-  padding: 7px 10px;
-  border: 0;
-  border-radius: var(--cc-radius);
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-}
-
-.cc-sidebar__item:hover:not(:disabled) {
-  background: var(--cc-surface-alt);
-}
-
-.cc-sidebar__item--active {
-  background: var(--cc-primary-soft);
-  color: var(--cc-primary-strong);
-  font-weight: 600;
-}
-
-.cc-sidebar__item:disabled {
-  color: var(--cc-text-muted);
-  cursor: not-allowed;
-}
-
-.cc-sidebar__divider {
-  height: 1px;
-  margin: 8px 4px;
-  background: var(--cc-border);
-}
-
-.cc-sidebar__hint {
-  padding: 0 10px;
-  color: var(--cc-accent);
-  font-size: 12px;
 }
 
 /* 连接胶囊 */
@@ -534,6 +527,32 @@
 
 .cc-tabs__tab--active {
   border-bottom-color: var(--cc-primary);
+  color: var(--cc-primary-strong);
+  font-weight: 600;
+}
+
+.cc-tabs--vertical {
+  flex-direction: column;
+  gap: 3px;
+  border-bottom: 0;
+}
+
+.cc-tabs--vertical .cc-tabs__tab {
+  width: 100%;
+  padding: 7px 10px;
+  border-bottom: 0;
+  border-radius: var(--cc-radius);
+  text-align: left;
+}
+
+.cc-tabs--vertical .cc-tabs__tab:hover {
+  background: var(--cc-surface-alt);
+  color: var(--cc-text);
+}
+
+.cc-tabs--vertical .cc-tabs__tab--active,
+.cc-tabs--vertical .cc-tabs__tab--active:hover {
+  background: var(--cc-primary-soft);
   color: var(--cc-primary-strong);
   font-weight: 600;
 }

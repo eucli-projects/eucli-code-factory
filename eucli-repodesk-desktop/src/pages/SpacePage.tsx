@@ -2,18 +2,15 @@ import * as React from 'react'
 import type { BranchStatus } from '../api/types.ts'
 import type { SpaceTab } from '../app/route.ts'
 import { useCall } from '../backend/BackendProvider.tsx'
-import { spaceKindLabel, spaceName } from '../format.ts'
+import { spaceName } from '../format.ts'
 import { POLL, usePolling } from '../hooks/usePolling.ts'
-import { Badge } from '../ui/Badge.tsx'
-import { Button } from '../ui/Button.tsx'
 import { useConfirm } from '../ui/Confirm.tsx'
 import { ErrorBanner } from '../ui/ErrorBanner.tsx'
 import { Loading } from '../ui/Loading.tsx'
-import { Tabs } from '../ui/Tabs.tsx'
-import { SpaceIcon } from './overview/SpaceIcon.tsx'
 import { BranchesTab } from './space/BranchesTab.tsx'
 import { FilesTab } from './space/FilesTab.tsx'
 import { GitTab } from './space/GitTab.tsx'
+import { SpaceSidebarHeader, SpaceWorkspaceLayout } from './space/SpaceShell.tsx'
 
 export type SpacePageProps = {
   spaceId: string
@@ -24,7 +21,7 @@ export type SpacePageProps = {
   onTitle: (name: string) => void
 }
 
-/** SpacePage 是已登记仓库或开发空间的只读详情页：分支/工作树总览与 Git 视图。 */
+/** SpacePage 是已登记仓库或开发空间的详情页：左侧专属侧边栏承载导航与视图控制，右侧全高展示内容。 */
 export function SpacePage(props: SpacePageProps): JSX.Element {
   const { spaceId, tab, initialTarget, onTabChange, onBack, onTitle } = props
   const call = useCall()
@@ -43,8 +40,7 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
 
   const branches = status.data?.branches ?? []
   const problems = status.data?.problems ?? []
-  const kind = status.data?.kind
-  const isFolder = kind === 'folder'
+  const isFolder = status.data?.kind === 'folder'
   const effectiveTab: SpaceTab = isFolder ? 'files' : tab
   const targetsHint = buildTargetsHint(branches)
   const tabItems = buildSpaceTabs(isFolder, branches.length)
@@ -66,30 +62,21 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
     })
   }
 
-  return (
-    <section className="cc-page cc-page--wide">
-      <header className="cc-space__bar">
-        <Button variant="ghost" onClick={() => guardLeaveFiles(onBack)}>
-          ← 总览
-        </Button>
-        <span className="cc-inline">
-          {status.data ? (
-            <SpaceIcon iconSvg={status.data.iconSvg} root={status.data.root} size="compact" />
-          ) : null}
-          <h1 className="cc-page__title">{status.data ? spaceName(status.data.root) : '仓库详情'}</h1>
-          {kind ? <Badge tone={kind === 'dev-space' ? 'ok' : 'neutral'}>{spaceKindLabel(kind)}</Badge> : null}
-        </span>
-        <Tabs
-          items={tabItems}
-          value={effectiveTab}
-          onChange={id => {
-            const nextTab = id as SpaceTab
-            if (nextTab === effectiveTab) return
-            guardLeaveFiles(() => onTabChange(nextTab))
-          }}
-        />
-      </header>
+  const sidebarHeader = (
+    <SpaceSidebarHeader
+      status={status.data}
+      tabItems={tabItems}
+      activeTab={effectiveTab}
+      onBack={() => guardLeaveFiles(onBack)}
+      onTabChange={nextTab => {
+        if (nextTab === effectiveTab) return
+        guardLeaveFiles(() => onTabChange(nextTab))
+      }}
+    />
+  )
 
+  const banners = (
+    <>
       {problems.length > 0 ? (
         <div className="cc-problems" role="alert">
           <strong className="cc-problems__title">检测到工作树异常</strong>
@@ -100,39 +87,58 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
           </ul>
         </div>
       ) : null}
-
       {status.error ? <ErrorBanner error={status.error} onRetry={status.refresh} /> : null}
+    </>
+  )
 
-      <div className="cc-page__body">
-        {status.loading ? (
-          <Loading />
-        ) : effectiveTab === 'branches' ? (
+  if (status.loading) {
+    return (
+      <SpaceWorkspaceLayout sidebarHeader={sidebarHeader} banners={banners}>
+        <Loading />
+      </SpaceWorkspaceLayout>
+    )
+  }
+
+  if (effectiveTab === 'branches') {
+    return (
+      <SpaceWorkspaceLayout sidebarHeader={sidebarHeader} banners={banners}>
+        <div className="cc-space-branches">
           <BranchesTab
             status={status.data}
             onInspectGit={targetName => onTabChange('git', targetName)}
             onInspectFiles={targetName => onTabChange('files', targetName)}
           />
-        ) : effectiveTab === 'git' ? (
-          <GitTab
-            key={initialTarget ?? ''}
-            space={spaceId}
-            call={call}
-            initialTarget={initialTarget}
-            targetsHint={targetsHint}
-          />
-        ) : (
-          <FilesTab
-            key={`${spaceId}:${initialTarget ?? ''}`}
-            space={spaceId}
-            status={status.data}
-            call={call}
-            initialTarget={isFolder ? undefined : initialTarget}
-            onDirectoryChanged={status.refresh}
-            onDirtyChange={setFilesDirty}
-          />
-        )}
-      </div>
-    </section>
+        </div>
+      </SpaceWorkspaceLayout>
+    )
+  }
+
+  if (effectiveTab === 'git') {
+    return (
+      <GitTab
+        key={initialTarget ?? ''}
+        space={spaceId}
+        call={call}
+        initialTarget={initialTarget}
+        targetsHint={targetsHint}
+        sidebarHeader={sidebarHeader}
+        banners={banners}
+      />
+    )
+  }
+
+  return (
+    <FilesTab
+      key={`${spaceId}:${initialTarget ?? ''}`}
+      space={spaceId}
+      status={status.data}
+      call={call}
+      initialTarget={isFolder ? undefined : initialTarget}
+      onDirectoryChanged={status.refresh}
+      onDirtyChange={setFilesDirty}
+      sidebarHeader={sidebarHeader}
+      banners={banners}
+    />
   )
 }
 

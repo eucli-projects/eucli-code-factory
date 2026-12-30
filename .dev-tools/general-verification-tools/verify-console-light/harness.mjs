@@ -261,6 +261,25 @@ async function verify() {
       assert.match(overview, /Git 仓库/)
       assert.match(overview, /文件夹/)
 
+      // 校验全局左侧侧边栏已取消，且顶栏右侧存在齿轮设置按钮。
+      const topbarShellCheck = await page.evaluate(`(() => {
+        const bar = document.querySelector('.cc-topbar')?.getBoundingClientRect();
+        const gear = document.querySelector('.cc-topbar__right .cc-topbar__settings-btn');
+        const gearRect = gear?.getBoundingClientRect();
+        return {
+          hasGlobalSidebar: Boolean(document.querySelector('.cc-sidebar')),
+          hasSpaceSidebarOnOverview: Boolean(document.querySelector('.cc-space-sidebar')),
+          hasGearSvg: Boolean(gear?.querySelector('svg')),
+          gearOnRightHalf: Boolean(bar && gearRect && gearRect.left > bar.left + bar.width / 2),
+        };
+      })()`)
+      assert.deepEqual(topbarShellCheck, {
+        hasGlobalSidebar: false,
+        hasSpaceSidebarOnOverview: false,
+        hasGearSvg: true,
+        gearOnRightHalf: true,
+      })
+
       // 校验顶栏搜索框严格水平居中。
       const centerDelta = await page.evaluate(`(() => {
         const bar = document.querySelector('.cc-topbar')?.getBoundingClientRect();
@@ -469,7 +488,7 @@ async function verify() {
         'document.querySelector(".cc-files-code")?.textContent?.includes("按需监听已自动原地刷新正文")',
         { timeoutMs: 15_000, label: '磁盘修改当前预览文件后正文自动原地更新' },
       )
-      await page.clickByText('.cc-space__bar button', '总览')
+      await page.clickByText('.cc-space-sidebar button', '总览')
       await page.waitForFunction(`document.querySelectorAll('.cc-card').length === 4`, {
         timeoutMs: 30_000,
         label: '返回总览页',
@@ -488,7 +507,7 @@ async function verify() {
         'document.querySelector(".cc-content")?.textContent?.includes("当前分支尚无提交记录")',
         { timeoutMs: 15_000, label: '0 提交空仓库 Git 页展示温和空态提示' },
       )
-      await page.clickByText('.cc-space__bar button', '总览')
+      await page.clickByText('.cc-space-sidebar button', '总览')
       await page.waitForFunction(`document.querySelectorAll('.cc-card').length === 4`, {
         timeoutMs: 30_000,
         label: '从 0 提交空仓库返回总览页',
@@ -503,29 +522,48 @@ async function verify() {
       })
     })
 
-    await reporter.step('2/6 整卡点击进入详情、默认停在文件页签且页签顺序为 文件/Git/分支', async () => {
+    await reporter.step('2/6 整卡点击进入详情、显示仓库专属左侧侧边栏且默认停在文件页签', async () => {
       // 刻意点击卡片顶部标题区（.cc-card__header），验证整张卡片均可点击。
       await page.clickByText('.cc-card__header', state.spaceName)
       await page.waitForFunction(
-        'document.querySelectorAll(".cc-tabs__tab").length === 3',
-        { timeoutMs: 30_000, label: '空间详情含文件、Git 与分支三个页签' },
+        'document.querySelectorAll(".cc-space-sidebar .cc-tabs__tab").length === 3',
+        { timeoutMs: 30_000, label: '空间详情侧边栏含文件、Git 与分支三个页签' },
       )
       const tabLabels = await page.evaluate(
-        `[...document.querySelectorAll('.cc-tabs__tab')].map(n => (n.textContent || '').trim())`,
+        `[...document.querySelectorAll('.cc-space-sidebar .cc-tabs__tab')].map(n => (n.textContent || '').trim())`,
       )
-      assert.equal(tabLabels[0], '文件', `最左页签应为文件：${JSON.stringify(tabLabels)}`)
-      assert.equal(tabLabels[1], 'Git', `中间页签应为 Git：${JSON.stringify(tabLabels)}`)
-      assert.match(tabLabels[2], /^分支/, `最右页签应为分支：${JSON.stringify(tabLabels)}`)
-      const activeTab = await page.textContent('.cc-tabs__tab--active')
+      assert.equal(tabLabels[0], '文件', `第一项页签应为文件：${JSON.stringify(tabLabels)}`)
+      assert.equal(tabLabels[1], 'Git', `第二项页签应为 Git：${JSON.stringify(tabLabels)}`)
+      assert.match(tabLabels[2], /^分支/, `第三项页签应为分支：${JSON.stringify(tabLabels)}`)
+      const activeTab = await page.textContent('.cc-space-sidebar .cc-tabs__tab--active')
       assert.equal(activeTab?.trim(), '文件', '刚进入仓库详情应默认停留在文件页签')
       await page.waitForFunction('Boolean(document.querySelector(".cc-files-tab"))', {
         timeoutMs: 30_000,
         label: '默认展示文件标签页',
       })
       await page.waitForFunction(
-        'Boolean(document.querySelector(".cc-space__bar .cc-space-icon--custom .cc-space-icon__img"))',
-        { timeoutMs: 15_000, label: '空间详情页头部渲染自定义 SVG 图标' },
+        'Boolean(document.querySelector(".cc-space-sidebar .cc-space-icon--custom .cc-space-icon__img"))',
+        { timeoutMs: 15_000, label: '仓库专属左侧侧边栏渲染自定义 SVG 图标' },
       )
+      // 校验文件视图工具区（视图选择、显示忽略目录、刷新与路径面包屑）已迁入仓库左侧侧边栏，主区域顶部零占位。
+      const spaceSidebarCheck = await page.evaluate(`(() => {
+        const sidebar = document.querySelector('.cc-space-sidebar');
+        const main = document.querySelector('.cc-space-main');
+        return {
+          filesBarInSidebar: Boolean(sidebar?.querySelector('.cc-files-bar')),
+          filesBarInMain: Boolean(main?.querySelector('.cc-files-bar')),
+          crumbInSidebar: Boolean(sidebar?.querySelector('.cc-files-crumb')),
+          pickerInSidebar: Boolean(sidebar?.querySelector('.cc-files-bar__picker select')),
+          verticalTabs: Boolean(sidebar?.querySelector('.cc-tabs--vertical')),
+        };
+      })()`)
+      assert.deepEqual(spaceSidebarCheck, {
+        filesBarInSidebar: true,
+        filesBarInMain: false,
+        crumbInSidebar: true,
+        pickerInSidebar: true,
+        verticalTabs: true,
+      })
       reporter.fact('tabs', { tabLabels, activeTab: activeTab?.trim() })
     })
 
@@ -754,12 +792,17 @@ async function verify() {
       reporter.fact('branches', { branch: state.branch, uncheckedBranch: state.uncheckedBranch })
     })
 
-    await reporter.step('6/6 连接设置只显示打码 Key 与最终诊断', async () => {
-      await page.clickByText('.cc-sidebar__item', '连接设置')
+    await reporter.step('6/6 顶栏齿轮进入连接设置、只显示打码 Key 与最终诊断', async () => {
+      await page.clickSelector('.cc-topbar__settings-btn')
       await page.waitForFunction('document.querySelector(".cc-page__title")?.textContent === "连接设置"', {
         timeoutMs: 30_000,
         label: '连接设置页',
       })
+      const settingsLayout = await page.evaluate(`(() => ({
+        hasSpaceSidebar: Boolean(document.querySelector('.cc-space-sidebar')),
+        gearActive: Boolean(document.querySelector('.cc-topbar__settings-btn--active')),
+      }))()`)
+      assert.deepEqual(settingsLayout, { hasSpaceSidebar: false, gearActive: true })
       await page.waitForFunction(
         `document.querySelector('.cc-panel__facts')?.textContent?.includes(${JSON.stringify(maskedKey)})`,
         { timeoutMs: 30_000, label: '打码 Key 展示' },

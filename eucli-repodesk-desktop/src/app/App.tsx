@@ -13,7 +13,6 @@ import { ErrorBanner } from '../ui/ErrorBanner.tsx'
 import { Loading } from '../ui/Loading.tsx'
 import type { Route, SpaceTab } from './route.ts'
 import { routeForCommand } from './route.ts'
-import { Sidebar } from './Sidebar.tsx'
 import { Topbar } from './Topbar.tsx'
 
 /** App 是界面的外框：路由、导航与顶栏。 */
@@ -198,6 +197,14 @@ function Shell(props: { call: Call }): JSX.Element {
     }
   }, [])
 
+  const onToggleSettings = React.useCallback(() => {
+    if (routeRef.current.page === 'connection') {
+      if (!lockedRef.current) navigateRef.current({ page: 'overview' })
+      return
+    }
+    navigateRef.current({ page: 'connection' })
+  }, [])
+
   return (
     <div className="cc-shell">
       <Topbar
@@ -205,9 +212,15 @@ function Shell(props: { call: Call }): JSX.Element {
         standalone={launchInfo.standalone}
         searchQuery={searchQuery}
         searchDisabled={locked}
+        settingsActive={route.page === 'connection'}
+        homeDisabled={locked}
+        onGoHome={() => {
+          if (!locked) navigate({ page: 'overview' })
+        }}
         onSearchChange={onSearchChange}
         onStartDragging={() => shell.startDragging()}
         onOpenConnection={() => navigate({ page: 'connection' })}
+        onToggleSettings={onToggleSettings}
         windowActions={{
           minimize: () => shell.minimizeWindow(),
           toggleMaximize: () => shell.toggleMaximizeWindow(),
@@ -215,12 +228,12 @@ function Shell(props: { call: Call }): JSX.Element {
         }}
       />
       <div className="cc-shell__body">
-        <Sidebar route={route} onNavigate={navigate} locked={locked} />
-        <main className="cc-content">
+        <main className={route.page === 'space' ? 'cc-content cc-content--flush' : 'cc-content'}>
           {renderRoute(route, {
             onOpenSpace,
             navigate,
             onConnectionSaved,
+            locked,
             status,
             onRefreshDataDir: () => void refreshDataDir(),
             setSpaceTitle,
@@ -239,6 +252,7 @@ function renderRoute(
     onOpenSpace: (spaceId: string, tab: SpaceTab, target?: string) => void
     navigate: (route: Route) => void
     onConnectionSaved: () => void
+    locked: boolean
     status: DataDirStatus | undefined
     onRefreshDataDir: () => void
     setSpaceTitle: (name: string) => void
@@ -270,6 +284,7 @@ function renderRoute(
       return (
         <ConnectionPage
           onSaved={ctx.onConnectionSaved}
+          onBack={ctx.locked ? undefined : () => ctx.navigate({ page: 'overview' })}
           dataDirStatus={ctx.status}
           onDataDirChanged={ctx.onRefreshDataDir}
         />

@@ -80,6 +80,13 @@ a {
   padding: 16px;
 }
 
+.cc-content--flush {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
 .cc-fullscreen {
   display: flex;
   align-items: center;
