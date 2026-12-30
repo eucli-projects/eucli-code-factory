@@ -1,3 +1,5 @@
+/* 全局基础层与外壳布局（严禁硬编码色值，无线条柔和层次） */
+
 *,
 *::before,
 *::after {
@@ -12,12 +14,15 @@ body,
 }
 
 body {
-  background: var(--cc-bg);
+  background: var(--cc-canvas);
   color: var(--cc-text);
   font-family: var(--cc-font);
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 1.55;
   overflow: hidden;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
 }
 
 h1,
@@ -30,44 +35,68 @@ figure {
   margin: 0;
 }
 
-button {
+button,
+input,
+textarea,
+select {
   font-family: inherit;
   font-size: inherit;
   color: inherit;
 }
 
 a {
-  color: var(--cc-primary);
+  color: var(--cc-accent);
+  text-decoration: none;
+}
+
+a:hover {
+  color: var(--cc-accent-hover);
+  text-decoration: underline;
+}
+
+/* 轻量隐形轨道滚动条：无硬边底轨，仅浮现柔和滑块 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--cc-scrollbar-thumb) 38%, transparent) transparent;
 }
 
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-
-::-webkit-scrollbar-thumb {
-  background: var(--cc-border);
-  border: 2px solid var(--cc-bg);
-  border-radius: 999px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: var(--cc-text-muted);
+  width: 7px;
+  height: 7px;
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--cc-bg);
+  background: transparent;
 }
 
-/* 外框布局：顶栏 + 侧栏 + 可滚动内容区 */
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--cc-scrollbar-thumb) 32%, transparent);
+  border-radius: var(--cc-radius-pill);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--cc-scrollbar-thumb) 58%, transparent);
+}
+
+/* 外框布局：顶栏 + 可滚动内容区；启用壁纸时底色透明以透出融合壁纸层 */
 .cc-shell {
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  background: var(--cc-canvas);
+  color: var(--cc-text);
+}
+
+.cc-shell[data-wallpaper-active="true"] {
+  background: transparent;
 }
 
 .cc-shell__body {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex: 1;
   min-height: 0;
@@ -77,7 +106,7 @@ a {
   flex: 1;
   min-width: 0;
   overflow: auto;
-  padding: 16px;
+  padding: 18px 22px 22px;
 }
 
 .cc-content--flush {
@@ -94,6 +123,7 @@ a {
   height: 100%;
   padding: 24px;
   overflow: auto;
+  background: var(--cc-canvas);
 }
 
 @keyframes cc-spin {
@@ -111,5 +141,14 @@ a {
   50% {
     opacity: 0.35;
     transform: scale(0.75);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }

@@ -1,4 +1,10 @@
-import type { ConnectionMode, ConnectionView } from './console.ts'
+import type {
+  AppearanceSettings,
+  ConnectionMode,
+  ConnectionView,
+  WallpaperReadResult,
+  WallpaperWriteResult,
+} from './console.ts'
 import type {
   FilePreview,
   FileSaveResult,
@@ -26,6 +32,17 @@ export type Methods = {
     params: { mode?: ConnectionMode; server?: string; key?: string }
     result: ConnectionView
   }
+  'appearance.get': { params: None; result: AppearanceSettings }
+  'appearance.save': {
+    params: { theme?: unknown; wallpaper?: unknown }
+    result: AppearanceSettings
+  }
+  'wallpaper.read': { params: { relPath: string }; result: WallpaperReadResult }
+  'wallpaper.write': {
+    params: { relPath: string; dataUrl: string }
+    result: WallpaperWriteResult
+  }
+  'wallpaper.delete': { params: { relPath: string }; result: WallpaperWriteResult }
   'server.ping': { params: None; result: Ping }
   'spaces.list': { params: None; result: Registration[] }
   'spaces.register': { params: { path: string }; result: Registration }

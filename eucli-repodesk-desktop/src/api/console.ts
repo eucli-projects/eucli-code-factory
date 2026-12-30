@@ -11,3 +11,22 @@ export type ConnectionView = {
   externalServer: string
   externalKeyMasked: string
 }
+
+/** 桌面端外观持久化文档（主题配色 + 壁纸设置）。 */
+export type AppearanceSettings = {
+  schemaVersion: number
+  dataVersion: number
+  theme?: unknown
+  wallpaper?: unknown
+  updatedAt?: string
+}
+
+export type WallpaperWriteResult = {
+  ok: boolean
+  relPath: string
+}
+
+export type WallpaperReadResult = {
+  relPath: string
+  dataUrl: string
+}

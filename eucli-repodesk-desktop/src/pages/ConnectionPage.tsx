@@ -7,6 +7,11 @@ import { toBackendError } from '../backend/errors.ts'
 import { formatTime } from '../format.ts'
 import type { DataDirStatus } from '../shell/shell.ts'
 import { shell } from '../shell/shell.ts'
+import {
+  ColorThemeSettings,
+  type ColorThemeDraft,
+  type ColorThemeSettingsModel,
+} from '../theme/index.ts'
 import { AsyncButton } from '../ui/AsyncButton.tsx'
 import { Badge } from '../ui/Badge.tsx'
 import { Button } from '../ui/Button.tsx'
@@ -14,27 +19,65 @@ import { ErrorBanner } from '../ui/ErrorBanner.tsx'
 import { TextField } from '../ui/Field.tsx'
 import { Loading } from '../ui/Loading.tsx'
 import { Segmented } from '../ui/Segmented.tsx'
+import { SettingsTabs, type SettingsTabItem } from '../ui/SettingsTabs.tsx'
 import { useToast } from '../ui/Toast.tsx'
+import { WallpaperSettings, type WallpaperSettingsModel } from '../wallpaper/index.ts'
+
+export type SettingsTab = 'connection' | 'theme' | 'wallpaper'
+
+const SETTINGS_TABS: ReadonlyArray<SettingsTabItem<SettingsTab>> = [
+  { id: 'connection', label: '连接设置' },
+  { id: 'theme', label: '主题配色' },
+  { id: 'wallpaper', label: '壁纸' },
+]
+
+const SETTINGS_TAB_TITLES: Record<SettingsTab, string> = {
+  connection: '连接设置',
+  theme: '主题配色',
+  wallpaper: '壁纸',
+}
 
 export type ConnectionPageProps = {
   onSaved: () => void
   onBack?: () => void
   dataDirStatus: DataDirStatus | undefined
   onDataDirChanged: () => void
+  themeSettings: ColorThemeSettingsModel
+  themeDraft: ColorThemeDraft | null
+  wallpaperSettings: WallpaperSettingsModel
+  appearanceBusy: boolean
+  onThemeDraftChange: (draft: ColorThemeDraft | null) => void
+  onCommitThemeSettings: (next: ColorThemeSettingsModel, toastMessage: string) => Promise<void> | void
+  onPreviewWallpaperSettings: (next: WallpaperSettingsModel) => void
+  onCommitWallpaperSettings: (next: WallpaperSettingsModel, toastMessage?: string) => Promise<void> | void
 }
 
 type TestResult =
   | { kind: 'ok'; ping: Ping; at: string }
   | { kind: 'failed'; error: BackendError }
 
-/** ConnectionPage 是连接设置页：支持开箱即用的内置服务器与外部独立 eucli-rdd 服务器自由切换。 */
+/** ConnectionPage 是统一设置页：默认展示连接设置，并集成完整颜色主题系统与壁纸系统分页。 */
 export function ConnectionPage(props: ConnectionPageProps): JSX.Element {
-  const { onSaved, onBack, dataDirStatus, onDataDirChanged } = props
+  const {
+    onSaved,
+    onBack,
+    dataDirStatus,
+    onDataDirChanged,
+    themeSettings,
+    themeDraft,
+    wallpaperSettings,
+    appearanceBusy,
+    onThemeDraftChange,
+    onCommitThemeSettings,
+    onPreviewWallpaperSettings,
+    onCommitWallpaperSettings,
+  } = props
   const call = useCall()
   const toast = useToast()
   const backend = useBackend()
   const backendRestart = backend.restart
 
+  const [activeTab, setActiveTab] = React.useState<SettingsTab>('connection')
   const [view, setView] = React.useState<ConnectionView | undefined>(undefined)
   const [draftMode, setDraftMode] = React.useState<ConnectionMode>('builtin')
   const [draftServer, setDraftServer] = React.useState('')
@@ -117,8 +160,20 @@ export function ConnectionPage(props: ConnectionPageProps): JSX.Element {
     toast.success('后台已重启')
   }, [backendRestart, toast])
 
+  const renderPanel = (tab: SettingsTab, content: React.ReactNode): JSX.Element => (
+    <div
+      role="tabpanel"
+      hidden={activeTab !== tab}
+      id={`cc-settings-panel-${tab}`}
+      aria-labelledby={`cc-settings-tab-${tab}`}
+      className="cc-settings-panel"
+    >
+      {activeTab === tab ? content : null}
+    </div>
+  )
+
   return (
-    <section className="cc-page">
+    <section className="cc-page cc-settings-page">
       <header className="cc-page__header">
         <div className="cc-inline">
           {onBack ? (
@@ -126,24 +181,63 @@ export function ConnectionPage(props: ConnectionPageProps): JSX.Element {
               ← 总览
             </Button>
           ) : null}
-          <h1 className="cc-page__title">连接设置</h1>
+          <h1 className="cc-page__title">{SETTINGS_TAB_TITLES[activeTab]}</h1>
         </div>
+        <SettingsTabs
+          items={SETTINGS_TABS}
+          value={activeTab}
+          onChange={setActiveTab}
+          ariaLabel="设置分类"
+        />
       </header>
-      <CurrentConnectionPanel view={view} />
-      <ServerSourcePanel
-        view={view}
-        draftMode={draftMode}
-        draftServer={draftServer}
-        draftKey={draftKey}
-        result={result}
-        onDraftMode={setDraftMode}
-        onDraftServer={setDraftServer}
-        onDraftKey={setDraftKey}
-        onSwitchToBuiltin={switchToBuiltin}
-        onSaveExternal={saveExternalAndTest}
-        onTestOnly={testOnly}
-      />
-      <DataDirPanel status={dataDirStatus} onPickDataDir={pickDataDir} onRestartBackend={restartBackend} />
+
+      <div className="cc-settings-body">
+        {renderPanel(
+          'connection',
+          <div className="cc-settings-stack">
+            <CurrentConnectionPanel view={view} />
+            <ServerSourcePanel
+              view={view}
+              draftMode={draftMode}
+              draftServer={draftServer}
+              draftKey={draftKey}
+              result={result}
+              onDraftMode={setDraftMode}
+              onDraftServer={setDraftServer}
+              onDraftKey={setDraftKey}
+              onSwitchToBuiltin={switchToBuiltin}
+              onSaveExternal={saveExternalAndTest}
+              onTestOnly={testOnly}
+            />
+            <DataDirPanel
+              status={dataDirStatus}
+              onPickDataDir={pickDataDir}
+              onRestartBackend={restartBackend}
+            />
+          </div>,
+        )}
+
+        {renderPanel(
+          'theme',
+          <ColorThemeSettings
+            settings={themeSettings}
+            draft={themeDraft}
+            busy={appearanceBusy}
+            onDraftChange={onThemeDraftChange}
+            onCommitSettings={onCommitThemeSettings}
+          />,
+        )}
+
+        {renderPanel(
+          'wallpaper',
+          <WallpaperSettings
+            settings={wallpaperSettings}
+            busy={appearanceBusy}
+            onPreviewSettings={onPreviewWallpaperSettings}
+            onCommitSettings={onCommitWallpaperSettings}
+          />,
+        )}
+      </div>
     </section>
   )
 }

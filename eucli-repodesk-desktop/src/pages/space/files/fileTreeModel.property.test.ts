@@ -41,7 +41,7 @@ void test('breadcrumbSegments 的最后一段始终还原原始规范路径', ()
   )
 })
 
-void test('flattenTree 在无展开目录时条目数恒等于根目录条目数加可选折叠提示', () => {
+void test('flattenTree 在无展开目录时条目数恒等于根目录条目数且不插入折叠提示行', () => {
   const entryArb: fc.Arbitrary<FileEntry> = fc.record({
     name: fc.stringMatching(/^[A-Za-z0-9._-]{1,10}$/),
     path: fc.stringMatching(/^[A-Za-z0-9._-]{1,10}$/),
@@ -49,10 +49,9 @@ void test('flattenTree 在无展开目录时条目数恒等于根目录条目数
     ignored: fc.boolean(),
   })
   fc.assert(
-    fc.property(fc.array(entryArb, { maxLength: 20 }), fc.nat({ max: 10 }), fc.boolean(), (entries, hidden, include) => {
-      const nodes = flattenTree(entries, hidden, new Set(), new Map(), include)
-      const expectFolded = !include && hidden > 0 ? 1 : 0
-      return nodes.length === entries.length + expectFolded
+    fc.property(fc.array(entryArb, { maxLength: 20 }), entries => {
+      const nodes = flattenTree(entries, new Set(), new Map())
+      return nodes.length === entries.length && nodes.every(node => node.kind === 'entry')
     }),
     OPTIONS,
   )

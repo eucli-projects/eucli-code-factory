@@ -78,7 +78,7 @@ void test('branchFilesViewable 允许无提交的已检出工作树，拒绝无�
   assert.equal(branchFilesViewable({ name: 'orphan', main: false, checkedOut: false }).viewable, false)
 })
 
-void test('flattenTree 按层级展开子目录、折叠计数、加载态与错误态', () => {
+void test('flattenTree 按层级展开子目录、加载态与空目录，不插入内联折叠忽略行', () => {
   const rootEntries: FileEntry[] = [
     { name: 'src', path: 'src', kind: 'dir', ignored: false },
     { name: 'README.md', path: 'README.md', kind: 'file', size: 12, ignored: false },
@@ -95,17 +95,10 @@ void test('flattenTree 按层级展开子目录、折叠计数、加载态与错
     ],
   ])
 
-  const nodes = flattenTree(rootEntries, 2, expanded, subDirs, false)
+  const nodes = flattenTree(rootEntries, expanded, subDirs)
   assert.deepEqual(
-    nodes.map(n => `${n.kind}:${n.depth}:${n.kind === 'entry' ? n.entry.path : n.kind === 'folded' ? n.count : ''}`),
-    ['entry:0:src', 'entry:1:src/index.ts', 'folded:1:1', 'entry:0:README.md', 'folded:0:2'],
-  )
-
-  // includeIgnored=true 时不产生 folded 提示节点。
-  const fullNodes = flattenTree(rootEntries, 2, expanded, subDirs, true)
-  assert.equal(
-    fullNodes.some(n => n.kind === 'folded'),
-    false,
+    nodes.map(n => `${n.kind}:${n.depth}:${n.kind === 'entry' ? n.entry.path : n.dirPath}`),
+    ['entry:0:src', 'entry:1:src/index.ts', 'entry:0:README.md'],
   )
 })
 

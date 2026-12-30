@@ -28,7 +28,6 @@ export type FlatTreeNode =
   | { kind: 'loading'; key: string; depth: number; dirPath: string }
   | { kind: 'error'; key: string; depth: number; dirPath: string; message: string }
   | { kind: 'empty'; key: string; depth: number; dirPath: string }
-  | { kind: 'folded'; key: string; depth: number; dirPath: string; count: number }
 
 export type BreadcrumbSegment = {
   label: string
@@ -103,17 +102,15 @@ export function resolveActiveOption(options: FileViewOption[], choice: FileViewC
   return options.find(item => item.value === wanted) ?? options[0]
 }
 
-/** 把已展开的多层目录树拍平成有序的可渲染节点列表。 */
+/** 把已展开的多层目录树拍平成有序的可渲染节点列表（忽略目录仅由侧边栏开关统一控制，不在树内插入折叠提示行）。 */
 export function flattenTree(
   rootEntries: FileEntry[],
-  rootHiddenCount: number,
   expanded: ReadonlySet<string>,
   subDirs: ReadonlyMap<string, DirectoryState>,
-  includeIgnored: boolean,
 ): FlatTreeNode[] {
   const out: FlatTreeNode[] = []
 
-  const appendEntries = (entries: FileEntry[], depth: number, hiddenCount: number, dirPath: string): void => {
+  const appendEntries = (entries: FileEntry[], depth: number): void => {
     for (const entry of entries) {
       const isDir = entry.kind === 'dir'
       const isOpen = isDir && expanded.has(entry.path)
@@ -130,9 +127,6 @@ export function flattenTree(
         appendExpandedChildren(entry.path, depth + 1, childState)
       }
     }
-    if (!includeIgnored && hiddenCount > 0) {
-      out.push({ kind: 'folded', key: `folded:${dirPath}`, depth, dirPath, count: hiddenCount })
-    }
   }
 
   const appendExpandedChildren = (dirPath: string, depth: number, state: DirectoryState | undefined): void => {
@@ -144,14 +138,14 @@ export function flattenTree(
       out.push({ kind: 'error', key: `error:${dirPath}`, depth, dirPath, message: state.error })
       return
     }
-    if (state.entries.length === 0 && (includeIgnored || state.hiddenIgnoredCount === 0)) {
+    if (state.entries.length === 0) {
       out.push({ kind: 'empty', key: `empty:${dirPath}`, depth, dirPath })
       return
     }
-    appendEntries(state.entries, depth, state.hiddenIgnoredCount, dirPath)
+    appendEntries(state.entries, depth)
   }
 
-  appendEntries(rootEntries, 0, rootHiddenCount, '')
+  appendEntries(rootEntries, 0)
   return out
 }
 

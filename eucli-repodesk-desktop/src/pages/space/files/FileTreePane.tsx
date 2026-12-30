@@ -16,7 +16,6 @@ export type FileTreePaneProps = {
   onRetryRoot: () => void
   onSelectEntry: (entry: FileEntry) => void
   onRetryDir: (dirPath: string) => void
-  onRevealIgnored: () => void
 }
 
 /** FileTreePane 是左侧可懒加载展开的只读目录树面板。 */
@@ -30,7 +29,6 @@ export function FileTreePane(props: FileTreePaneProps): JSX.Element {
     onRetryRoot,
     onSelectEntry,
     onRetryDir,
-    onRevealIgnored,
   } = props
 
   if (error) {
@@ -68,7 +66,6 @@ export function FileTreePane(props: FileTreePaneProps): JSX.Element {
             selectedPath={selectedPath}
             onSelectEntry={onSelectEntry}
             onRetryDir={onRetryDir}
-            onRevealIgnored={onRevealIgnored}
           />
         ))}
       </ul>
@@ -81,9 +78,8 @@ function TreeNodeRow(props: {
   selectedPath: string
   onSelectEntry: (entry: FileEntry) => void
   onRetryDir: (dirPath: string) => void
-  onRevealIgnored: () => void
 }): JSX.Element {
-  const { node, selectedPath, onSelectEntry, onRetryDir, onRevealIgnored } = props
+  const { node, selectedPath, onSelectEntry, onRetryDir } = props
   const indentStyle = { '--cc-tree-depth': node.depth } as React.CSSProperties
 
   switch (node.kind) {
@@ -105,14 +101,6 @@ function TreeNodeRow(props: {
           <span>读取失败：{node.message}</span>
           <button type="button" className="cc-files-tree__link" onClick={() => onRetryDir(node.dirPath)}>
             重试
-          </button>
-        </li>
-      )
-    case 'folded':
-      return (
-        <li className="cc-files-tree__meta" style={indentStyle}>
-          <button type="button" className="cc-files-tree__link" onClick={onRevealIgnored}>
-            已折叠 {node.count} 个忽略目录 · 显示
           </button>
         </li>
       )

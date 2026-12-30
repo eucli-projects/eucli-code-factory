@@ -9,6 +9,7 @@ import { Button } from '../../ui/Button.tsx'
 import { useConfirm } from '../../ui/Confirm.tsx'
 import { EmptyState } from '../../ui/EmptyState.tsx'
 import { Mono } from '../../ui/Mono.tsx'
+import { Switch } from '../../ui/Switch.tsx'
 import { useToast } from '../../ui/Toast.tsx'
 import { FileConflictDialog } from './files/FileConflictDialog.tsx'
 import { FilePreviewPane } from './files/FilePreviewPane.tsx'
@@ -261,8 +262,8 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
   const rootEntries = rootTree.data?.entries ?? []
   const rootHiddenCount = rootTree.data?.hiddenIgnoredCount ?? 0
   const flatNodes = React.useMemo(
-    () => flattenTree(rootEntries, rootHiddenCount, expanded, subDirs, includeIgnored),
-    [expanded, includeIgnored, rootEntries, rootHiddenCount, subDirs],
+    () => flattenTree(rootEntries, expanded, subDirs),
+    [expanded, rootEntries, subDirs],
   )
   const sourceKind = rootTree.data?.source ?? active.source
   const snapshotCommit = rootTree.data?.commit
@@ -306,7 +307,6 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
                 onRetryRoot={rootTree.refresh}
                 onSelectEntry={handleSelectEntry}
                 onRetryDir={dirPath => fetchDir(dirPath, active.scope, active.target, includeIgnored, genRef.current)}
-                onRevealIgnored={() => handleToggleIgnored(true)}
               />
             </aside>
             <section className="cc-files-split__main">
@@ -406,19 +406,14 @@ function FilesSidebarControls(props: FilesSidebarControlsProps): JSX.Element {
         </Button>
       </div>
 
-      <label className="cc-files-toggle">
-        <input
-          type="checkbox"
+      <div className="cc-files-toggle-card">
+        <Switch
           checked={includeIgnored}
-          onChange={event => onToggleIgnored(event.target.checked)}
+          onChange={onToggleIgnored}
+          label="显示忽略目录"
+          hint={!includeIgnored && rootHiddenCount > 0 ? `已隐藏 ${rootHiddenCount} 项` : undefined}
         />
-        <span className="cc-files-toggle__text">
-          <span>显示忽略目录</span>
-          {!includeIgnored && rootHiddenCount > 0 ? (
-            <span className="cc-muted">已折叠 {rootHiddenCount} 项</span>
-          ) : null}
-        </span>
-      </label>
+      </div>
 
       <div className="cc-files-crumb" aria-label="当前路径">
         <div className="cc-files-crumb__head">
