@@ -19,6 +19,30 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for FileConflictDiskState.
+const (
+	DiskBinary   FileConflictDiskState = "diskBinary"
+	DiskDeleted  FileConflictDiskState = "diskDeleted"
+	DiskModified FileConflictDiskState = "diskModified"
+	DiskTooLarge FileConflictDiskState = "diskTooLarge"
+)
+
+// Valid indicates whether the value is a known member of the FileConflictDiskState enum.
+func (e FileConflictDiskState) Valid() bool {
+	switch e {
+	case DiskBinary:
+		return true
+	case DiskDeleted:
+		return true
+	case DiskModified:
+		return true
+	case DiskTooLarge:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FileEntryKind.
 const (
 	FileEntryKindDir       FileEntryKind = "dir"
@@ -61,6 +85,24 @@ func (e FilePreviewKind) Valid() bool {
 	case FilePreviewKindSubmodule:
 		return true
 	case FilePreviewKindSymlink:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FileSaveStatus.
+const (
+	Conflict FileSaveStatus = "conflict"
+	Saved    FileSaveStatus = "saved"
+)
+
+// Valid indicates whether the value is a known member of the FileSaveStatus enum.
+func (e FileSaveStatus) Valid() bool {
+	switch e {
+	case Conflict:
+		return true
+	case Saved:
 		return true
 	default:
 		return false
@@ -273,6 +315,9 @@ type Error struct {
 	Error string `json:"error"`
 }
 
+// FileConflictDiskState defines model for FileConflictDiskState.
+type FileConflictDiskState string
+
 // FileEntry defines model for FileEntry.
 type FileEntry struct {
 	// Ignored 是否属于默认折叠的忽略/构建目录条目
@@ -295,6 +340,9 @@ type FilePreview struct {
 	// Commit source 为 git 时对应的提交号
 	Commit  *string    `json:"commit,omitempty"`
 	Content GitContent `json:"content"`
+
+	// ContentHash 磁盘实时文本文件原始字节的 SHA-256 十六进制指纹，用于保存时乐观并发冲突检测
+	ContentHash *string `json:"contentHash,omitempty"`
 
 	// EntryKind 单文件预览结果的条目种类
 	EntryKind FilePreviewKind `json:"entryKind"`
@@ -321,6 +369,29 @@ type FilePreview struct {
 
 // FilePreviewKind 单文件预览结果的条目种类
 type FilePreviewKind string
+
+// FileSaveConflict defines model for FileSaveConflict.
+type FileSaveConflict struct {
+	// DiskContent diskState 为 diskModified 时当前磁盘上的最新文本正文
+	DiskContent *string `json:"diskContent,omitempty"`
+
+	// DiskHash diskState 为 diskModified 时当前磁盘文件的 SHA-256 指纹
+	DiskHash *string `json:"diskHash,omitempty"`
+
+	// DiskSize 当前磁盘文件字节数（存在时提供）
+	DiskSize  *int64                `json:"diskSize,omitempty"`
+	DiskState FileConflictDiskState `json:"diskState"`
+}
+
+// FileSaveResult defines model for FileSaveResult.
+type FileSaveResult struct {
+	Conflict *FileSaveConflict `json:"conflict,omitempty"`
+	File     *FilePreview      `json:"file,omitempty"`
+	Status   FileSaveStatus    `json:"status"`
+}
+
+// FileSaveStatus defines model for FileSaveStatus.
+type FileSaveStatus string
 
 // FileScope space 表示已登记根目录，target 表示仓库内的某个分支或工作树目标
 type FileScope string
@@ -559,6 +630,27 @@ type ReorderSpacesRequest struct {
 	Ids []string `json:"ids"`
 }
 
+// SaveFileRequest defines model for SaveFileRequest.
+type SaveFileRequest struct {
+	// Content 要写入的 UTF-8 文本正文
+	Content string `json:"content"`
+
+	// ExpectedHash 编辑基线对应的 SHA-256 指纹；force 不为 true 时必填，用于检测外部改动冲突
+	ExpectedHash *string `json:"expectedHash,omitempty"`
+
+	// Force 冲突解决时显式强制覆盖写入磁盘（用于磁盘文件已被外部删除或变为非文本/超大文件时）
+	Force *bool `json:"force,omitempty"`
+
+	// Path 以 / 分隔的非空相对文件路径
+	Path string `json:"path"`
+
+	// Scope space 表示已登记根目录，target 表示仓库内的某个分支或工作树目标
+	Scope FileScope `json:"scope"`
+
+	// Target scope 为 target 时必填：工作树目标名
+	Target *string `json:"target,omitempty"`
+}
+
 // SetSpaceIconRequest defines model for SetSpaceIconRequest.
 type SetSpaceIconRequest struct {
 	IconSvg string `json:"iconSvg"`
@@ -689,6 +781,9 @@ type ReorderSpacesJSONRequestBody = ReorderSpacesRequest
 
 // RegisterSpaceJSONRequestBody defines body for RegisterSpace for application/json ContentType.
 type RegisterSpaceJSONRequestBody = PathRequest
+
+// SaveSpaceFileContentJSONRequestBody defines body for SaveSpaceFileContent for application/json ContentType.
+type SaveSpaceFileContentJSONRequestBody = SaveFileRequest
 
 // GitViewFilesJSONRequestBody defines body for GitViewFiles for application/json ContentType.
 type GitViewFilesJSONRequestBody = GitFilesRequest
@@ -836,6 +931,20 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/spaces/{id}/files/content (the `SpaceFileContent` operationId).
 	SpaceFileContent(ctx context.Context, id SpaceID, params *SpaceFileContentParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SaveSpaceFileContentWithBody 原子保存空间根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/spaces/{id}/files/content (the `SaveSpaceFileContent` operationId).
+	SaveSpaceFileContentWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SaveSpaceFileContent 原子保存空间根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/spaces/{id}/files/content (the `SaveSpaceFileContent` operationId).
+	SaveSpaceFileContent(ctx context.Context, id SpaceID, body SaveSpaceFileContentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SpaceFileTree 只读列举空间根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目
 	//
@@ -1084,6 +1193,40 @@ func (c *Client) SpaceFileChanges(ctx context.Context, id SpaceID, params *Space
 // Corresponds with GET /v1/spaces/{id}/files/content (the `SpaceFileContent` operationId).
 func (c *Client) SpaceFileContent(ctx context.Context, id SpaceID, params *SpaceFileContentParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSpaceFileContentRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SaveSpaceFileContentWithBody 原子保存空间根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/spaces/{id}/files/content (the `SaveSpaceFileContent` operationId).
+func (c *Client) SaveSpaceFileContentWithBody(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSaveSpaceFileContentRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SaveSpaceFileContent 原子保存空间根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/spaces/{id}/files/content (the `SaveSpaceFileContent` operationId).
+func (c *Client) SaveSpaceFileContent(ctx context.Context, id SpaceID, body SaveSpaceFileContentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSaveSpaceFileContentRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1665,6 +1808,53 @@ func NewSpaceFileContentRequest(server string, id SpaceID, params *SpaceFileCont
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewSaveSpaceFileContentRequest calls the generic SaveSpaceFileContent builder with application/json body
+func NewSaveSpaceFileContentRequest(server string, id SpaceID, body SaveSpaceFileContentJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSaveSpaceFileContentRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewSaveSpaceFileContentRequestWithBody constructs an http.Request for the SaveSpaceFileContent method, with any body, and a specified content type
+func NewSaveSpaceFileContentRequestWithBody(server string, id SpaceID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/spaces/%s/files/content", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -2432,6 +2622,20 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/spaces/{id}/files/content (the `SpaceFileContent` operationId).
 	SpaceFileContentWithResponse(ctx context.Context, id SpaceID, params *SpaceFileContentParams, reqEditors ...RequestEditorFn) (*SpaceFileContentResponse, error)
 
+	// SaveSpaceFileContentWithBodyWithResponse 原子保存空间根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/spaces/{id}/files/content (the `SaveSpaceFileContent` operationId).
+	SaveSpaceFileContentWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SaveSpaceFileContentResponse, error)
+
+	// SaveSpaceFileContentWithResponse 原子保存空间根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/spaces/{id}/files/content (the `SaveSpaceFileContent` operationId).
+	SaveSpaceFileContentWithResponse(ctx context.Context, id SpaceID, body SaveSpaceFileContentJSONRequestBody, reqEditors ...RequestEditorFn) (*SaveSpaceFileContentResponse, error)
+
 	// SpaceFileTreeWithResponse 只读列举空间根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -2901,6 +3105,61 @@ func (r SpaceFileContentResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SpaceFileContentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SaveSpaceFileContentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FileSaveResult
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *FileSaveResult
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SaveSpaceFileContentResponse) GetJSON200() *FileSaveResult {
+	return r.JSON200
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r SaveSpaceFileContentResponse) GetJSON409() *FileSaveResult {
+	return r.JSON409
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r SaveSpaceFileContentResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SaveSpaceFileContentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SaveSpaceFileContentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SaveSpaceFileContentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SaveSpaceFileContentResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -3578,6 +3837,32 @@ func (c *ClientWithResponses) SpaceFileContentWithResponse(ctx context.Context, 
 	return ParseSpaceFileContentResponse(rsp)
 }
 
+// SaveSpaceFileContentWithBodyWithResponse 原子保存空间根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/spaces/{id}/files/content (the `SaveSpaceFileContent` operationId).
+func (c *ClientWithResponses) SaveSpaceFileContentWithBodyWithResponse(ctx context.Context, id SpaceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SaveSpaceFileContentResponse, error) {
+	rsp, err := c.SaveSpaceFileContentWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSaveSpaceFileContentResponse(rsp)
+}
+
+// SaveSpaceFileContentWithResponse 原子保存空间根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/spaces/{id}/files/content (the `SaveSpaceFileContent` operationId).
+func (c *ClientWithResponses) SaveSpaceFileContentWithResponse(ctx context.Context, id SpaceID, body SaveSpaceFileContentJSONRequestBody, reqEditors ...RequestEditorFn) (*SaveSpaceFileContentResponse, error) {
+	rsp, err := c.SaveSpaceFileContent(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSaveSpaceFileContentResponse(rsp)
+}
+
 // SpaceFileTreeWithResponse 只读列举空间根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目
 //
 // Returns a wrapper object for the known response body format(s).
@@ -4013,6 +4298,46 @@ func ParseSpaceFileContentResponse(rsp *http.Response) (*SpaceFileContentRespons
 	return response, nil
 }
 
+// ParseSaveSpaceFileContentResponse parses an HTTP response from a SaveSpaceFileContentWithResponse call
+func ParseSaveSpaceFileContentResponse(rsp *http.Response) (*SaveSpaceFileContentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SaveSpaceFileContentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FileSaveResult
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest FileSaveResult
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseSpaceFileTreeResponse parses an HTTP response from a SpaceFileTreeWithResponse call
 func ParseSpaceFileTreeResponse(rsp *http.Response) (*SpaceFileTreeResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -4402,6 +4727,9 @@ type ServerInterface interface {
 	// SpaceFileContent 只读预览空间根目录、已检出工作树或未检出本地分支下的单个文件
 	// (GET /v1/spaces/{id}/files/content)
 	SpaceFileContent(w http.ResponseWriter, r *http.Request, id SpaceID, params SpaceFileContentParams)
+	// SaveSpaceFileContent 原子保存空间根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
+	// (PUT /v1/spaces/{id}/files/content)
+	SaveSpaceFileContent(w http.ResponseWriter, r *http.Request, id SpaceID)
 	// SpaceFileTree 只读列举空间根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目
 	// (GET /v1/spaces/{id}/files/tree)
 	SpaceFileTree(w http.ResponseWriter, r *http.Request, id SpaceID, params SpaceFileTreeParams)
@@ -4669,6 +4997,32 @@ func (siw *ServerInterfaceWrapper) SpaceFileContent(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SpaceFileContent(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SaveSpaceFileContent operation middleware
+func (siw *ServerInterfaceWrapper) SaveSpaceFileContent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id SpaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SaveSpaceFileContent(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5321,6 +5675,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/gitview/changes", wrapper.GitViewChanges)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/files/tree", wrapper.SpaceFileTree)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/files/content", wrapper.SpaceFileContent)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/spaces/{id}/files/content", wrapper.SaveSpaceFileContent)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/files/changes", wrapper.SpaceFileChanges)
 
 	return m
@@ -5623,6 +5978,60 @@ type SpaceFileContentdefaultJSONResponse struct {
 }
 
 func (response SpaceFileContentdefaultJSONResponse) VisitSpaceFileContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveSpaceFileContentRequestObject struct {
+	Id   SpaceID `json:"id"`
+	Body *SaveSpaceFileContentJSONRequestBody
+}
+
+type SaveSpaceFileContentResponseObject interface {
+	VisitSaveSpaceFileContentResponse(w http.ResponseWriter) error
+}
+
+type SaveSpaceFileContent200JSONResponse FileSaveResult
+
+func (response SaveSpaceFileContent200JSONResponse) VisitSaveSpaceFileContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveSpaceFileContent409JSONResponse FileSaveResult
+
+func (response SaveSpaceFileContent409JSONResponse) VisitSaveSpaceFileContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveSpaceFileContentdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response SaveSpaceFileContentdefaultJSONResponse) VisitSaveSpaceFileContentResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -6097,6 +6506,9 @@ type StrictServerInterface interface {
 	// SpaceFileContent 只读预览空间根目录、已检出工作树或未检出本地分支下的单个文件
 	// (GET /v1/spaces/{id}/files/content)
 	SpaceFileContent(ctx context.Context, request SpaceFileContentRequestObject) (SpaceFileContentResponseObject, error)
+	// SaveSpaceFileContent 原子保存空间根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改
+	// (PUT /v1/spaces/{id}/files/content)
+	SaveSpaceFileContent(ctx context.Context, request SaveSpaceFileContentRequestObject) (SaveSpaceFileContentResponseObject, error)
 	// SpaceFileTree 只读列举空间根目录、已检出工作树（实时磁盘）或未检出本地分支（Git 快照）的目录条目
 	// (GET /v1/spaces/{id}/files/tree)
 	SpaceFileTree(ctx context.Context, request SpaceFileTreeRequestObject) (SpaceFileTreeResponseObject, error)
@@ -6385,6 +6797,39 @@ func (sh *strictHandler) SpaceFileContent(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SpaceFileContentResponseObject); ok {
 		if err := validResponse.VisitSpaceFileContentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SaveSpaceFileContent operation middleware
+func (sh *strictHandler) SaveSpaceFileContent(w http.ResponseWriter, r *http.Request, id SpaceID) {
+	var request SaveSpaceFileContentRequestObject
+
+	request.Id = id
+
+	var body SaveSpaceFileContentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SaveSpaceFileContent(ctx, request.(SaveSpaceFileContentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SaveSpaceFileContent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SaveSpaceFileContentResponseObject); ok {
+		if err := validResponse.VisitSaveSpaceFileContentResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

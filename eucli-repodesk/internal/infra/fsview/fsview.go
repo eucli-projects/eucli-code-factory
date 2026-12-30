@@ -168,11 +168,17 @@ func readRegularFile(ctx context.Context, full, cleaned string, statSize int64) 
 	}
 
 	size := int64(len(data))
+	classified := fileview.ClassifyContent(data)
+	hash := ""
+	if classified.Kind == fileview.ContentText {
+		hash = fileview.HashBytes(data)
+	}
 	return fileview.FilePreview{
-		Path:      cleaned,
-		EntryKind: fileview.PreviewFile,
-		Size:      &size,
-		Content:   fileview.ClassifyContent(data),
+		Path:        cleaned,
+		EntryKind:   fileview.PreviewFile,
+		Size:        &size,
+		ContentHash: hash,
+		Content:     classified,
 	}, nil
 }
 

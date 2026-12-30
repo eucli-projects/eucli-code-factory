@@ -21,4 +21,10 @@ func TestFileViewEndpointsRequireService(t *testing.T) {
 	}); err == nil {
 		t.Fatal("未装配 fileview 服务时 SpaceFileContent 应报错")
 	}
+	if _, err := s.SaveSpaceFileContent(context.Background(), api.SaveSpaceFileContentRequestObject{
+		Id:   "0123456789abcdef",
+		Body: &api.SaveFileRequest{Scope: api.Space, Path: "README.md", Content: "hi"},
+	}); err == nil {
+		t.Fatal("未装配 fileview 服务时 SaveSpaceFileContent 应报错")
+	}
 }

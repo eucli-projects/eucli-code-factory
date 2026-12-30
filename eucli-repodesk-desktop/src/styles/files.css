@@ -370,3 +370,150 @@
   color: var(--cc-text);
   tab-size: 4;
 }
+
+.cc-files-preview__shortcut {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--cc-surface);
+  color: var(--cc-text-muted);
+  font-family: var(--cc-font-mono);
+  font-size: 11px;
+}
+
+/* 可编辑等宽代码区：行高锁整数像素，保障长文件行号槽与编辑区严格逐行对齐 */
+.cc-files-editor {
+  display: flex;
+  align-items: stretch;
+  padding: 0;
+  overflow: hidden;
+}
+
+.cc-files-editor__gutter {
+  flex: none;
+  min-width: 54px;
+  padding: 10px 12px 26px 10px;
+  overflow: hidden;
+  text-align: right;
+  font-family: var(--cc-font-mono);
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--cc-text-muted);
+  background: var(--cc-surface-alt);
+  user-select: none;
+  white-space: pre;
+}
+
+.cc-files-editor__input {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 10px 16px 10px 12px;
+  border: 0;
+  outline: none;
+  resize: none;
+  overflow: auto;
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  font-family: var(--cc-font-mono);
+  font-size: 12px;
+  line-height: 20px;
+  white-space: pre;
+  overflow-wrap: normal;
+  tab-size: 4;
+}
+
+.cc-files-editor__input:disabled {
+  opacity: 0.72;
+}
+
+/* 保存冲突对比模态窗（两个版本二选一） */
+.cc-file-conflict {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  min-height: 0;
+}
+
+.cc-file-conflict__banner {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--cc-radius);
+  background: var(--cc-surface-alt);
+  flex: none;
+}
+
+.cc-file-conflict__desc {
+  margin: 0;
+  color: var(--cc-text-muted);
+  font-size: 12.5px;
+}
+
+.cc-file-conflict__columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  flex: none;
+}
+
+.cc-file-conflict__col {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: var(--cc-radius);
+  background: var(--cc-surface-alt);
+  font-size: 12.5px;
+}
+
+.cc-file-conflict__diff {
+  flex: 1;
+  min-height: 280px;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--cc-radius);
+  overflow: hidden;
+  background: var(--cc-surface-alt);
+}
+
+.cc-file-conflict__cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+}
+
+.cc-file-conflict__card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 12px;
+  border-radius: var(--cc-radius);
+  background: var(--cc-surface-alt);
+}
+
+.cc-file-conflict__card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cc-file-conflict__mine-pre {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border-radius: var(--cc-radius);
+  background: var(--cc-surface);
+  font-family: var(--cc-font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre;
+}

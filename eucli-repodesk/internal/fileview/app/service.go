@@ -15,10 +15,15 @@ type TargetResolver interface {
 	ResolveSpace(ctx context.Context, spaceID string) (fileview.SpaceLocation, error)
 }
 
-// DiskReader 以严格只读与目录隔离方式读取磁盘目录和文件。
+// DiskReader 以严格目录隔离方式读取磁盘目录和文件。
 type DiskReader interface {
 	ListDir(ctx context.Context, rootDir, relPath string) ([]fileview.Entry, error)
 	ReadFile(ctx context.Context, rootDir, relPath string) (fileview.FilePreview, error)
+}
+
+// DiskWriter 以原子替换和乐观并发哈希检测方式安全写入磁盘文本文件。
+type DiskWriter interface {
+	WriteFile(ctx context.Context, rootDir, relPath string, data []byte, expectedHash string, force bool) (fileview.SaveOutcome, error)
 }
 
 // GitTreeReader 从 Git 对象库只读列举指定提交的目录树并读取单文件快照。
@@ -31,6 +36,7 @@ type GitTreeReader interface {
 type Deps struct {
 	Resolver     TargetResolver
 	Disk         DiskReader
+	DiskWriter   DiskWriter
 	Git          GitTreeReader
 	Watch        Watch
 	Debounce     time.Duration
@@ -155,6 +161,58 @@ func (s *Service) ReadFile(
 	preview.Commit = src.commit
 	preview.Path = cleanedPath
 	return preview, nil
+}
+
+// WriteFile 原子保存指定实时磁盘范围内的单个文本文件，并校验外部并发修改冲突。
+// 仅支持磁盘实时视图（空间根目录或已检出工作树）；Git 快照与 .git 内部路径一律拒绝。
+func (s *Service) WriteFile(
+	ctx context.Context,
+	spaceID string,
+	req fileview.SaveRequest,
+) (fileview.SaveOutcome, error) {
+	writer := s.diskWriter()
+	if writer == nil {
+		return fileview.SaveOutcome{}, fmt.Errorf("文件视图未启用写入能力")
+	}
+	cleanedPath, err := fileview.ValidateWritablePath(req.Path)
+	if err != nil {
+		return fileview.SaveOutcome{}, err
+	}
+	data, err := fileview.ValidateSaveContent(req.Content)
+	if err != nil {
+		return fileview.SaveOutcome{}, err
+	}
+	if err := fileview.ValidateSavePrecondition(req.ExpectedHash, req.Force); err != nil {
+		return fileview.SaveOutcome{}, err
+	}
+	src, err := s.resolveSource(ctx, spaceID, req.Scope, req.Target)
+	if err != nil {
+		return fileview.SaveOutcome{}, err
+	}
+	if src.kind != fileview.SourceDisk {
+		return fileview.SaveOutcome{}, fmt.Errorf("只能编辑磁盘实时文件，Git 快照不支持直接修改")
+	}
+	outcome, err := writer.WriteFile(ctx, src.rootDir, cleanedPath, data, req.ExpectedHash, req.Force)
+	if err != nil {
+		return fileview.SaveOutcome{}, err
+	}
+	if outcome.File != nil {
+		outcome.File.Scope = req.Scope
+		outcome.File.Target = src.targetName
+		outcome.File.Source = fileview.SourceDisk
+		outcome.File.Path = cleanedPath
+	}
+	return outcome, nil
+}
+
+func (s *Service) diskWriter() DiskWriter {
+	if s.d.DiskWriter != nil {
+		return s.d.DiskWriter
+	}
+	if w, ok := s.d.Disk.(DiskWriter); ok {
+		return w
+	}
+	return nil
 }
 
 type resolvedSource struct {

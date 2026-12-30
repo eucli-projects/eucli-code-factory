@@ -89,7 +89,10 @@ func TestConsoleBackendBuiltinAndExternalSwitch(t *testing.T) {
 		t.Fatalf("就绪信息不对：%s", ready)
 	}
 
-	conn, _, err := websocket.DefaultDialer.Dial(readyInfo.IPC.URL+"?token=e2e-token", nil)
+	conn, resp, err := websocket.DefaultDialer.Dial(readyInfo.IPC.URL+"?token=e2e-token", nil)
+	if resp != nil && resp.Body != nil {
+		_ = resp.Body.Close()
+	}
 	if err != nil {
 		t.Fatalf("连接控制台后台失败：%v", err)
 	}
@@ -348,7 +351,10 @@ func TestConsoleBackendBuiltinFixedPortAndCLIInterop(t *testing.T) {
 			stop()
 			t.Fatalf("就绪信息不对：%s", ready)
 		}
-		conn, _, err := websocket.DefaultDialer.Dial(readyInfo.IPC.URL+"?token=fixed-token", nil)
+		conn, resp, err := websocket.DefaultDialer.Dial(readyInfo.IPC.URL+"?token=fixed-token", nil)
+		if resp != nil && resp.Body != nil {
+			_ = resp.Body.Close()
+		}
 		if err != nil {
 			stop()
 			t.Fatalf("连接控制台后台失败：%v", err)

@@ -290,7 +290,8 @@ export interface paths {
         };
         /** 只读预览空间根目录、已检出工作树或未检出本地分支下的单个文件 */
         get: operations["spaceFileContent"];
-        put?: never;
+        /** 原子保存空间根目录或已检出工作树下的实时磁盘文本文件，基于内容指纹检测外部并发修改 */
+        put: operations["saveSpaceFileContent"];
         post?: never;
         delete?: never;
         options?: never;
@@ -572,11 +573,47 @@ export interface components {
              * @description 文件字节数（entryKind 为 file 时提供）
              */
             size?: number;
+            /** @description 磁盘实时文本文件原始字节的 SHA-256 十六进制指纹，用于保存时乐观并发冲突检测 */
+            contentHash?: string;
             /** @description entryKind 为 symlink 时的链接目标路径 */
             linkTarget?: string;
             /** @description entryKind 为 submodule 时的子模块提交号 */
             submoduleCommit?: string;
             content: components["schemas"]["GitContent"];
+        };
+        SaveFileRequest: {
+            scope: components["schemas"]["FileScope"];
+            /** @description scope 为 target 时必填：工作树目标名 */
+            target?: string;
+            /** @description 以 / 分隔的非空相对文件路径 */
+            path: string;
+            /** @description 要写入的 UTF-8 文本正文 */
+            content: string;
+            /** @description 编辑基线对应的 SHA-256 指纹；force 不为 true 时必填，用于检测外部改动冲突 */
+            expectedHash?: string;
+            /** @description 冲突解决时显式强制覆盖写入磁盘（用于磁盘文件已被外部删除或变为非文本/超大文件时） */
+            force?: boolean;
+        };
+        /** @enum {string} */
+        FileSaveStatus: "saved" | "conflict";
+        /** @enum {string} */
+        FileConflictDiskState: "diskModified" | "diskDeleted" | "diskBinary" | "diskTooLarge";
+        FileSaveConflict: {
+            diskState: components["schemas"]["FileConflictDiskState"];
+            /** @description diskState 为 diskModified 时当前磁盘上的最新文本正文 */
+            diskContent?: string;
+            /** @description diskState 为 diskModified 时当前磁盘文件的 SHA-256 指纹 */
+            diskHash?: string;
+            /**
+             * Format: int64
+             * @description 当前磁盘文件字节数（存在时提供）
+             */
+            diskSize?: number;
+        };
+        FileSaveResult: {
+            status: components["schemas"]["FileSaveStatus"];
+            file?: components["schemas"]["FilePreview"];
+            conflict?: components["schemas"]["FileSaveConflict"];
         };
     };
     responses: {
@@ -1061,6 +1098,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FilePreview"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveSpaceFileContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SpaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveFileRequest"];
+            };
+        };
+        responses: {
+            /** @description 保存成功，返回最新文件预览与新的内容指纹 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileSaveResult"];
+                };
+            };
+            /** @description 磁盘文件已被外部修改、删除或变成非文本/超大文件，返回最新磁盘版本供用户对比二选一 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileSaveResult"];
                 };
             };
             default: components["responses"]["Error"];

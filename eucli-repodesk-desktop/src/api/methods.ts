@@ -1,6 +1,7 @@
 import type { ConnectionMode, ConnectionView } from './console.ts'
 import type {
   FilePreview,
+  FileSaveResult,
   FileScope,
   FileTree,
   GitChanges,
@@ -71,6 +72,17 @@ export type Methods = {
   'files.changes': {
     params: SpaceArg & { scope: FileScope; target?: string; since?: number }
     result: GitChanges
+  }
+  'files.save': {
+    params: SpaceArg & {
+      scope: FileScope
+      target?: string
+      path: string
+      content: string
+      expectedHash?: string
+      force?: boolean
+    }
+    result: FileSaveResult
   }
 }
 
