@@ -33,7 +33,7 @@ export type FileDrilldownPaneProps = {
 }
 
 /**
- * FileDrilldownPane 参考 HyperCortex 收藏夹侧边栏的层级下钻浏览方式：
+ * FileDrilldownPane 提供侧边栏风格的层级下钻浏览方式：
  * 顶部承载「后退 / 前进 + 祖先路径下拉面包屑」，下方平铺展示当前所在目录的直接子项，
  * 点击文件夹直接下钻进入下一级，点击文件在右侧预览或编辑。
  */
