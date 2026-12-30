@@ -56,7 +56,7 @@ const BROWSE_MODE_OPTIONS: { value: FileBrowseMode; label: string }[] = [
 ]
 
 /**
- * FilesTab 提供目录树浏览、HyperCortex 风格层级下钻浏览、实时文件预览与轻量文本编辑（Ctrl+S 保存及外部修改冲突二选一）：
+ * FilesTab 提供目录树浏览、层级下钻浏览、实时文件预览与轻量文本编辑（Ctrl+S 保存及外部修改冲突二选一）：
  * 视图选择、忽略目录开关、刷新与路径面包屑全部归入仓库左侧侧边栏，右侧全高呈现目录面板与编辑区。
  */
 export function FilesTab(props: FilesTabProps): JSX.Element {
