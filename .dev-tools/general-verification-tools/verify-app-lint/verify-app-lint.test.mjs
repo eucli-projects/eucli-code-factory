@@ -11,6 +11,7 @@ import {
   selectSteps,
   steps,
 } from './run.mjs'
+import { resolveCargoTargetDir } from '../lib/binaries.mjs'
 
 test('verify-app-lint: parseArgs handles defaults, --only, --help, and rejects invalid flags', () => {
   assert.deepEqual(parseArgs([]), { help: false, only: [] })
@@ -57,4 +58,31 @@ test('verify-app-lint: temporary placeholders are created only when missing and 
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true })
   }
+})
+
+test('binaries: resolveCargoTargetDir reuses native target on short paths and falls back to tmpdir only on deep Windows paths', () => {
+  const shortCrate = 'D:\\a\\eucli-repodesk\\eucli-repodesk\\eucli-rdd-gitview'
+  assert.equal(
+    resolveCargoTargetDir(shortCrate, { prefix: 'eucli-rd-gitview', env: {}, platform: 'win32' }),
+    path.join(shortCrate, 'target'),
+  )
+  assert.equal(
+    resolveCargoTargetDir(shortCrate, {
+      prefix: 'eucli-rd-gitview',
+      envVar: 'EUCLI_GITVIEW_CARGO_TARGET_DIR',
+      env: { EUCLI_GITVIEW_CARGO_TARGET_DIR: 'C:\\override' },
+      platform: 'win32',
+    }),
+    'C:\\override',
+  )
+  const deepCrate =
+    'E:\\eucli-project\\eucli-dev-series\\eucli-repodesk-dev-space\\worktrees\\very-long-branch-exceeding-windows-safe-path-limit\\eucli-rdd-gitview'
+  const fallback = resolveCargoTargetDir(deepCrate, {
+    prefix: 'eucli-rd-gitview',
+    env: {},
+    platform: 'win32',
+    tmpDir: 'C:\\Temp',
+  })
+  assert.ok(fallback.startsWith(path.join('C:\\Temp', 'eucli-rd-gitview-')), `unexpected fallback: ${fallback}`)
+  assert.ok(fallback.length < 60, `fallback must remain short: ${fallback}`)
 })

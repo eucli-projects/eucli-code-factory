@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import { execFile } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const appDir = path.resolve(__dirname, '..')
@@ -15,6 +15,7 @@ const tauriDir = path.join(appDir, 'src-tauri')
 const binariesDir = path.join(tauriDir, 'binaries')
 const debugDir = path.join(tauriDir, 'target', 'debug')
 const EXE = process.platform === 'win32' ? '.exe' : ''
+const WINDOWS_SAFE_TARGET_PATH_LIMIT = 100
 
 function run(command, args, options = {}) {
   return new Promise((resolve, reject) => {
@@ -69,33 +70,36 @@ async function ensureDirExists(dir, label) {
   }
 }
 
-function gitviewTargetDir() {
-  if (process.env.EUCLI_GITVIEW_CARGO_TARGET_DIR) {
-    return process.env.EUCLI_GITVIEW_CARGO_TARGET_DIR
+/**
+ * 解析 eucli-rdd-gitview 的 Cargo 编译目标目录：
+ * - 显式 EUCLI_GITVIEW_CARGO_TARGET_DIR 优先；
+ * - 短路径（如云端 CI 与常规本地仓库）直接落位 crate 原生 target，确保命中 rust-cache；
+ * - 仅 Windows 超长深工作树路径（> 100 字符）分流到按路径取哈希的短临时目录以防 LNK1104。
+ */
+export function resolveGitviewTargetDir(
+  crateDir = gitviewDir,
+  { env = process.env, platform = process.platform, tmpDir = os.tmpdir() } = {},
+) {
+  const explicit = String(env.EUCLI_GITVIEW_CARGO_TARGET_DIR || '').trim()
+  if (explicit) return explicit
+  const nativeTarget = path.join(crateDir, 'target')
+  if (platform !== 'win32' || nativeTarget.length <= WINDOWS_SAFE_TARGET_PATH_LIMIT) {
+    return nativeTarget
   }
-  // 独立于 src-tauri 的短路径 Cargo 缓存目录，避免深工作树下 Windows 链接路径超限。
-  const hash = createHash('sha256').update(gitviewDir).digest('hex').slice(0, 12)
-  return path.join(os.tmpdir(), `eucli-rd-gitview-${hash}`)
+  const hash = createHash('sha256').update(crateDir).digest('hex').slice(0, 12)
+  return path.join(tmpDir, `eucli-rd-gitview-${hash}`)
 }
 
-async function main() {
-  await ensureDirExists(factoryDir, 'RepoDesk Go 模块')
-  await ensureDirExists(gitviewDir, 'Git 视图 Rust 工程')
-  const [tuple, version] = await Promise.all([hostTuple(), readAppVersion()])
-  await fs.mkdir(binariesDir, { recursive: true })
-  await fs.mkdir(debugDir, { recursive: true })
-
-  const goEnv = { ...process.env, GOTOOLCHAIN: 'local' }
-
-  // 1. 控制台后台小进程（负责本机 WebSocket、连接配置与内置服务端托管）
+async function buildConsoleBackend(tuple, goEnv) {
   const backendOut = tupleBinaryPath('eucli-repodesk-backend', tuple)
   await run('go', ['build', '-trimpath', '-ldflags', '-s -w', '-o', backendOut, './cmd/eucli-repodesk-backend'], {
     cwd: factoryDir,
     env: goEnv,
   })
   await fs.copyFile(backendOut, devBinaryPath('eucli-repodesk-backend'))
+}
 
-  // 2. 内置独立 HTTP 服务器 eucli-rdd（注入与桌面包一致的版本号）
+async function buildEmbeddedServer(tuple, version, goEnv) {
   const serverOut = tupleBinaryPath('eucli-rdd', tuple)
   await run(
     'go',
@@ -103,9 +107,10 @@ async function main() {
     { cwd: factoryDir, env: goEnv },
   )
   await fs.copyFile(serverOut, devBinaryPath('eucli-rdd'))
+}
 
-  // 3. 只读 Git 视图子进程 eucli-rdd-gitview（与 eucli-rdd 同目录随桌面包一起分发）
-  const targetDir = gitviewTargetDir()
+async function buildGitView(tuple) {
+  const targetDir = resolveGitviewTargetDir(gitviewDir)
   await run(
     'cargo',
     ['build', '--release', '--locked', '--manifest-path', path.join(gitviewDir, 'Cargo.toml'), '--target-dir', targetDir],
@@ -117,7 +122,29 @@ async function main() {
   await fs.copyFile(gitviewOut, devBinaryPath('eucli-rdd-gitview'))
 }
 
-main().catch(error => {
-  process.stderr.write(`[eucli-repodesk-backend] ${String(error?.message || error)}\n`)
-  process.exit(1)
-})
+async function main() {
+  await ensureDirExists(factoryDir, 'RepoDesk Go 模块')
+  await ensureDirExists(gitviewDir, 'Git 视图 Rust 工程')
+  const [tuple, version] = await Promise.all([hostTuple(), readAppVersion()])
+  await fs.mkdir(binariesDir, { recursive: true })
+  await fs.mkdir(debugDir, { recursive: true })
+
+  const goEnv = { ...process.env, GOTOOLCHAIN: 'local' }
+  // 三个独立二进制产物输出路径互不重叠，并行编译缩短桌面发版总耗时。
+  await Promise.all([
+    buildConsoleBackend(tuple, goEnv),
+    buildEmbeddedServer(tuple, version, goEnv),
+    buildGitView(tuple),
+  ])
+}
+
+const isDirectRun =
+  process.argv[1] !== undefined &&
+  pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url
+
+if (isDirectRun) {
+  main().catch(error => {
+    process.stderr.write(`[eucli-repodesk-backend] ${String(error?.message || error)}\n`)
+    process.exit(1)
+  })
+}

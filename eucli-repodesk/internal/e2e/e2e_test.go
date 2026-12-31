@@ -3,6 +3,8 @@
 package e2e
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -50,32 +52,62 @@ func binaries(t *testing.T) string {
 	return binaryDir
 }
 
+const windowsSafeCargoTargetLimit = 100
+
 func compile(bin string) error {
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		return err
 	}
-	targets := map[string]string{
-		"eucli-rdd":              "./cmd/eucli-rdd",
-		"eucli-rd":               "./cmd/eucli-rd",
-		"eucli-repodesk-backend": "./cmd/eucli-repodesk-backend",
-	}
-	for name, pkg := range targets {
-		cmd := exec.Command("go", "build", "-o", filepath.Join(bin, exe(name)), pkg)
+	var (
+		wg      sync.WaitGroup
+		goErr   error
+		rustErr error
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		cmd := exec.Command("go", "build", "-trimpath", "-o", bin, "./cmd/eucli-rdd", "./cmd/eucli-rd", "./cmd/eucli-repodesk-backend")
 		cmd.Dir = root
 		cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local")
 		if out, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("编译 %s 失败：%w\n%s", name, err, out)
+			goErr = fmt.Errorf("编译 Go 二进制失败：%w\n%s", err, out)
 		}
+	}()
+	go func() {
+		defer wg.Done()
+		rustErr = compileGitView(root, bin)
+	}()
+	wg.Wait()
+	if goErr != nil {
+		return goErr
 	}
-	return compileGitView(root, bin)
+	return rustErr
+}
+
+// resolveGitViewTargetDir 优先复用 crate 原生 target（命中云端 rust-cache），
+// 仅在 Windows 深工作树路径超过安全长度时分流到按路径哈希稳定的短临时目录防 LNK1104。
+func resolveGitViewTargetDir(crate string) string {
+	if explicit := strings.TrimSpace(os.Getenv("EUCLI_GITVIEW_CARGO_TARGET_DIR")); explicit != "" {
+		return explicit
+	}
+	if global := strings.TrimSpace(os.Getenv("CARGO_TARGET_DIR")); global != "" {
+		return global
+	}
+	native := filepath.Join(crate, "target")
+	if runtime.GOOS != "windows" || len(native) <= windowsSafeCargoTargetLimit {
+		return native
+	}
+	sum := sha256.Sum256([]byte(crate))
+	return filepath.Join(os.TempDir(), "eucli-rd-gitview-"+hex.EncodeToString(sum[:6]))
 }
 
 func compileGitView(root, bin string) error {
 	crate := filepath.Join(root, "..", "eucli-rdd-gitview")
-	target := filepath.Join(bin, "cargo-target")
+	target := resolveGitViewTargetDir(crate)
 	cmd := exec.Command("cargo", "build", "--release", "--locked", "--target-dir", target)
 	cmd.Dir = crate
+	cmd.Env = append(os.Environ(), "CARGO_TARGET_DIR="+target)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("编译 eucli-rdd-gitview 失败：%w\n%s", err, out)
 	}

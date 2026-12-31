@@ -20,6 +20,10 @@ open = "5"
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
 
+# 优化 tauri-macros / tauri-codegen 编译期 Brotli 内嵌前端资源压缩，避免默认 opt-level = 0 单核耗时。
+[profile.release.build-override]
+opt-level = 2
+
 [lints.clippy]
 cognitive_complexity = "warn"
 dbg_macro = "deny"

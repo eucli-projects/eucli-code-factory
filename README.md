@@ -45,6 +45,7 @@
 | [单一事实源基线 (`verify-ssot`)](.dev-tools/cmd/verify-ssot/README.md) | 通用基线 + 模板提示：校验现存根清单版本一致性并输出五类单一事实源按仓核查方向 | 核对版本清单一致性或扩展跨边界 SSOT 校验时 |
 | [多栈 Lint 配置基线 (`verify-lint-baseline`)](.dev-tools/cmd/verify-lint-baseline/README.md) | 通用基线 + 模板提示：递归校验 Rust/TS/Python 严格 Lint 配置基线（`LINT-09/10/11`） | 排查 Rust Clippy 或 TypeScript/ESLint 基线规则时 |
 | [硬编码超时反模式基线 (`verify-timeout-baseline`)](.dev-tools/cmd/verify-timeout-baseline/README.md) | 通用基线 + 模板提示：全仓扫描非测试 Go 与 JS/TS 硬编码超时字面量（`AP-01`） | 排查超时常量化与活性管理基线时 |
+| [云端构建缓存门禁 (`verify-build-cache`)](.dev-tools/cmd/verify-build-cache/README.md) | 已定型摘牌：核查 CI/发版 Go 预装范围、Cargo 共享与分档缓存、`build-override` 优化及脚本防脱靶（`CACHE-01~04`） | 调整 CI/发版工作流或构建脚本缓存策略时 |
 | [测试体系元自检 (`verify-test-system`)](.dev-tools/cmd/verify-test-system/README.md) | 校验导入隔离、单文件行数上限（`SIZE-01`）、配置基线、`CI-01/02`、模板印记与文档洁净度 | 排查测试与治理体系元规范红灯时 |
 | [隔离与进程树自检 (`verify-isolation`)](.dev-tools/cmd/verify-isolation/README.md) | 以独立探针二进制验收并发隔离、锁/端口冲突拒绝、孙进程清零与零污染 | 校验多实例隔离与进程回收契约时 |
 | [底座测试数据验收 (`cmd/verify-testdata`)](.dev-tools/cmd/verify-testdata/README.md) | 校验纯 Go 造数引擎的逐字节确定性指纹、防重追加与目标目录守卫 | 校验底座造数契约时 |
@@ -58,7 +59,6 @@
 | [数据迁移与恢复 (`verify-data-migration`)](.dev-tools/cmd/verify-data-migration/README.md) | `server.toml` v1→v3 跨版升级、备份回滚与坏备份故障恢复端到端验证 | 按本仓落位实测后摘牌 |
 | [子进程安全与进程树 (`verify-subprocess-safety`)](.dev-tools/cmd/verify-subprocess-safety/README.md) | `eucli-rdd-gitview` 与桌面侧车的输出限流、防洪与整树终止验证 | 按本仓落位实测后摘牌 |
 | [安全策略判定 (`verify-security-policy`)](.dev-tools/cmd/verify-security-policy/README.md) | `fileview`/`gitview`/外部链接守卫统一路径穿越与保守拒绝对抗矩阵 | 按本仓落位实测后摘牌 |
-| [云端构建缓存互通 (`verify-build-cache`)](.dev-tools/cmd/verify-build-cache/README.md) | `ci.yml` 与 `release-cli.yml`/`release-desktop.yml` 的 Go/Cargo/pnpm 缓存互通核验 | 按本仓落位核查后摘牌 |
 | [路径与文件名函数化归口 (`verify-path-centralization`)](.dev-tools/cmd/verify-path-centralization/README.md) | 配置/数据/画像/启动文件名收敛至单一路径入口函数（去硬拼接） | 按本仓落位门禁后摘牌 |
 | [视觉色号与间距设计令牌化 (`verify-visual-tokens`)](.dev-tools/cmd/verify-visual-tokens/README.md) | `eucli-repodesk-desktop` 样式与组件拦截裸色号/固定间距字面量 | 按本仓落位门禁后摘牌 |
 
@@ -107,8 +107,8 @@
 > 注：独立 FastWindow 服务应用发布通道（原根 `fw-app.json` 与 `release-app.yml`）已退役；`eucli-rdd` 在代码层面保持独立可部署的 HTTP 服务端形态，分发上随 `eucli-repodesk-desktop` 桌面包一起交付。
 
 <!-- edm-dep: release.json @ cdefea08392d -->
-<!-- edm-dep: eucli-run.json @ 27698fe43bc3 -->
+<!-- edm-dep: eucli-run.json @ bc7d1870a13e -->
 <!-- edm-dep: eucli-repodesk/go.mod @ 88ba655512fd -->
 <!-- edm-dep: eucli-rdd-gitview/Cargo.toml @ 88ba655512fd -->
-<!-- edm-dep: eucli-repodesk-desktop/package.json @ ce72d6703d7c -->
+<!-- edm-dep: eucli-repodesk-desktop/package.json @ bc7d1870a13e -->
 <!-- edm-dep: eucli-cli.json @ 88ba655512fd -->
