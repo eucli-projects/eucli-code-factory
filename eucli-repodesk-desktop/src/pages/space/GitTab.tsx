@@ -28,7 +28,6 @@ export type GitTabProps = {
   targetsHint?: string
   spacePrefs: ResolvedSpacePreferences
   onPatchMemory: (patch: SpaceMemoryPatch) => void
-  onResetOverrides: () => void
   sidebarHeader: React.ReactNode
   banners?: React.ReactNode
 }
@@ -62,7 +61,6 @@ export function GitTab(props: GitTabProps): JSX.Element {
     targetsHint = '',
     spacePrefs,
     onPatchMemory,
-    onResetOverrides,
     sidebarHeader,
     banners,
   } = props
@@ -132,10 +130,8 @@ export function GitTab(props: GitTabProps): JSX.Element {
       current={activeTarget}
       hasWorktree={hasWorktree}
       mode={effectiveMode}
-      hasOverrides={spacePrefs.hasOverrides}
       onSelectTarget={handleSelectTarget}
       onSelectMode={handleSelectMode}
-      onResetOverrides={onResetOverrides}
     />
   )
 
@@ -208,10 +204,8 @@ function GitSidebarControls(props: {
   current: GitTarget
   hasWorktree: boolean
   mode: Mode
-  hasOverrides: boolean
   onSelectTarget: (name: string) => void
   onSelectMode: (mode: Mode) => void
-  onResetOverrides: () => void
 }): JSX.Element {
   const {
     repos,
@@ -221,10 +215,8 @@ function GitSidebarControls(props: {
     current,
     hasWorktree,
     mode,
-    hasOverrides,
     onSelectTarget,
     onSelectMode,
-    onResetOverrides,
   } = props
   const options = hasWorktree
     ? [
@@ -253,14 +245,6 @@ function GitSidebarControls(props: {
         onChange={value => onSelectMode(value as Mode)}
       />
       {!hasWorktree ? <span className="cc-muted cc-git-tab__hint">该分支未检出到工作树，仅展示提交历史</span> : null}
-      {hasOverrides ? (
-        <div className="cc-files-memory-bar">
-          <span className="cc-files-memory-bar__label">本仓库已独立记忆偏好</span>
-          <button type="button" className="cc-files-tree__link" onClick={onResetOverrides}>
-            恢复全局默认
-          </button>
-        </div>
-      ) : null}
       {current.problem ? (
         <p className="cc-git__problem" role="alert">
           这个目标当前不可查看：{current.problem}

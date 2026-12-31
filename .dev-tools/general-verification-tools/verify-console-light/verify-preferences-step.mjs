@@ -27,11 +27,11 @@ export async function verifyBrowsePreferencesStep({ page, baseUrl, state, report
   })`)
   assert.deepEqual(initialFolderState, { ignoredChecked: false, hasMemoryBar: false })
 
-  // 2. 在 plain-notes 内开启「显示忽略目录」、切换至「层级」并下钻到 docs。
+  // 2. 在 plain-notes 内开启「显示忽略目录」、切换至「层级」并下钻到 docs（侧边栏不再展示冗余独立记忆提示条）。
   await page.clickSelector('.cc-files-toggle-card .cc-switch')
   await page.waitForFunction(
-    'Boolean(document.querySelector(".cc-files-toggle-card input[role=\\"switch\\"]")?.checked) && Boolean(document.querySelector(".cc-files-memory-bar"))',
-    { timeoutMs: 10_000, label: 'plain-notes 开启忽略目录并展示单仓独立记忆提示' },
+    'Boolean(document.querySelector(".cc-files-toggle-card input[role=\\"switch\\"]")?.checked) && !document.querySelector(".cc-files-memory-bar")',
+    { timeoutMs: 10_000, label: 'plain-notes 开启忽略目录且侧边栏无多余记忆提示条' },
   )
   await page.clickByText('.cc-files-pane-head .cc-segmented__item', '层级')
   await page.waitForFunction(
@@ -103,7 +103,7 @@ export async function verifyBrowsePreferencesStep({ page, baseUrl, state, report
     { timeoutMs: 30_000, label: '未自定义仓库 ordinary-repo 自动跟随全局默认（层级模式并显示 .git 忽略目录）' },
   )
 
-  // 7. 先前在步骤 3 独立切回「树状」的 project-workspace 仍保留自己的树状覆盖；点击单仓「恢复全局默认」后立刻跟随全局变为层级。
+  // 7. 先前在步骤 3 独立切回「树状」的 project-workspace 仍保留自己的树状覆盖不被全局默认覆盖，且侧边栏保持洁净。
   await page.clickByText('.cc-space-sidebar button', '总览')
   await page.waitForFunction(`document.querySelectorAll('.cc-card').length === 4`, {
     timeoutMs: 30_000,
@@ -111,16 +111,11 @@ export async function verifyBrowsePreferencesStep({ page, baseUrl, state, report
   })
   await page.clickByText('.cc-card__header', state.spaceName)
   await page.waitForFunction(
-    'Boolean(document.querySelector(".cc-files-tree")) && Boolean(document.querySelector(".cc-files-memory-bar"))',
-    { timeoutMs: 30_000, label: '已自定义仓库 project-workspace 保留独立树状记忆不被全局默认覆盖' },
-  )
-  await page.clickByText('.cc-files-memory-bar button', '恢复全局默认')
-  await page.waitForFunction(
-    'Boolean(document.querySelector(".cc-drilldown-crumb")) && !document.querySelector(".cc-files-memory-bar")',
-    { timeoutMs: 15_000, label: '单仓恢复全局默认后立刻切换为全局层级模式' },
+    'Boolean(document.querySelector(".cc-files-tree")) && !document.querySelector(".cc-files-memory-bar")',
+    { timeoutMs: 30_000, label: '已自定义仓库 project-workspace 保留独立树状记忆且侧边栏无冗余提示条' },
   )
 
-  // 8. 核验 preferences.json 真实落盘并在设置页执行「全部恢复跟随全局默认」。
+  // 8. 核验 preferences.json 真实落盘并在设置页执行「全部恢复跟随全局默认」，随后确认 project-workspace 立刻跟随全局切换为层级模式。
   const prefsFile = path.join(state.consoleData, 'preferences.json')
   assert.equal(fs.existsSync(prefsFile), true, `浏览偏好文件应持久化在 ${prefsFile}`)
   await page.clickSelector('.cc-topbar__settings-btn')
@@ -143,6 +138,16 @@ export async function verifyBrowsePreferencesStep({ page, baseUrl, state, report
   await page.waitForFunction(`document.querySelectorAll('.cc-card').length === 4`, {
     timeoutMs: 30_000,
     label: '返回总览完成浏览偏好校验',
+  })
+  await page.clickByText('.cc-card__header', state.spaceName)
+  await page.waitForFunction(
+    'Boolean(document.querySelector(".cc-drilldown-crumb"))',
+    { timeoutMs: 30_000, label: '全部恢复后 project-workspace 立刻跟随全局默认进入层级模式' },
+  )
+  await page.clickByText('.cc-space-sidebar button', '总览')
+  await page.waitForFunction(`document.querySelectorAll('.cc-card').length === 4`, {
+    timeoutMs: 30_000,
+    label: '返回总览准备校验打开文件夹',
   })
 
   // 9. 校验总览卡片、列表行与仓库左侧侧边栏的「打开文件夹」按钮（点击不误触进入仓库，并真实落到对应目录）。

@@ -26,7 +26,6 @@ export type SpacePageProps = {
   initialTarget?: string
   browsePrefs: BrowsePreferencesModel
   onPatchSpaceMemory: (spaceId: string, patch: SpaceMemoryPatch) => void
-  onResetSpaceOverrides: (spaceId: string) => void
   onTabChange: (tab: SpaceTab, target?: string, repo?: string) => void
   onBack: () => void
   onTitle: (name: string) => void
@@ -41,7 +40,6 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
     initialTarget,
     browsePrefs,
     onPatchSpaceMemory,
-    onResetSpaceOverrides,
     onTabChange,
     onBack,
     onTitle,
@@ -60,11 +58,6 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
   const patchMemory = React.useCallback(
     (patch: SpaceMemoryPatch) => onPatchSpaceMemory(spaceId, patch),
     [onPatchSpaceMemory, spaceId],
-  )
-
-  const resetOverrides = React.useCallback(
-    () => onResetSpaceOverrides(spaceId),
-    [onResetSpaceOverrides, spaceId],
   )
 
   const handleSelectRepo = React.useCallback(
@@ -181,7 +174,6 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
         targetsHint={view.targetsHint}
         spacePrefs={spacePrefs}
         onPatchMemory={patchMemory}
-        onResetOverrides={resetOverrides}
         sidebarHeader={sidebarHeader}
         banners={banners}
       />
@@ -199,7 +191,6 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
       initialTarget={view.isFolder ? undefined : initialTarget}
       spacePrefs={spacePrefs}
       onPatchMemory={patchMemory}
-      onResetOverrides={resetOverrides}
       onDirectoryChanged={status.refresh}
       onDirtyChange={setFilesDirty}
       sidebarHeader={sidebarHeader}

@@ -45,7 +45,6 @@ export type FilesTabProps = {
   initialTarget?: string
   spacePrefs: ResolvedSpacePreferences
   onPatchMemory: (patch: SpaceMemoryPatch) => void
-  onResetOverrides: () => void
   onDirectoryChanged?: () => void
   onDirtyChange?: (dirty: boolean) => void
   sidebarHeader: React.ReactNode
@@ -70,7 +69,6 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
     initialTarget,
     spacePrefs,
     onPatchMemory,
-    onResetOverrides,
     onDirectoryChanged,
     onDirtyChange,
     sidebarHeader,
@@ -301,14 +299,6 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
     reloadExpanded(nextValue, nextGen)
   }
 
-  const handleResetOverrides = (): void => {
-    const nextGen = ++genRef.current
-    onResetOverrides()
-    if (spacePrefs.defaults.includeIgnored !== includeIgnored) {
-      reloadExpanded(spacePrefs.defaults.includeIgnored, nextGen)
-    }
-  }
-
   const ensureDirLoaded = (dirPath: string): void => {
     if (!dirPath) return
     const existing = subDirs.get(dirPath)
@@ -405,12 +395,10 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
       sourceKind={sourceKind}
       snapshotCommit={snapshotCommit}
       includeIgnored={includeIgnored}
-      hasOverrides={spacePrefs.hasOverrides}
       rootHiddenCount={rootHiddenCount}
       selectedPath={selectedPath}
       onSelectView={handleSelectView}
       onToggleIgnored={handleToggleIgnored}
-      onResetOverrides={handleResetOverrides}
       onRefresh={handleRefresh}
       onCopy={handleCopy}
     />
@@ -635,12 +623,10 @@ type FilesSidebarControlsProps = {
   sourceKind: 'disk' | 'git'
   snapshotCommit: string | undefined
   includeIgnored: boolean
-  hasOverrides: boolean
   rootHiddenCount: number
   selectedPath: string
   onSelectView: (value: string) => void
   onToggleIgnored: (checked: boolean) => void
-  onResetOverrides: () => void
   onRefresh: () => void
   onCopy: (text: string, label: string) => void
 }
@@ -653,12 +639,10 @@ function FilesSidebarControls(props: FilesSidebarControlsProps): JSX.Element {
     sourceKind,
     snapshotCommit,
     includeIgnored,
-    hasOverrides,
     rootHiddenCount,
     selectedPath,
     onSelectView,
     onToggleIgnored,
-    onResetOverrides,
     onRefresh,
     onCopy,
   } = props
@@ -739,14 +723,6 @@ function FilesSidebarControls(props: FilesSidebarControlsProps): JSX.Element {
           label="显示忽略目录"
           hint={!includeIgnored && rootHiddenCount > 0 ? `已隐藏 ${rootHiddenCount} 项` : undefined}
         />
-        {hasOverrides ? (
-          <div className="cc-files-memory-bar">
-            <span className="cc-files-memory-bar__label">本仓库已独立记忆偏好</span>
-            <button type="button" className="cc-files-tree__link" onClick={onResetOverrides}>
-              恢复全局默认
-            </button>
-          </div>
-        ) : null}
       </div>
 
       <div className="cc-files-crumb" aria-label="当前路径">
