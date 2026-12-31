@@ -1,8 +1,11 @@
 import * as React from 'react'
+import { useThemeMode } from '../../../theme/ThemeStyle.tsx'
+import { HighlightedLineText, useCodeHighlight } from './codeHighlightStore.tsx'
 import { insertIndentAtSelection } from './fileEditorModel.ts'
 
 export type CodeEditorProps = {
   value: string
+  filePath: string
   wordWrap: boolean
   disabled?: boolean
   onChange: (nextValue: string) => void
@@ -10,14 +13,19 @@ export type CodeEditorProps = {
 }
 
 /**
- * CodeEditor 是轻量等宽代码编辑区：
- * - 自动折行开启时采用「等宽镜像行槽 + 透明覆层编辑框」同容器布局，无需 ResizeObserver 即可在任意窗口宽度下保持真实逻辑行号与软折行像素对齐；
- * - 关闭自动折行时退回单槽横向滚动，支持 Tab 插入缩进与 Ctrl/Cmd+S 保存。
+ * CodeEditor 是带 Shiki 实时语法高亮的轻量等宽代码编辑区：
+ * - 自动折行开启时：等宽镜像层直接承载彩色语法 token，上方透明编辑框仅显示光标与选区，实现行号、折行与语法色像素级重合；
+ * - 关闭自动折行时：编辑框下方铺设滚动同步的彩色语法衬底层，同样支持 Tab 缩进与 Ctrl/Cmd+S 保存。
  */
 export function CodeEditor(props: CodeEditorProps): JSX.Element {
-  const { value, wordWrap, disabled = false, onChange, onSave } = props
+  const { value, filePath, wordWrap, disabled = false, onChange, onSave } = props
+  const themeMode = useThemeMode()
   const gutterRef = React.useRef<HTMLDivElement | null>(null)
-  const lines = React.useMemo(() => value.split('\n'), [value])
+  const backdropRef = React.useRef<HTMLDivElement | null>(null)
+
+  const lines = React.useMemo(() => value.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n'), [value])
+  const { lang, lines: highlightedLines } = useCodeHighlight(value, filePath, themeMode)
+  const hasHighlight = highlightedLines !== null
   const lineCount = Math.max(1, lines.length)
   const lineNumbers = React.useMemo(() => {
     if (wordWrap) return ''
@@ -29,8 +37,11 @@ export function CodeEditor(props: CodeEditorProps): JSX.Element {
   }, [lineCount, wordWrap])
 
   const handleScroll = (event: React.UIEvent<HTMLTextAreaElement>): void => {
-    if (gutterRef.current) {
-      gutterRef.current.scrollTop = event.currentTarget.scrollTop
+    const { scrollTop, scrollLeft } = event.currentTarget
+    if (gutterRef.current) gutterRef.current.scrollTop = scrollTop
+    if (backdropRef.current) {
+      backdropRef.current.scrollTop = scrollTop
+      backdropRef.current.scrollLeft = scrollLeft
     }
   }
 
@@ -56,6 +67,8 @@ export function CodeEditor(props: CodeEditorProps): JSX.Element {
     }
   }
 
+  const highlightClass = hasHighlight ? ' cc-files-editor--highlighted' : ''
+
   if (wordWrap) {
     const digits = Math.max(3, String(lineCount).length)
     const stageStyle = {
@@ -63,10 +76,12 @@ export function CodeEditor(props: CodeEditorProps): JSX.Element {
     } as React.CSSProperties
     return (
       <div
-        className="cc-files-code cc-files-editor cc-files-editor--wrap"
+        className={`cc-files-code cc-files-editor cc-files-editor--wrap${highlightClass}`}
         role="region"
         aria-label="文件编辑器"
         data-word-wrap="true"
+        data-highlight-lang={lang}
+        data-highlighted={hasHighlight ? 'true' : 'false'}
       >
         <div className="cc-files-editor__stage" style={stageStyle}>
           <div className="cc-files-editor__mirror" aria-hidden="true">
@@ -74,7 +89,7 @@ export function CodeEditor(props: CodeEditorProps): JSX.Element {
               <div className="cc-files-editor__mirror-row" key={idx}>
                 <span className="cc-files-editor__mirror-num">{idx + 1}</span>
                 <span className="cc-files-editor__mirror-text">
-                  {line === '' ? '\u00A0' : line}
+                  <HighlightedLineText tokens={highlightedLines?.[idx]} fallback={line} />
                 </span>
               </div>
             ))}
@@ -99,28 +114,41 @@ export function CodeEditor(props: CodeEditorProps): JSX.Element {
 
   return (
     <div
-      className="cc-files-code cc-files-editor"
+      className={`cc-files-code cc-files-editor${highlightClass}`}
       role="region"
       aria-label="文件编辑器"
       data-word-wrap="false"
+      data-highlight-lang={lang}
+      data-highlighted={hasHighlight ? 'true' : 'false'}
     >
       <div className="cc-files-editor__gutter" ref={gutterRef} aria-hidden="true">
         {lineNumbers}
       </div>
-      <textarea
-        className="cc-files-editor__input"
-        aria-label="编辑文件内容"
-        value={value}
-        disabled={disabled}
-        spellCheck={false}
-        autoCapitalize="off"
-        autoComplete="off"
-        autoCorrect="off"
-        wrap="off"
-        onChange={event => onChange(event.target.value)}
-        onScroll={handleScroll}
-        onKeyDown={handleKeyDown}
-      />
+      <div className="cc-files-editor__scroll-pane">
+        {hasHighlight ? (
+          <div className="cc-files-editor__backdrop" ref={backdropRef} aria-hidden="true">
+            {lines.map((line, idx) => (
+              <div className="cc-files-editor__backdrop-line" key={idx}>
+                <HighlightedLineText tokens={highlightedLines[idx]} fallback={line} />
+              </div>
+            ))}
+          </div>
+        ) : null}
+        <textarea
+          className="cc-files-editor__input"
+          aria-label="编辑文件内容"
+          value={value}
+          disabled={disabled}
+          spellCheck={false}
+          autoCapitalize="off"
+          autoComplete="off"
+          autoCorrect="off"
+          wrap="off"
+          onChange={event => onChange(event.target.value)}
+          onScroll={handleScroll}
+          onKeyDown={handleKeyDown}
+        />
+      </div>
     </div>
   )
 }

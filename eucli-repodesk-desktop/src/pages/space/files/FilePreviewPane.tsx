@@ -1,6 +1,7 @@
 import type { FilePreview } from '../../../api/types.ts'
 import type { BackendError } from '../../../backend/errors.ts'
 import { shortCommit } from '../../../format.ts'
+import { useThemeMode } from '../../../theme/ThemeStyle.tsx'
 import { Badge } from '../../../ui/Badge.tsx'
 import { Button } from '../../../ui/Button.tsx'
 import { EmptyState } from '../../../ui/EmptyState.tsx'
@@ -8,6 +9,7 @@ import { ErrorBanner } from '../../../ui/ErrorBanner.tsx'
 import { Loading } from '../../../ui/Loading.tsx'
 import { Mono } from '../../../ui/Mono.tsx'
 import { CodeEditor } from './CodeEditor.tsx'
+import { HighlightedLineText, useCodeHighlight } from './codeHighlightStore.tsx'
 import { FileEntryIcon } from './FileEntryIcon.tsx'
 import { formatBytes, splitTextLines } from './fileTreeModel.ts'
 
@@ -125,13 +127,20 @@ export function FilePreviewPane(props: FilePreviewPaneProps): JSX.Element {
         {showEditor ? (
           <CodeEditor
             value={editorText}
+            filePath={displayPath}
             wordWrap={wordWrap}
             disabled={saving}
             onChange={onDraftChange}
             onSave={onSave}
           />
         ) : preview ? (
-          <ReadOnlyPreviewBody preview={preview} lines={lines} wordWrap={wordWrap} onCopy={onCopy} />
+          <ReadOnlyPreviewBody
+            preview={preview}
+            filePath={displayPath}
+            lines={lines}
+            wordWrap={wordWrap}
+            onCopy={onCopy}
+          />
         ) : null}
       </div>
     </article>
@@ -236,11 +245,12 @@ function PreviewActions(props: {
 
 function ReadOnlyPreviewBody(props: {
   preview: FilePreview
+  filePath: string
   lines: string[]
   wordWrap: boolean
   onCopy: (text: string, label: string) => void
 }): JSX.Element {
-  const { preview, lines, wordWrap, onCopy } = props
+  const { preview, filePath, lines, wordWrap, onCopy } = props
 
   if (preview.entryKind === 'missing') {
     return <EmptyState title="文件已不存在" detail="该路径在磁盘或当前提交中已不存在，请刷新目录树。" />
@@ -301,14 +311,25 @@ function ReadOnlyPreviewBody(props: {
       if (lines.length === 0) {
         return <EmptyState title="空文件" detail="0 字节，没有文本内容。" />
       }
-      return <CodeViewer lines={lines} wordWrap={wordWrap} />
+      return <CodeViewer lines={lines} filePath={filePath} wordWrap={wordWrap} />
   }
 }
 
-function CodeViewer(props: { lines: string[]; wordWrap: boolean }): JSX.Element {
-  const { lines, wordWrap } = props
+function CodeViewer(props: { lines: string[]; filePath: string; wordWrap: boolean }): JSX.Element {
+  const { lines, filePath, wordWrap } = props
+  const themeMode = useThemeMode()
+  const joined = lines.join('\n')
+  const { lang, lines: highlightedLines } = useCodeHighlight(joined, filePath, themeMode)
+
   return (
-    <div className="cc-files-code" role="region" aria-label="文件内容" data-word-wrap={wordWrap ? 'true' : 'false'}>
+    <div
+      className="cc-files-code"
+      role="region"
+      aria-label="文件内容"
+      data-word-wrap={wordWrap ? 'true' : 'false'}
+      data-highlight-lang={lang}
+      data-highlighted={highlightedLines ? 'true' : 'false'}
+    >
       <table className={`cc-files-code__table${wordWrap ? ' cc-files-code__table--wrap' : ''}`}>
         <tbody>
           {lines.map((line, idx) => (
@@ -316,7 +337,9 @@ function CodeViewer(props: { lines: string[]; wordWrap: boolean }): JSX.Element 
               <td className="cc-files-code__gutter" aria-hidden="true">
                 {idx + 1}
               </td>
-              <td className="cc-files-code__line">{line === '' ? '\u00A0' : line}</td>
+              <td className="cc-files-code__line">
+                <HighlightedLineText tokens={highlightedLines?.[idx]} fallback={line} />
+              </td>
             </tr>
           ))}
         </tbody>

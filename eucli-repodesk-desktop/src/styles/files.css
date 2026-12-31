@@ -457,7 +457,38 @@
   white-space: pre;
 }
 
+.cc-files-editor__scroll-pane {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+  background: var(--cc-surface);
+}
+
+.cc-files-editor__backdrop {
+  position: absolute;
+  inset: 0;
+  padding: 10px 16px 26px 12px;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  color: var(--cc-text);
+  font-family: var(--cc-font-mono);
+  font-size: 12px;
+  line-height: 20px;
+  white-space: pre;
+  tab-size: 4;
+}
+
+.cc-files-editor__backdrop-line {
+  min-height: 20px;
+}
+
 .cc-files-editor__input {
+  position: relative;
+  z-index: 1;
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -479,6 +510,24 @@
 
 .cc-files-editor__input:disabled {
   opacity: 0.72;
+}
+
+/* 语法高亮激活态：下层镜像/衬底呈现 Shiki 全彩 token，上层编辑框透明仅保留原生光标、选区与输入法 */
+.cc-files-editor--highlighted .cc-files-editor__mirror-text {
+  color: var(--cc-text);
+}
+
+.cc-files-editor--highlighted .cc-files-editor__input {
+  background: transparent;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  caret-color: var(--cc-text);
+}
+
+.cc-files-editor--highlighted .cc-files-editor__input::selection {
+  background: var(--cc-accent-soft);
+  color: transparent;
+  -webkit-text-fill-color: transparent;
 }
 
 /* 软折行编辑模式：单垂直滚动容器 + 逐行等宽镜像槽 + 透明覆层输入，零副作用保证行号与折行像素级对齐 */

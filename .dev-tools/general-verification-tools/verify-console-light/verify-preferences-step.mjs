@@ -374,6 +374,11 @@ export async function verifyBrowsePreferencesStep({ page, baseUrl, state, report
     'document.querySelector(".cc-files-editor")?.getAttribute("data-word-wrap") === "true" && document.querySelectorAll(".cc-files-editor__mirror-row").length >= 1',
     { timeoutMs: 15_000, label: '文件编辑器重新开启软折行并渲染等宽镜像行号槽' },
   )
+  // 校验 Shiki 语法高亮已在代码编辑器中生效并输出彩色语法 token。
+  await page.waitForFunction(
+    'document.querySelector(".cc-files-editor")?.getAttribute("data-highlighted") === "true" && document.querySelectorAll(".cc-files-editor__mirror-text span[style*=\\"color\\"]").length >= 1',
+    { timeoutMs: 15_000, label: '文件编辑器完成 Shiki 语法着色并渲染彩色 token' },
+  )
 
   await page.clickByText('.cc-space-sidebar button', '总览')
   await page.waitForFunction(`document.querySelectorAll('.cc-card').length === 4`, {
