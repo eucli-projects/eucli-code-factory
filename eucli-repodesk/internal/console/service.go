@@ -142,33 +142,39 @@ func (s *Service) current() (Connection, bool, error) {
 	return s.conn, s.hasFile, nil
 }
 
-// connected 取客户端与目标服务器地址；未配置时返回 errNotConfigured。
-func (s *Service) connected(ctx context.Context) (*api.ClientWithResponses, string, error) {
+// connectionTarget 返回当前生效的目标服务器地址与 API Key；未配置时返回 errNotConfigured。
+func (s *Service) connectionTarget(ctx context.Context) (string, string, error) {
 	s.mu.Lock()
 	if err := s.loadLocked(); err != nil {
 		s.mu.Unlock()
-		return nil, "", err
+		return "", "", err
 	}
 	mode := s.activeModeLocked()
 	saved := s.conn
 	avail := s.builtinAvailable()
 	s.mu.Unlock()
 
-	var targetServer, targetKey string
 	if mode == ModeBuiltin {
 		if !avail {
-			return nil, "", errNotConfigured
+			return "", "", errNotConfigured
 		}
 		active, err := s.builtin.EnsureRunning(ctx)
 		if err != nil {
-			return nil, "", err
+			return "", "", err
 		}
-		targetServer, targetKey = active.Server, active.Key
-	} else {
-		if saved.Server == "" || saved.Key == "" {
-			return nil, "", errNotConfigured
-		}
-		targetServer, targetKey = saved.Server, saved.Key
+		return active.Server, active.Key, nil
+	}
+	if saved.Server == "" || saved.Key == "" {
+		return "", "", errNotConfigured
+	}
+	return saved.Server, saved.Key, nil
+}
+
+// connected 取客户端与目标服务器地址；未配置时返回 errNotConfigured。
+func (s *Service) connected(ctx context.Context) (*api.ClientWithResponses, string, error) {
+	targetServer, targetKey, err := s.connectionTarget(ctx)
+	if err != nil {
+		return nil, "", err
 	}
 
 	s.mu.Lock()

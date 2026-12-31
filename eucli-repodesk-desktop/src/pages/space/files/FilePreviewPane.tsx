@@ -1,3 +1,4 @@
+import * as React from 'react'
 import type { FilePreview } from '../../../api/types.ts'
 import type { BackendError } from '../../../backend/errors.ts'
 import { shortCommit } from '../../../format.ts'
@@ -8,14 +9,19 @@ import { EmptyState } from '../../../ui/EmptyState.tsx'
 import { ErrorBanner } from '../../../ui/ErrorBanner.tsx'
 import { Loading } from '../../../ui/Loading.tsx'
 import { Mono } from '../../../ui/Mono.tsx'
+import { Segmented } from '../../../ui/Segmented.tsx'
 import { CodeEditor } from './CodeEditor.tsx'
 import { HighlightedLineText, useCodeHighlight } from './codeHighlightStore.tsx'
 import { FileEntryIcon } from './FileEntryIcon.tsx'
 import { formatBytes, splitTextLines } from './fileTreeModel.ts'
+import { ImageViewer } from './ImageViewer.tsx'
+import { classifyMediaFile, formatMediaDuration, type MediaFileInfo } from './mediaModel.ts'
+import { VideoViewer } from './VideoViewer.tsx'
 
 export type FilePreviewPaneProps = {
   selectedPath: string
   preview: FilePreview | undefined
+  mediaUrl?: string
   loading: boolean
   error: BackendError | undefined
   editable: boolean
@@ -32,6 +38,20 @@ export type FilePreviewPaneProps = {
   onDiscard: () => void
 }
 
+type SvgViewMode = 'preview' | 'source'
+
+type MediaMetaState = {
+  path: string
+  width?: number
+  height?: number
+  duration?: number
+}
+
+const SVG_MODE_OPTIONS: { value: SvgViewMode; label: string }[] = [
+  { value: 'preview', label: '预览' },
+  { value: 'source', label: '源码' },
+]
+
 function resolvePlaceholder(props: {
   selectedPath: string
   preview: FilePreview | undefined
@@ -45,7 +65,7 @@ function resolvePlaceholder(props: {
     return (
       <EmptyState
         title="选择一个文件以查看或编辑"
-        detail="从左侧目录树点选磁盘文本文件即可直接编辑并按 Ctrl+S 保存；Git 快照与非文本文件保持只读。"
+        detail="从左侧目录树点选磁盘文本文件即可直接编辑并按 Ctrl+S 保存；支持图片滚轮缩放预览与视频直接播放。"
       />
     )
   }
@@ -60,11 +80,95 @@ function resolvePlaceholder(props: {
   return null
 }
 
-/** FilePreviewPane 是右侧文件面板：磁盘实时文本文件可直接编辑并 Ctrl+S 保存，其余类型严格只读。 */
+function resolveRenderMode(params: {
+  preview: FilePreview | undefined
+  mediaInfo: MediaFileInfo | null
+  mediaUrl: string | undefined
+  svgMode: SvgViewMode
+  editable: boolean
+  isDirty: boolean
+}): 'image' | 'video' | 'editor' | 'readonly' {
+  const { preview, mediaInfo, mediaUrl, svgMode, editable, isDirty } = params
+  if (isDirty) return 'editor'
+  const canRenderMedia = preview?.entryKind === 'file' && Boolean(mediaUrl) && mediaInfo !== null
+  if (canRenderMedia && mediaInfo) {
+    if (mediaInfo.kind === 'video') return 'video'
+    if (!mediaInfo.isSvg || svgMode === 'preview') return 'image'
+  }
+  return editable ? 'editor' : 'readonly'
+}
+
+function deriveMediaStats(
+  renderMode: 'image' | 'video' | 'editor' | 'readonly',
+  activeMeta: MediaMetaState | undefined,
+): { dimensions?: string; duration?: string } {
+  if (renderMode !== 'image' && renderMode !== 'video') return {}
+  const dimensions =
+    activeMeta?.width && activeMeta?.height ? `${activeMeta.width} × ${activeMeta.height}` : undefined
+  const duration =
+    renderMode === 'video' && activeMeta?.duration ? formatMediaDuration(activeMeta.duration) : undefined
+  return { dimensions, duration }
+}
+
+type DerivedPreviewView = {
+  displayPath: string
+  fileName: string
+  mediaInfo: MediaFileInfo | null
+  svgMode: SvgViewMode
+  renderMode: 'image' | 'video' | 'editor' | 'readonly'
+  showEditor: boolean
+  isText: boolean
+  textValue: string
+  lines: string[]
+  mediaStats: { dimensions?: string; duration?: string }
+  canToggleSvg: boolean
+}
+
+function derivePreviewView(params: {
+  selectedPath: string
+  preview: FilePreview | undefined
+  mediaUrl: string | undefined
+  editable: boolean
+  editorText: string
+  isDirty: boolean
+  svgChoice: { path: string; mode: SvgViewMode }
+  mediaMeta: MediaMetaState
+}): DerivedPreviewView {
+  const { selectedPath, preview, mediaUrl, editable, editorText, isDirty, svgChoice, mediaMeta } = params
+  const displayPath = preview?.path ?? selectedPath
+  const fileName = displayPath.split('/').pop() ?? displayPath
+  const mediaInfo = classifyMediaFile(displayPath)
+  const svgMode: SvgViewMode = svgChoice.path === displayPath ? svgChoice.mode : 'preview'
+  const renderMode = resolveRenderMode({ preview, mediaInfo, mediaUrl, svgMode, editable, isDirty })
+  const showEditor = renderMode === 'editor'
+  const isReadOnlyText = renderMode === 'readonly' && preview?.entryKind === 'file' && preview.content.kind === 'text'
+  const isText = showEditor || isReadOnlyText
+  const textValue = showEditor ? editorText : (preview?.content.text ?? '')
+  const lines = isText ? splitTextLines(textValue) : []
+  const activeMeta = mediaMeta.path === displayPath ? mediaMeta : undefined
+  const mediaStats = deriveMediaStats(renderMode, activeMeta)
+  const canToggleSvg = Boolean(mediaInfo?.isSvg && mediaUrl && preview?.entryKind === 'file' && !isDirty)
+  return {
+    displayPath,
+    fileName,
+    mediaInfo,
+    svgMode,
+    renderMode,
+    showEditor,
+    isText,
+    textValue,
+    lines,
+    mediaStats,
+    canToggleSvg,
+  }
+}
+
+/** FilePreviewPane 是右侧文件面板：支持磁盘实时文本编辑、只读代码语法高亮、图片指针锚定滚轮缩放与视频播放。 */
 export function FilePreviewPane(props: FilePreviewPaneProps): JSX.Element {
   const {
     selectedPath,
     preview,
+    mediaUrl,
     loading,
     error,
     editable,
@@ -81,42 +185,57 @@ export function FilePreviewPane(props: FilePreviewPaneProps): JSX.Element {
     onDiscard,
   } = props
 
+  const [svgChoice, setSvgChoice] = React.useState<{ path: string; mode: SvgViewMode }>({
+    path: '',
+    mode: 'preview',
+  })
+  const [mediaMeta, setMediaMeta] = React.useState<MediaMetaState>({ path: '' })
+
   const placeholder = resolvePlaceholder({ selectedPath, preview, loading, error, isDirty, onRetry })
   if (placeholder) {
     return <div className="cc-files-preview cc-files-preview--empty">{placeholder}</div>
   }
 
-  const displayPath = preview?.path ?? selectedPath
-  const fileName = displayPath.split('/').pop() ?? displayPath
-  const showEditor = editable || isDirty
-  const isReadOnlyText = preview?.entryKind === 'file' && preview.content.kind === 'text'
-  const isText = showEditor || isReadOnlyText
-  const textValue = showEditor ? editorText : (preview?.content.text ?? '')
-  const lines = isText ? splitTextLines(textValue) : []
+  const view = derivePreviewView({
+    selectedPath,
+    preview,
+    mediaUrl,
+    editable,
+    editorText,
+    isDirty,
+    svgChoice,
+    mediaMeta,
+  })
+  const svgToggle = view.canToggleSvg
+    ? { mode: view.svgMode, onChange: (mode: SvgViewMode) => setSvgChoice({ path: view.displayPath, mode }) }
+    : undefined
 
   return (
     <article className="cc-files-preview">
       <header className="cc-files-preview__head">
         <div className="cc-inline cc-files-preview__title-row">
-          <FileEntryIcon name={fileName} kind="file" size={18} className="cc-files-preview__icon" />
-          <h2 className="cc-files-preview__name" title={displayPath}>
-            {fileName}
+          <FileEntryIcon name={view.fileName} kind="file" size={18} className="cc-files-preview__icon" />
+          <h2 className="cc-files-preview__name" title={view.displayPath}>
+            {view.fileName}
           </h2>
           <PreviewBadges preview={preview} isDirty={isDirty} diskChanged={diskChanged} />
           <PreviewStats
             size={preview?.size}
-            lineCount={isText ? lines.length : undefined}
-            showShortcut={showEditor}
+            lineCount={view.isText ? view.lines.length : undefined}
+            dimensions={view.mediaStats.dimensions}
+            duration={view.mediaStats.duration}
+            showShortcut={view.showEditor}
           />
         </div>
         <PreviewActions
-          path={displayPath}
-          isText={isText}
-          textValue={textValue}
+          path={view.displayPath}
+          isText={view.isText}
+          textValue={view.textValue}
           isDirty={isDirty}
           diskChanged={diskChanged}
           saving={saving}
           wordWrap={wordWrap}
+          svgToggle={svgToggle}
           onToggleWordWrap={onToggleWordWrap}
           onCopy={onCopy}
           onSave={onSave}
@@ -124,39 +243,133 @@ export function FilePreviewPane(props: FilePreviewPaneProps): JSX.Element {
         />
       </header>
       <div className="cc-files-preview__body">
-        {showEditor ? (
-          <CodeEditor
-            value={editorText}
-            filePath={displayPath}
-            wordWrap={wordWrap}
-            disabled={saving}
-            onChange={onDraftChange}
-            onSave={onSave}
-          />
-        ) : preview ? (
-          <ReadOnlyPreviewBody
-            preview={preview}
-            filePath={displayPath}
-            lines={lines}
-            wordWrap={wordWrap}
-            onCopy={onCopy}
-          />
-        ) : null}
+        <PreviewBody
+          renderMode={view.renderMode}
+          displayPath={view.displayPath}
+          fileName={view.fileName}
+          mediaUrl={mediaUrl}
+          isSvg={Boolean(view.mediaInfo?.isSvg)}
+          preview={preview}
+          editorText={editorText}
+          lines={view.lines}
+          wordWrap={wordWrap}
+          saving={saving}
+          onMediaMeta={setMediaMeta}
+          onDraftChange={onDraftChange}
+          onSave={onSave}
+          onRetry={onRetry}
+          onCopy={onCopy}
+        />
       </div>
     </article>
+  )
+}
+
+function PreviewBody(props: {
+  renderMode: 'image' | 'video' | 'editor' | 'readonly'
+  displayPath: string
+  fileName: string
+  mediaUrl: string | undefined
+  isSvg: boolean
+  preview: FilePreview | undefined
+  editorText: string
+  lines: string[]
+  wordWrap: boolean
+  saving: boolean
+  onMediaMeta: (meta: MediaMetaState) => void
+  onDraftChange: (nextText: string) => void
+  onSave: () => void
+  onRetry: () => void
+  onCopy: (text: string, label: string) => void
+}): JSX.Element | null {
+  const {
+    renderMode,
+    displayPath,
+    fileName,
+    mediaUrl,
+    isSvg,
+    preview,
+    editorText,
+    lines,
+    wordWrap,
+    saving,
+    onMediaMeta,
+    onDraftChange,
+    onSave,
+    onRetry,
+    onCopy,
+  } = props
+
+  if (renderMode === 'image' && mediaUrl) {
+    return (
+      <ImageViewer
+        key={mediaUrl}
+        src={mediaUrl}
+        alt={fileName}
+        filePath={displayPath}
+        isSvg={isSvg}
+        onDimensions={dims =>
+          onMediaMeta(dims ? { path: displayPath, width: dims.width, height: dims.height } : { path: displayPath })
+        }
+        onRetry={onRetry}
+      />
+    )
+  }
+  if (renderMode === 'video' && mediaUrl) {
+    return (
+      <VideoViewer
+        key={mediaUrl}
+        src={mediaUrl}
+        filePath={displayPath}
+        onMetadata={meta =>
+          onMediaMeta(
+            meta
+              ? { path: displayPath, width: meta.width, height: meta.height, duration: meta.duration }
+              : { path: displayPath },
+          )
+        }
+        onRetry={onRetry}
+      />
+    )
+  }
+  if (renderMode === 'editor') {
+    return (
+      <CodeEditor
+        value={editorText}
+        filePath={displayPath}
+        wordWrap={wordWrap}
+        disabled={saving}
+        onChange={onDraftChange}
+        onSave={onSave}
+      />
+    )
+  }
+  if (!preview) return null
+  return (
+    <ReadOnlyPreviewBody
+      preview={preview}
+      filePath={displayPath}
+      lines={lines}
+      wordWrap={wordWrap}
+      onCopy={onCopy}
+    />
   )
 }
 
 function PreviewStats(props: {
   size: number | undefined
   lineCount: number | undefined
+  dimensions: string | undefined
+  duration: string | undefined
   showShortcut: boolean
 }): JSX.Element | null {
-  const { size, lineCount, showShortcut } = props
-  if (size === undefined && lineCount === undefined && !showShortcut) return null
+  const { size, lineCount, dimensions, duration, showShortcut } = props
+  if (size === undefined && lineCount === undefined && !dimensions && !duration && !showShortcut) return null
   return (
     <span className="cc-files-preview__stats">
       {size !== undefined ? <span>{formatBytes(size)}</span> : null}
+      {dimensions ? <span>{dimensions}</span> : null}
+      {duration ? <span>{duration}</span> : null}
       {lineCount !== undefined ? <span>{lineCount} 行</span> : null}
       {showShortcut ? <span className="cc-files-preview__shortcut">Ctrl+S 保存</span> : null}
     </span>
@@ -190,6 +403,7 @@ function PreviewActions(props: {
   diskChanged: boolean
   saving: boolean
   wordWrap: boolean
+  svgToggle?: { mode: SvgViewMode; onChange: (mode: SvgViewMode) => void }
   onToggleWordWrap: (wrap: boolean) => void
   onCopy: (text: string, label: string) => void
   onSave: () => void
@@ -203,6 +417,7 @@ function PreviewActions(props: {
     diskChanged,
     saving,
     wordWrap,
+    svgToggle,
     onToggleWordWrap,
     onCopy,
     onSave,
@@ -210,6 +425,14 @@ function PreviewActions(props: {
   } = props
   return (
     <div className="cc-files-preview__actions">
+      {svgToggle ? (
+        <Segmented
+          ariaLabel="SVG 视图切换"
+          options={SVG_MODE_OPTIONS}
+          value={svgToggle.mode}
+          onChange={value => svgToggle.onChange(value as SvgViewMode)}
+        />
+      ) : null}
       {isDirty ? (
         <>
           <Button variant="secondary" onClick={onDiscard} disabled={saving}>

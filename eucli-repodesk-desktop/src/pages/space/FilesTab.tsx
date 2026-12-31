@@ -1,6 +1,7 @@
 import * as React from 'react'
 import type { Call } from '../../api/methods.ts'
 import type { FileEntry, FileScope, Status } from '../../api/types.ts'
+import { useMediaUrl } from '../../backend/BackendProvider.tsx'
 import { toBackendError } from '../../backend/errors.ts'
 import { shortCommit, spaceRootLabel } from '../../format.ts'
 import { useFileVersion, useGitData } from '../../hooks/useGitData.ts'
@@ -79,6 +80,7 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
   } = props
   const toast = useToast()
   const confirm = useConfirm()
+  const buildMediaUrl = useMediaUrl()
 
   const includeIgnored = spacePrefs.includeIgnored
   const browseMode = spacePrefs.browseMode
@@ -448,6 +450,16 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
               <FilePreviewPane
                 selectedPath={selectedPath}
                 preview={preview.data}
+                mediaUrl={resolvePreviewMediaUrl(
+                  buildMediaUrl,
+                  space,
+                  active,
+                  repoArg,
+                  targetArg,
+                  selectedPath,
+                  refreshSeq,
+                  preview.data,
+                )}
                 loading={preview.loading}
                 error={preview.error}
                 editable={editor.editable}
@@ -492,6 +504,28 @@ type DrilldownLoadedState = {
 
 function buildFilesQueryKey(parts: readonly (string | number | boolean)[]): string {
   return parts.map(part => (typeof part === 'boolean' ? (part ? '1' : '0') : String(part))).join('\u0000')
+}
+
+function resolvePreviewMediaUrl(
+  buildMediaUrl: ReturnType<typeof useMediaUrl>,
+  space: string,
+  active: ReturnType<typeof resolveActiveOption>,
+  repoArg: string | undefined,
+  targetArg: string | undefined,
+  selectedPath: string,
+  refreshSeq: number,
+  previewData: { path: string; size?: number } | undefined,
+): string | undefined {
+  if (!selectedPath || !active.viewable) return undefined
+  const revision = previewData?.path === selectedPath ? `${refreshSeq}-${previewData.size ?? ''}` : String(refreshSeq)
+  return buildMediaUrl({
+    space,
+    scope: active.scope,
+    repo: repoArg,
+    target: targetArg,
+    path: selectedPath,
+    revision,
+  })
 }
 
 function resolveDrilldownRootLabel(

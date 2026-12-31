@@ -1,8 +1,12 @@
 package gitsidecar
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"fmt"
+	"path"
+	"time"
 
 	fileview "eucli-repodesk/internal/fileview/domain"
 )
@@ -76,6 +80,37 @@ func (r TreeReader) ReadBlob(ctx context.Context, worktree, commit, relPath stri
 		LinkTarget:      out.LinkTarget,
 		SubmoduleCommit: out.SubmoduleCommit,
 		Content:         c,
+	}, nil
+}
+
+type bytesReadSeekCloser struct {
+	*bytes.Reader
+}
+
+func (bytesReadSeekCloser) Close() error { return nil }
+
+// ReadRawBlob 调用子进程 blob_raw 方法，读取指定提交树下 relPath 的原始字节用于图片/视频内联预览。
+func (r TreeReader) ReadRawBlob(ctx context.Context, worktree, commit, relPath string) (fileview.RawFile, error) {
+	var out struct {
+		Path   string `json:"path"`
+		Size   int64  `json:"size"`
+		Base64 string `json:"base64"`
+	}
+	params := map[string]any{"worktree": worktree, "commit": commit, "path": relPath}
+	if err := r.Client.Call(ctx, "blob_raw", params, &out); err != nil {
+		return fileview.RawFile{}, err
+	}
+	data, err := base64.StdEncoding.DecodeString(out.Base64)
+	if err != nil {
+		return fileview.RawFile{}, fmt.Errorf("解码 Git 快照原始字节失败：%w", err)
+	}
+	mime, _ := fileview.MediaMIMEForPath(out.Path)
+	return fileview.RawFile{
+		Reader:      bytesReadSeekCloser{bytes.NewReader(data)},
+		Name:        path.Base(out.Path),
+		Size:        int64(len(data)),
+		ModTime:     time.Time{},
+		ContentType: mime,
 	}, nil
 }
 

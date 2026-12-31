@@ -1,9 +1,19 @@
 import { invoke } from '@tauri-apps/api/core'
 import { BackendError, isErrorCode } from './errors.ts'
 
+export type MediaUrlParams = {
+  space: string
+  scope: string
+  path: string
+  repo?: string
+  target?: string
+  revision?: string | number
+}
+
 /** 和本机后台小进程的连接；公开方法可以直接传递，不依赖 this。 */
 export type DirectClient = {
   request: <T>(method: string, params?: unknown) => Promise<T>
+  mediaUrl: (params: MediaUrlParams) => string
   close: () => void
 }
 
@@ -82,8 +92,14 @@ function installResumeTriggers(onResume: () => void) {
   }
 }
 
+function mediaBaseUrlOf(endpoint: BackendEndpoint): string {
+  const base = endpoint.url.split('?')[0].replace(/^ws:\/\//, 'http://').replace(/\/+$/, '')
+  return `${base}/media`
+}
+
 class ConsoleDirectClient implements DirectClient {
   private ws: WebSocket | null = null
+  private endpoint: BackendEndpoint | null = null
   private connectPromise: Promise<void> | null = null
   private reconnectTimer: number | null = null
   private seq = 0
@@ -97,6 +113,20 @@ class ConsoleDirectClient implements DirectClient {
 
   open = async (): Promise<void> => {
     await this.ensureConnected()
+  }
+
+  mediaUrl = (params: MediaUrlParams): string => {
+    const endpoint = this.endpoint
+    if (!endpoint) return ''
+    const q = new URLSearchParams()
+    q.set('token', endpoint.token)
+    q.set('space', params.space)
+    q.set('scope', params.scope)
+    q.set('path', params.path)
+    if (params.repo) q.set('repo', params.repo)
+    if (params.target) q.set('target', params.target)
+    if (params.revision !== undefined && params.revision !== '') q.set('v', String(params.revision))
+    return `${mediaBaseUrlOf(endpoint)}?${q.toString()}`
   }
 
   request = async <T,>(method: string, params?: unknown): Promise<T> => {
@@ -147,7 +177,9 @@ class ConsoleDirectClient implements DirectClient {
 
   private async connect(): Promise<void> {
     const endpoint = await invoke<BackendEndpoint>('backend_endpoint')
-    const ws = new WebSocket(endpointUrlWithToken(endpoint))
+    const url = endpointUrlWithToken(endpoint)
+    this.endpoint = endpoint
+    const ws = new WebSocket(url)
     this.ws = ws
     ws.addEventListener('message', event => this.handleMessage(event))
     ws.addEventListener('close', () => this.markDisconnected(ws, new BackendError('transport', '后台连接已关闭')))

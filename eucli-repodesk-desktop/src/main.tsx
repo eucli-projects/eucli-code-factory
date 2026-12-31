@@ -11,6 +11,7 @@ import './styles/select.css'
 import './styles/pages.css'
 import './styles/git.css'
 import './styles/files.css'
+import './styles/media.css'
 import './styles/file-drilldown.css'
 import './styles/appearance.css'
 

@@ -65,7 +65,7 @@ func (s *Server) Handler(keySHA256 string) (http.Handler, error) {
 			writeError(w, http.StatusBadRequest, "请求格式错误："+err.Error())
 		},
 	})
-	return guard(want, routes), nil
+	return guard(want, s.withRawFileRoutes(routes)), nil
 }
 
 // guard 校验 Key 与接口版本。

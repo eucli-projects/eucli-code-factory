@@ -61,6 +61,7 @@ fn dispatch(method: &str, params: Value) -> Result<Value> {
         "files" => to_value(file::run_batch(parse(params)?)?),
         "tree" => to_value(tree::run_tree(parse(params)?)?),
         "blob" => to_value(tree::run_blob(parse(params)?)?),
+        "blob_raw" => to_value(tree::run_blob_raw(parse(params)?)?),
         other => bail!("未知方法 {other:?}"),
     }
 }
