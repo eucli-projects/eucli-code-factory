@@ -2,6 +2,7 @@ import type { BackendError } from '../../backend/errors.ts'
 import { shortCommit, spaceKindLabel, spaceName } from '../../format.ts'
 import { Badge } from '../../ui/Badge.tsx'
 import { ErrorBanner } from '../../ui/ErrorBanner.tsx'
+import { IconFolderOpen } from '../../ui/Icons.tsx'
 import { Menu } from '../../ui/Menu.tsx'
 import { Mono } from '../../ui/Mono.tsx'
 import { formatModifiedDate } from './overviewModel.ts'
@@ -55,9 +56,19 @@ export function SpaceCard(props: SpaceItemProps): JSX.Element {
           <SpaceCardStats item={item} />
           <div className="cc-card__meta-actions">
             <Badge tone={isMultiRepo ? 'ok' : 'neutral'}>{spaceKindLabel(item.kind, item.repoCount)}</Badge>
-            <div {...STOP_ITEM_BUBBLE}>
+            <div className="cc-card__action-btns" {...STOP_ITEM_BUBBLE}>
+              <button
+                type="button"
+                className="cc-icon-action"
+                aria-label={`打开文件夹：${title}`}
+                title={`在文件管理器中打开：${space.root}`}
+                onClick={() => void item.openFolder()}
+              >
+                <IconFolderOpen size={15} />
+              </button>
               <Menu
                 items={[
+                  { label: '打开文件夹', onSelect: item.openFolder },
                   { label: '设置图标', onSelect: onEditIcon },
                   { label: '取消登记', onSelect: item.unregister, danger: true },
                 ]}

@@ -161,6 +161,28 @@ export function IconFolder({ size = 15, className }: IconProps): JSX.Element {
   )
 }
 
+export function IconFolderOpen({ size = 15, className }: IconProps): JSX.Element {
+  return (
+    <svg className={className} aria-hidden="true" viewBox="0 0 16 16" width={size} height={size} fill="none">
+      <path
+        d="M2.2 12.1V4.3A1.3 1.3 0 0 1 3.5 3h2.6l1.3 1.4h4.6a1.2 1.2 0 0 1 1.2 1.2v1.2"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M2.2 12.1 3.6 7.5a1 1 0 0 1 .96-.7h9.04a.9.9 0 0 1 .86 1.16l-1.26 4.14a1.1 1.1 0 0 1-1.05.78H3.1a.9.9 0 0 1-.9-.78Z"
+        fill="currentColor"
+        fillOpacity="0.14"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
 export function IconFile({ size = 15, className }: IconProps): JSX.Element {
   return (
     <svg className={className} aria-hidden="true" viewBox="0 0 16 16" width={size} height={size} fill="none">

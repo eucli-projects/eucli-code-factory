@@ -39,3 +39,8 @@ export type WallpaperReadResult = {
   relPath: string
   dataUrl: string
 }
+
+export type OpenFolderResult = {
+  ok: boolean
+  path: string
+}

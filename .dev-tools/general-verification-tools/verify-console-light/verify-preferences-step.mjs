@@ -144,5 +144,67 @@ export async function verifyBrowsePreferencesStep({ page, baseUrl, state, report
     timeoutMs: 30_000,
     label: '返回总览完成浏览偏好校验',
   })
-  reporter.fact('preferences', { prefsFile })
+
+  // 9. 校验总览卡片、列表行与仓库左侧侧边栏的「打开文件夹」按钮（点击不误触进入仓库，并真实落到对应目录）。
+  const readOpenedFolders = () => {
+    if (!state.openFolderRecord || !fs.existsSync(state.openFolderRecord)) return []
+    return fs
+      .readFileSync(state.openFolderRecord, 'utf8')
+      .split(/\r?\n/)
+      .map(line => line.trim())
+      .filter(Boolean)
+  }
+  const waitOpenedCount = async (expectedCount, label) => {
+    const deadline = Date.now() + 10_000
+    while (Date.now() < deadline) {
+      if (readOpenedFolders().length >= expectedCount) return readOpenedFolders()
+      await new Promise(resolve => setTimeout(resolve, 80))
+    }
+    throw new Error(`等待打开文件夹记录超时（${label}），当前记录：${JSON.stringify(readOpenedFolders())}`)
+  }
+
+  const baseCount = readOpenedFolders().length
+  await page.clickSelector(`.cc-card[data-space-id="${state.spaceId}"] .cc-icon-action`)
+  const afterCard = await waitOpenedCount(baseCount + 1, '卡片打开文件夹')
+  assert.equal(afterCard.at(-1), path.normalize(state.spaceRoot), '卡片打开文件夹按钮应打开对应仓库根目录')
+  assert.equal(
+    await page.evaluate('document.querySelectorAll(".cc-card").length'),
+    4,
+    '点击卡片上的打开文件夹按钮不得冒泡误入仓库详情',
+  )
+
+  await page.clickByText('.cc-segmented__item', '列表')
+  await page.waitForFunction(`document.querySelectorAll('.cc-space-row').length === 4`, {
+    timeoutMs: 15_000,
+    label: '切换到列表视图校验打开文件夹按钮',
+  })
+  await page.clickSelector(`.cc-space-row[data-space-id="${state.folderId}"] .cc-icon-action`)
+  const afterRow = await waitOpenedCount(baseCount + 2, '列表行打开文件夹')
+  assert.equal(afterRow.at(-1), path.normalize(state.folderRoot), '列表行打开文件夹按钮应打开对应目录')
+  assert.equal(
+    await page.evaluate('document.querySelectorAll(".cc-space-row").length'),
+    4,
+    '点击列表行上的打开文件夹按钮不得冒泡误入详情',
+  )
+
+  await page.clickByText('.cc-segmented__item', '卡片')
+  await page.waitForFunction(`document.querySelectorAll('.cc-card').length === 4`, {
+    timeoutMs: 15_000,
+    label: '切回卡片视图准备进仓测侧边栏打开文件夹',
+  })
+  await page.clickByText('.cc-card__header', state.spaceName)
+  await page.waitForFunction('Boolean(document.querySelector(".cc-space-sidebar__open-folder"))', {
+    timeoutMs: 30_000,
+    label: '仓库左侧侧边栏展示打开文件夹按钮',
+  })
+  await page.clickSelector('.cc-space-sidebar__open-folder')
+  const afterSidebar = await waitOpenedCount(baseCount + 3, '仓库侧边栏打开文件夹')
+  assert.equal(afterSidebar.at(-1), path.normalize(state.spaceRoot), '仓库左侧侧边栏打开文件夹应打开当前仓库根目录')
+  await page.clickByText('.cc-space-sidebar button', '总览')
+  await page.waitForFunction(`document.querySelectorAll('.cc-card').length === 4`, {
+    timeoutMs: 30_000,
+    label: '返回总览完成打开文件夹校验',
+  })
+
+  reporter.fact('preferences', { prefsFile, openedFolders: afterSidebar })
 }

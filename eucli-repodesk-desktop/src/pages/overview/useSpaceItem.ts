@@ -27,6 +27,7 @@ export type SpaceItemState = {
   worktreeCount: number
   branchCount: number
   problemCount: number
+  openFolder: () => Promise<void>
   unregister: () => Promise<void>
 }
 
@@ -54,6 +55,14 @@ export function useSpaceItemState(
     refreshSeq,
   )
 
+  const openFolder = React.useCallback(async () => {
+    try {
+      await call('spaces.openFolder', { space: space.id })
+    } catch (error) {
+      toast.error(error, '打开文件夹失败')
+    }
+  }, [call, space.id, toast])
+
   const unregister = React.useCallback(async () => {
     const ok = await confirm({
       title: '取消登记',
@@ -80,6 +89,7 @@ export function useSpaceItemState(
     worktreeCount: allBranches.filter(item => item.checkedOut).length,
     branchCount: allBranches.length,
     problemCount: status.data?.problems.length ?? 0,
+    openFolder,
     unregister,
   }
 }

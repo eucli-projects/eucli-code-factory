@@ -4,6 +4,7 @@ import type { SpaceTab } from '../../app/route.ts'
 import { spaceKindLabel, spaceName } from '../../format.ts'
 import { Badge } from '../../ui/Badge.tsx'
 import { Button } from '../../ui/Button.tsx'
+import { IconFolderOpen } from '../../ui/Icons.tsx'
 import type { TabItem } from '../../ui/Tabs.tsx'
 import { Tabs } from '../../ui/Tabs.tsx'
 import { SpaceIcon } from '../overview/SpaceIcon.tsx'
@@ -14,14 +15,15 @@ export type SpaceSidebarHeaderProps = {
   activeTab: SpaceTab
   onTabChange: (tab: SpaceTab) => void
   onBack: () => void
+  onOpenFolder: () => void
 }
 
 /**
  * SpaceSidebarHeader 是点进仓库后专属左侧侧边栏的顶部公共区域：
- * 承载返回总览、仓库身份（图标、名称、形态徽标）与 文件 / Git / 分支 纵向导航。
+ * 承载返回总览、打开本机文件夹、仓库身份（图标、名称、形态徽标）与 文件 / Git / 分支 纵向导航。
  */
 export function SpaceSidebarHeader(props: SpaceSidebarHeaderProps): JSX.Element {
-  const { status, tabItems, activeTab, onTabChange, onBack } = props
+  const { status, tabItems, activeTab, onTabChange, onBack, onOpenFolder } = props
   const name = status ? spaceName(status.root) : '仓库详情'
   const kind = status?.kind
 
@@ -31,6 +33,18 @@ export function SpaceSidebarHeader(props: SpaceSidebarHeaderProps): JSX.Element 
         <Button variant="ghost" className="cc-space-sidebar__back" onClick={onBack}>
           ← 总览
         </Button>
+        {status ? (
+          <Button
+            variant="ghost"
+            className="cc-space-sidebar__open-folder"
+            aria-label="打开文件夹"
+            title={`在文件管理器中打开：${status.root}`}
+            onClick={onOpenFolder}
+          >
+            <IconFolderOpen size={14} />
+            <span>打开文件夹</span>
+          </Button>
+        ) : null}
       </div>
       <div className="cc-space-sidebar__identity">
         {status ? <SpaceIcon iconSvg={status.iconSvg} root={status.root} size="compact" /> : null}
