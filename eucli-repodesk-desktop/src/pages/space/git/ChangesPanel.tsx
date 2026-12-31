@@ -8,121 +8,115 @@ import { EmptyState } from '../../../ui/EmptyState.tsx'
 import { ErrorBanner } from '../../../ui/ErrorBanner.tsx'
 import { FileDiffList } from './DiffFile.tsx'
 import type { DiffLayoutMode } from './diffLayoutModel.ts'
-import { KindBadge } from './KindBadge.tsx'
 import { useFileContents } from './FileDiffView.tsx'
+import { KindBadge } from './KindBadge.tsx'
 
-export type ChangesPanelProps = {
+/** Picked 记下选中的是哪个文件、属于哪一组：同名文件可能同时出现在两组里。 */
+export type PickedChange = { kind: 'staged' | 'unstaged'; path: string }
+
+export type ResolvedChange = { kind: 'staged' | 'unstaged'; change: GitFileChange }
+
+/**
+ * useChangesPanelState 托管工作区未提交改动的数据轮询与选中态：
+ * 仅在当前处于未提交改动视图且窗口活跃时轮询，避免后台空转。
+ */
+export function useChangesPanelState(params: {
   space: string
   repo?: string
   call: Call
   target: string
   head: string
   version: number
-  diffLayout: DiffLayoutMode
-  wordWrap: boolean
-  onChangeDiffLayout: (layout: DiffLayoutMode) => void
-  onToggleWordWrap: (wrap: boolean) => void
-  sideHeader?: React.ReactNode
-}
-
-/**
- * ChangesPanel 是未提交改动，结构跟提交历史一致：左栏一行一个文件，右侧只看选中的那个。
- *
- * 已暂存列在上、未暂存列在下，两组各自成段；未跟踪的文件归在未暂存里，种类为新增。
- * 已暂存是 HEAD 到暂存区，未暂存是暂存区到工作树。
- */
-export function ChangesPanel(props: ChangesPanelProps): JSX.Element {
-  const {
-    space,
-    repo,
-    call,
-    target,
-    head,
-    version,
-    diffLayout,
-    wordWrap,
-    onChangeDiffLayout,
-    onToggleWordWrap,
-    sideHeader,
-  } = props
-  // 工作区里的文件改动不动 .git，服务器不会主动通知，所以在看的时候自己定期问一次。
-  // 没人看这个页签就不发请求；窗口不在前台也停。
+  enabled: boolean
+}) {
+  const { space, repo, call, target, head, version, enabled } = params
   const active = useWindowActive()
   const [tick, setTick] = React.useState(0)
-  const [picked, setPicked] = React.useState<Picked | null>(null)
+  const [picked, setPicked] = React.useState<PickedChange | null>(null)
 
   React.useEffect(() => {
-    if (head === '' || !active) return
+    if (!enabled || head === '' || !active) return
     const timer = setInterval(() => setTick(n => n + 1), POLL.gitStatus)
     return () => clearInterval(timer)
-  }, [active, head])
+  }, [active, enabled, head])
 
   const status = useGitData<GitWorktreeStatus>(
     () => call('gitview.status', { space, repo, target }),
     [space, repo ?? '', target, version, tick].join('|'),
-    head !== '',
+    enabled && head !== '',
   )
 
+  const chosen = status.data && picked ? findPicked(status.data, picked) : undefined
+  return { status, picked, setPicked, tick, chosen }
+}
+
+/** ChangesSideBody 渲染中栏滚动区内的已暂存 / 未暂存文件分组与加载、空态。 */
+export function ChangesSideBody(props: {
+  status: ReturnType<typeof useGitData<GitWorktreeStatus>>
+  picked: PickedChange | null
+  onPick: (picked: PickedChange) => void
+}): JSX.Element {
+  const { status, picked, onPick } = props
+  if (status.error) return <ErrorBanner error={status.error} onRetry={status.refresh} />
+  if (!status.data) return <p className="cc-muted">正在读取工作区状态…</p>
   const data = status.data
-  const chosen = data && picked ? findPicked(data, picked) : undefined
+  if (data.staged.length === 0 && data.unstaged.length === 0) {
+    return <EmptyState title="工作区是干净的" detail="这个分支没有未提交的改动。" />
+  }
   return (
-    <div className="cc-git">
-      <aside className="cc-git__side">
-        {sideHeader}
-        <div className="cc-git__side-body">
-          {status.error ? (
-            <ErrorBanner error={status.error} onRetry={status.refresh} />
-          ) : !data ? (
-            <p className="cc-muted">正在读取工作区状态…</p>
-          ) : data.staged.length === 0 && data.unstaged.length === 0 ? (
-            <EmptyState title="工作区是干净的" detail="这个分支没有未提交的改动。" />
-          ) : (
-            <>
-              <FileGroup
-                title="已暂存"
-                files={data.staged}
-                kind="staged"
-                picked={picked}
-                onPick={setPicked}
-              />
-              <FileGroup
-                title="未暂存"
-                files={data.unstaged}
-                kind="unstaged"
-                picked={picked}
-                onPick={setPicked}
-              />
-            </>
-          )}
-        </div>
-      </aside>
-      <div className="cc-git__main">
-        {chosen ? (
-          <SingleChange
-            space={space}
-            repo={repo}
-            target={target}
-            kind={chosen.kind}
-            change={chosen.change}
-            refreshKey={`${version}:${tick}:${chosen.change.stats?.added ?? ''}:${chosen.change.stats?.removed ?? ''}`}
-            diffLayout={diffLayout}
-            wordWrap={wordWrap}
-            onChangeDiffLayout={onChangeDiffLayout}
-            onToggleWordWrap={onToggleWordWrap}
-          />
-        ) : (
-          <p className="cc-muted">左侧选一个文件，这里显示它的改动。</p>
-        )}
-      </div>
-    </div>
+    <>
+      <FileGroup title="已暂存" files={data.staged} kind="staged" picked={picked} onPick={onPick} />
+      <FileGroup title="未暂存" files={data.unstaged} kind="unstaged" picked={picked} onPick={onPick} />
+    </>
   )
 }
 
-/** Picked 记下选中的是哪个文件、属于哪一组：同名文件可能同时出现在两组里。 */
-type Picked = { kind: 'staged' | 'unstaged'; path: string }
+/** ChangesMainDetail 渲染右侧选中文件的实时 diff。 */
+export function ChangesMainDetail(props: {
+  space: string
+  repo?: string
+  target: string
+  version: number
+  tick: number
+  chosen: ResolvedChange | undefined
+  diffLayout: DiffLayoutMode
+  wordWrap: boolean
+  onChangeDiffLayout: (layout: DiffLayoutMode) => void
+  onToggleWordWrap: (wrap: boolean) => void
+}): JSX.Element {
+  const {
+    space,
+    repo,
+    target,
+    version,
+    tick,
+    chosen,
+    diffLayout,
+    wordWrap,
+    onChangeDiffLayout,
+    onToggleWordWrap,
+  } = props
+  if (!chosen) {
+    return <p className="cc-muted">左侧选一个文件，这里显示它的改动。</p>
+  }
+  return (
+    <SingleChange
+      space={space}
+      repo={repo}
+      target={target}
+      kind={chosen.kind}
+      change={chosen.change}
+      refreshKey={`${version}:${tick}:${chosen.change.stats?.added ?? ''}:${chosen.change.stats?.removed ?? ''}`}
+      diffLayout={diffLayout}
+      wordWrap={wordWrap}
+      onChangeDiffLayout={onChangeDiffLayout}
+      onToggleWordWrap={onToggleWordWrap}
+    />
+  )
+}
 
 /** findPicked 按选中的组与路径取出文件；改动消失时返回 undefined，界面自动回到提示语。 */
-function findPicked(data: GitWorktreeStatus, picked: Picked): { kind: 'staged' | 'unstaged'; change: GitFileChange } | undefined {
+function findPicked(data: GitWorktreeStatus, picked: PickedChange): ResolvedChange | undefined {
   const list = picked.kind === 'staged' ? data.staged : data.unstaged
   const change = list.find(item => item.path === picked.path)
   return change ? { kind: picked.kind, change } : undefined
@@ -133,8 +127,8 @@ function FileGroup(props: {
   title: string
   files: GitFileChange[]
   kind: 'staged' | 'unstaged'
-  picked: Picked | null
-  onPick: (picked: Picked) => void
+  picked: PickedChange | null
+  onPick: (picked: PickedChange) => void
 }): JSX.Element {
   const { title, files, kind, picked, onPick } = props
   return (
@@ -157,7 +151,9 @@ function FileGroup(props: {
                   title={file.path}
                 >
                   <KindBadge change={file} />
-                  <span className="cc-git-history__file-path">{file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}</span>
+                  <span className="cc-git-history__file-path">
+                    {file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}
+                  </span>
                   <span className="cc-git-history__file-stats">
                     {file.stats ? (
                       <>
