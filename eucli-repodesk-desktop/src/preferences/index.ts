@@ -1,0 +1,27 @@
+export {
+  BrowsePreferencesSettings,
+  type BrowsePreferencesSettingsProps,
+} from './BrowsePreferencesSettings.tsx'
+export {
+  MAX_REMEMBERED_SPACES,
+  clearAllSpaceMemories,
+  countRememberedSpaces,
+  countSpacesWithOverrides,
+  defaultBrowsePreferences,
+  defaultGlobalSpaceDefaults,
+  hasSpaceDefaultOverrides,
+  normalizeBrowsePreferences,
+  readLegacyLocalBrowseMode,
+  resetAllSpaceOverrides,
+  resetSpaceOverrides,
+  resolveSpacePreferences,
+  updateGlobalDefaults,
+  updateSpaceMemory,
+  type BrowsePreferencesModel,
+  type GitViewMode,
+  type GlobalSpaceDefaults,
+  type ResolvedSpacePreferences,
+  type SpaceMemory,
+  type SpaceMemoryPatch,
+  type SpaceOverrideFlags,
+} from './model.ts'

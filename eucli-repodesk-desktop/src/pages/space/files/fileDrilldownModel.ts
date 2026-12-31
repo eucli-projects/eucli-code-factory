@@ -18,7 +18,6 @@ export type DrilldownTrailItem = {
 }
 
 const MAX_HISTORY = 128
-const BROWSE_MODE_STORAGE_KEY = 'eucli-repodesk.files.browseMode'
 
 /** 规范化相对目录路径：去掉首尾斜杠与多余重复斜杠。 */
 export function normalizeDirPath(raw: string): string {
@@ -116,20 +115,4 @@ export function parentDirOf(relPath: string): string {
 /** 读旧写新式宽容解析文件浏览模式偏好，未知值回落为树状模式。 */
 export function parseFileBrowseMode(raw: string | null | undefined): FileBrowseMode {
   return raw === 'drilldown' ? 'drilldown' : 'tree'
-}
-
-export function loadFileBrowseMode(): FileBrowseMode {
-  try {
-    return parseFileBrowseMode(window.localStorage.getItem(BROWSE_MODE_STORAGE_KEY))
-  } catch {
-    return 'tree'
-  }
-}
-
-export function saveFileBrowseMode(mode: FileBrowseMode): void {
-  try {
-    window.localStorage.setItem(BROWSE_MODE_STORAGE_KEY, mode)
-  } catch {
-    /* 浏览器隐私模式等受限环境下静默忽略本地偏好写入 */
-  }
 }

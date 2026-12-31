@@ -2,6 +2,7 @@ import * as React from 'react'
 import type { Call } from '../../api/methods.ts'
 import type { GitTarget, RepoStatus } from '../../api/types.ts'
 import { useFileVersion, useGitData, useGitVersion } from '../../hooks/useGitData.ts'
+import type { GitViewMode, ResolvedSpacePreferences, SpaceMemoryPatch } from '../../preferences/index.ts'
 import { EmptyState } from '../../ui/EmptyState.tsx'
 import { ErrorBanner } from '../../ui/ErrorBanner.tsx'
 import { Loading } from '../../ui/Loading.tsx'
@@ -20,11 +21,13 @@ export type GitTabProps = {
   initialTarget?: string
   /** 由 SpacePage 传入的分支快照指纹：分支新增/移除或提交号变化时自动同步目标列表。 */
   targetsHint?: string
+  spacePrefs: ResolvedSpacePreferences
+  onPatchMemory: (patch: SpaceMemoryPatch) => void
   sidebarHeader: React.ReactNode
   banners?: React.ReactNode
 }
 
-type Mode = 'changes' | 'history'
+type Mode = GitViewMode
 
 function formatTargetLabel(item: GitTarget): string {
   const tags: string[] = []
@@ -43,13 +46,25 @@ function resolveCurrentTarget(list: GitTarget[], selected: string): GitTarget | 
  * GitTab 是只读 Git 视图：子仓库选择、分支选择与视图模式切换归入仓库左侧侧边栏，右侧全高展示改动与提交历史。
  */
 export function GitTab(props: GitTabProps): JSX.Element {
-  const { space, repo, repos, onSelectRepo, call, initialTarget, targetsHint = '', sidebarHeader, banners } = props
+  const {
+    space,
+    repo,
+    repos,
+    onSelectRepo,
+    call,
+    initialTarget,
+    targetsHint = '',
+    spacePrefs,
+    onPatchMemory,
+    sidebarHeader,
+    banners,
+  } = props
   const targets = useGitData(
     () => call('gitview.targets', { space, repo }),
     `targets:${space}:${repo ?? ''}:${targetsHint}`,
   )
-  const [target, setTarget] = React.useState(initialTarget ?? '')
-  const [mode, setMode] = React.useState<Mode>('changes')
+  const [target, setTarget] = React.useState(initialTarget || spacePrefs.gitTarget)
+  const mode = spacePrefs.gitMode
   const [selection, setSelection] = React.useState<Selection>({ commit: '', file: '' })
 
   const list = targets.data?.targets ?? []
@@ -92,6 +107,15 @@ export function GitTab(props: GitTabProps): JSX.Element {
   const hasWorktree = activeTarget.checkedOut && Boolean(activeTarget.worktree)
   const effectiveMode: Mode = hasWorktree ? mode : 'history'
 
+  const handleSelectTarget = (name: string): void => {
+    setTarget(name)
+    onPatchMemory({ gitTarget: name })
+  }
+
+  const handleSelectMode = (nextMode: Mode): void => {
+    onPatchMemory({ gitMode: nextMode })
+  }
+
   const sidebarControls = (
     <GitSidebarControls
       repos={repos}
@@ -101,8 +125,8 @@ export function GitTab(props: GitTabProps): JSX.Element {
       current={activeTarget}
       hasWorktree={hasWorktree}
       mode={effectiveMode}
-      onSelectTarget={setTarget}
-      onSelectMode={setMode}
+      onSelectTarget={handleSelectTarget}
+      onSelectMode={handleSelectMode}
     />
   )
 

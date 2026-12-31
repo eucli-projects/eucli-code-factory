@@ -21,6 +21,15 @@ export type AppearanceSettings = {
   updatedAt?: string
 }
 
+/** 桌面端全局默认浏览偏好与单仓库级别独立记忆文档。 */
+export type BrowsePreferencesDoc = {
+  schemaVersion: number
+  dataVersion: number
+  defaults?: unknown
+  spaces?: unknown
+  updatedAt?: string
+}
+
 export type WallpaperWriteResult = {
   ok: boolean
   relPath: string

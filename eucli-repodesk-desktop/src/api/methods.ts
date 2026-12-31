@@ -1,5 +1,6 @@
 import type {
   AppearanceSettings,
+  BrowsePreferencesDoc,
   ConnectionMode,
   ConnectionView,
   WallpaperReadResult,
@@ -37,6 +38,11 @@ export type Methods = {
   'appearance.save': {
     params: { theme?: unknown; wallpaper?: unknown }
     result: AppearanceSettings
+  }
+  'preferences.get': { params: None; result: BrowsePreferencesDoc }
+  'preferences.save': {
+    params: { defaults?: unknown; spaces?: unknown }
+    result: BrowsePreferencesDoc
   }
   'wallpaper.read': { params: { relPath: string }; result: WallpaperReadResult }
   'wallpaper.write': {

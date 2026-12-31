@@ -19,6 +19,7 @@ type Service struct {
 
 	mu           sync.Mutex
 	appearanceMu sync.Mutex
+	prefsMu      sync.Mutex
 	conn         Connection
 	hasFile      bool
 	loaded       bool

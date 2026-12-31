@@ -6,6 +6,19 @@ import { POLL, usePolling } from '../hooks/usePolling.ts'
 import { ConnectionPage } from '../pages/ConnectionPage.tsx'
 import { OverviewPage } from '../pages/OverviewPage.tsx'
 import { SpacePage } from '../pages/SpacePage.tsx'
+import {
+  clearAllSpaceMemories,
+  defaultBrowsePreferences,
+  normalizeBrowsePreferences,
+  readLegacyLocalBrowseMode,
+  resetAllSpaceOverrides,
+  resetSpaceOverrides,
+  updateGlobalDefaults,
+  updateSpaceMemory,
+  type BrowsePreferencesModel,
+  type GlobalSpaceDefaults,
+  type SpaceMemoryPatch,
+} from '../preferences/index.ts'
 import type { DataDirStatus, FwLaunchInfo } from '../shell/shell.ts'
 import { loadLaunchInfo, shell } from '../shell/shell.ts'
 import {
@@ -140,6 +153,14 @@ function Shell(props: { call: Call }): JSX.Element {
   )
   const [appearanceBusy, setAppearanceBusy] = React.useState(false)
 
+  // 全局默认浏览偏好与单仓库独立记忆（持久化于数据目录 preferences.json）。
+  const [browsePrefs, setBrowsePrefs] = React.useState<BrowsePreferencesModel>(() =>
+    defaultBrowsePreferences(),
+  )
+  const browsePrefsRef = React.useRef(browsePrefs)
+  browsePrefsRef.current = browsePrefs
+  const prefsSaveQueueRef = React.useRef<Promise<void>>(Promise.resolve())
+
   const navigate = React.useCallback((next: Route) => setRoute(next), [])
   const navigateRef = React.useRef(navigate)
   navigateRef.current = navigate
@@ -159,13 +180,17 @@ function Shell(props: { call: Call }): JSX.Element {
   React.useEffect(() => {
     let cancelled = false
     void (async () => {
-      const [info, command, appearance] = await Promise.all([
+      const [info, command, appearance, prefsDoc] = await Promise.all([
         loadLaunchInfo(),
         shell.initialCommand().catch(() => null),
         callRef.current('appearance.get', {}).catch(() => null),
+        callRef.current('preferences.get', {}).catch(() => null),
       ])
       if (cancelled) return
       setLaunchInfo(info)
+      const normalizedPrefs = normalizeBrowsePreferences(prefsDoc, readLegacyLocalBrowseMode())
+      browsePrefsRef.current = normalizedPrefs
+      setBrowsePrefs(normalizedPrefs)
       const initial = command ? routeForCommand(command) : undefined
       if (initial) navigateRef.current(initial)
       if (appearance) {
@@ -292,6 +317,55 @@ function Shell(props: { call: Call }): JSX.Element {
     [call, toast],
   )
 
+  const persistBrowsePrefs = React.useCallback(
+    (next: BrowsePreferencesModel, toastMessage?: string): Promise<void> => {
+      browsePrefsRef.current = next
+      setBrowsePrefs(next)
+      const payload = { defaults: next.defaults, spaces: next.spaces }
+      const task = prefsSaveQueueRef.current.then(async () => {
+        try {
+          await call('preferences.save', payload)
+          if (toastMessage) toast.success(toastMessage)
+        } catch (error) {
+          toast.error(error, '保存浏览偏好失败')
+        }
+      })
+      prefsSaveQueueRef.current = task
+      return task
+    },
+    [call, toast],
+  )
+
+  const onUpdateGlobalDefaults = React.useCallback(
+    (patch: Partial<GlobalSpaceDefaults>, toastMessage?: string) =>
+      persistBrowsePrefs(updateGlobalDefaults(browsePrefsRef.current, patch), toastMessage),
+    [persistBrowsePrefs],
+  )
+
+  const onPatchSpaceMemory = React.useCallback(
+    (spaceId: string, patch: SpaceMemoryPatch) => {
+      void persistBrowsePrefs(updateSpaceMemory(browsePrefsRef.current, spaceId, patch))
+    },
+    [persistBrowsePrefs],
+  )
+
+  const onResetSpaceOverrides = React.useCallback(
+    (spaceId: string) => {
+      void persistBrowsePrefs(resetSpaceOverrides(browsePrefsRef.current, spaceId), '已恢复跟随全局默认')
+    },
+    [persistBrowsePrefs],
+  )
+
+  const onResetAllSpaceOverrides = React.useCallback(
+    () => persistBrowsePrefs(resetAllSpaceOverrides(browsePrefsRef.current), '全部仓库已恢复跟随全局默认'),
+    [persistBrowsePrefs],
+  )
+
+  const onClearAllSpaceMemories = React.useCallback(
+    () => persistBrowsePrefs(clearAllSpaceMemories(browsePrefsRef.current), '已清空全部单仓库记忆'),
+    [persistBrowsePrefs],
+  )
+
   const activeThemePreset = resolveColorThemePreview(themeSettings, themeDraft)
   const activeWallpaper = resolveActiveWallpaper(wallpaperSettings)
   const activeWallpaperSrc = useWallpaperSrc(activeWallpaper)
@@ -349,6 +423,12 @@ function Shell(props: { call: Call }): JSX.Element {
               onCommitThemeSettings: commitThemeSettings,
               onPreviewWallpaperSettings: previewWallpaperSettings,
               onCommitWallpaperSettings: commitWallpaperSettings,
+              browsePrefs,
+              onUpdateGlobalDefaults,
+              onPatchSpaceMemory,
+              onResetSpaceOverrides,
+              onResetAllSpaceOverrides,
+              onClearAllSpaceMemories,
             })}
           </main>
         </div>
@@ -377,6 +457,12 @@ function renderRoute(
     onCommitThemeSettings: (next: ColorThemeSettingsModel, toastMessage: string) => Promise<void> | void
     onPreviewWallpaperSettings: (next: WallpaperSettingsModel) => void
     onCommitWallpaperSettings: (next: WallpaperSettingsModel, toastMessage?: string) => Promise<void> | void
+    browsePrefs: BrowsePreferencesModel
+    onUpdateGlobalDefaults: (patch: Partial<GlobalSpaceDefaults>, toastMessage?: string) => Promise<void> | void
+    onPatchSpaceMemory: (spaceId: string, patch: SpaceMemoryPatch) => void
+    onResetSpaceOverrides: (spaceId: string) => void
+    onResetAllSpaceOverrides: () => Promise<void> | void
+    onClearAllSpaceMemories: () => Promise<void> | void
   },
 ): JSX.Element {
   switch (route.page) {
@@ -391,10 +477,14 @@ function renderRoute(
     case 'space':
       return (
         <SpacePage
+          key={route.spaceId}
           spaceId={route.spaceId}
           tab={route.tab}
           initialRepo={route.repo}
           initialTarget={route.target}
+          browsePrefs={ctx.browsePrefs}
+          onPatchSpaceMemory={ctx.onPatchSpaceMemory}
+          onResetSpaceOverrides={ctx.onResetSpaceOverrides}
           onTabChange={(tab, target, repo) =>
             ctx.navigate({ page: 'space', spaceId: route.spaceId, tab, repo, target })
           }
@@ -417,6 +507,10 @@ function renderRoute(
           onCommitThemeSettings={ctx.onCommitThemeSettings}
           onPreviewWallpaperSettings={ctx.onPreviewWallpaperSettings}
           onCommitWallpaperSettings={ctx.onCommitWallpaperSettings}
+          browsePrefs={ctx.browsePrefs}
+          onUpdateGlobalDefaults={ctx.onUpdateGlobalDefaults}
+          onResetAllSpaceOverrides={ctx.onResetAllSpaceOverrides}
+          onClearAllSpaceMemories={ctx.onClearAllSpaceMemories}
         />
       )
   }
