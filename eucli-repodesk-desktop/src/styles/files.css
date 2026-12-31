@@ -224,32 +224,21 @@
   font-size: 11px;
 }
 
-.cc-files-tree__glyph {
+.cc-file-icon {
   flex: none;
-  width: 19px;
-  height: 19px;
-  line-height: 19px;
-  border-radius: 6px;
-  text-align: center;
-  font-family: var(--cc-font-mono);
-  font-size: 10px;
-  font-weight: 700;
+  display: block;
+  object-fit: contain;
+  user-select: none;
 }
 
-.cc-files-tree__glyph--dir {
-  background: var(--cc-accent-soft);
-  color: var(--cc-accent);
+.cc-files-tree__icon {
+  width: 17px;
+  height: 17px;
 }
 
-.cc-files-tree__glyph--file {
-  background: var(--cc-surface-muted);
-  color: var(--cc-text-muted);
-}
-
-.cc-files-tree__glyph--symlink,
-.cc-files-tree__glyph--submodule {
-  background: var(--cc-secondary-soft);
-  color: var(--cc-secondary);
+.cc-files-preview__icon {
+  width: 18px;
+  height: 18px;
 }
 
 .cc-files-tree__name {

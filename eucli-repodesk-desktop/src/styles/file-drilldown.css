@@ -253,18 +253,8 @@
 
 .cc-drilldown-row__icon {
   flex: none;
-}
-
-.cc-drilldown-row__icon--dir {
-  color: var(--cc-accent);
-}
-
-.cc-drilldown-row__icon--file {
-  color: var(--cc-text-muted);
-}
-
-.cc-drilldown-row--active .cc-drilldown-row__icon--file {
-  color: var(--cc-accent);
+  width: 17px;
+  height: 17px;
 }
 
 .cc-drilldown-row__name {

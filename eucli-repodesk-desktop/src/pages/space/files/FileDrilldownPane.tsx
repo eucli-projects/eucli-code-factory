@@ -8,10 +8,9 @@ import {
   IconArrowRight,
   IconChevronDown,
   IconChevronRight,
-  IconFile,
-  IconFolder,
 } from '../../../ui/Icons.tsx'
 import { Loading } from '../../../ui/Loading.tsx'
+import { FileEntryIcon } from './FileEntryIcon.tsx'
 import type { DrilldownNavState } from './fileDrilldownModel.ts'
 import { currentDirLabel, drilldownTrail } from './fileDrilldownModel.ts'
 import { formatBytes } from './fileTreeModel.ts'
@@ -159,7 +158,13 @@ function DrilldownNavBar(props: {
                     if (!item.isCurrent) onNavigateDir(item.path)
                   }}
                 >
-                  <IconFolder size={15} className="cc-drilldown-menu__icon" />
+                  <FileEntryIcon
+                    name={item.path ? item.label : ''}
+                    kind="dir"
+                    expanded={item.isCurrent}
+                    size={16}
+                    className="cc-drilldown-menu__icon"
+                  />
                   <span className="cc-drilldown-menu__label">{item.label}</span>
                 </button>
               ))}
@@ -279,11 +284,12 @@ function DrilldownRow(props: {
         title={entry.path}
         onClick={() => (isDir ? onNavigateDir(entry.path) : onSelectFile(entry))}
       >
-        {isDir ? (
-          <IconFolder size={16} className="cc-drilldown-row__icon cc-drilldown-row__icon--dir" />
-        ) : (
-          <IconFile size={15} className="cc-drilldown-row__icon cc-drilldown-row__icon--file" />
-        )}
+        <FileEntryIcon
+          name={entry.name}
+          kind={entry.kind}
+          size={17}
+          className="cc-drilldown-row__icon"
+        />
         <span className="cc-drilldown-row__name">{entry.name}</span>
         {entry.ignored ? <span className="cc-files-tree__tag">忽略</span> : null}
         {entry.kind === 'symlink' ? <span className="cc-files-tree__tag">链接</span> : null}
