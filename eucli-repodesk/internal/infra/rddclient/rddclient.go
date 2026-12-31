@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"eucli-repodesk/internal/api"
 )
@@ -46,9 +47,17 @@ func ValidateServer(server string) error {
 	return nil
 }
 
-// MaskKey 打码显示 Key：不超过 4 个字符时全部打成 *；否则保留前 4 个字符，后接 8 个 *。
+// MaskKey 打码显示 Key：非合法 UTF-8 时全量打码（避免 U+FFFD 字节偶然回显原始前缀）；
+// 合法 UTF-8 且不超过 4 个字符时全部打成 *；否则保留前 4 个字符，后接 8 个 *。
 // 按 Unicode 码点截取，Key 含中文或 Emoji 时也不会截断在半个字符上。
 func MaskKey(key string) string {
+	if !utf8.ValidString(key) {
+		n := len(key)
+		if n > 8 {
+			n = 8
+		}
+		return strings.Repeat("*", n)
+	}
 	runes := []rune(key)
 	if len(runes) <= 4 {
 		return strings.Repeat("*", len(runes))
