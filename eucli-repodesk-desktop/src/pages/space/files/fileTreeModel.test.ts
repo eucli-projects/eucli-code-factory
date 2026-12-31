@@ -4,6 +4,7 @@ import type { FileEntry, Status } from '../../../api/types.ts'
 import {
   branchFilesViewable,
   breadcrumbSegments,
+  buildFileViewSelectSections,
   buildViewOptions,
   decodeViewChoice,
   encodeViewChoice,
@@ -137,4 +138,47 @@ void test('breadcrumbSegments、formatBytes 与 splitTextLines 处理边界值',
   assert.deepEqual(splitTextLines(''), [])
   assert.deepEqual(splitTextLines('a\r\nb\n'), ['a', 'b'])
   assert.deepEqual(splitTextLines('single'), ['single'])
+})
+
+void test('buildFileViewSelectSections 在多仓库下按子仓库分段并生成状态徽标', () => {
+  const status: Status = {
+    id: 'sp1',
+    root: 'E:/ws',
+    kind: 'multi-repo',
+    repos: [
+      {
+        id: 'app',
+        name: 'app',
+        root: 'E:/ws/app',
+        mainBranch: 'main',
+        branches: [
+          { name: 'main', main: true, checkedOut: true, worktree: 'E:/ws/app', head: 'aaaa' },
+          { name: 'old', main: false, checkedOut: false, head: 'bbbb' },
+        ],
+        problems: [],
+      },
+      {
+        id: 'docs',
+        name: 'docs',
+        root: 'E:/ws/docs',
+        mainBranch: 'main',
+        branches: [{ name: 'main', main: true, checkedOut: true, worktree: 'E:/ws/docs', head: 'cccc' }],
+        problems: [],
+      },
+    ],
+    repoRoot: 'E:/ws/app',
+    mainBranch: 'main',
+    branches: [],
+    problems: [],
+  }
+  const sections = buildFileViewSelectSections(buildViewOptions(status), '目录根目录', true)
+  assert.equal(sections.length, 3)
+  assert.equal(sections[0].label, undefined)
+  assert.equal(sections[0].options[0].label, '目录根目录')
+  assert.equal(sections[1].label, 'app')
+  assert.deepEqual(
+    sections[1].options.map(item => item.label),
+    ['main', 'old'],
+  )
+  assert.equal(sections[2].label, 'docs')
 })

@@ -212,13 +212,9 @@ export async function verifyBrowsePreferencesStep({ page, baseUrl, state, report
     timeoutMs: 30_000,
     label: '切入 Git 标签校验三种 Diff 布局与自动折行',
   })
-  await page.setSelectValue('select[aria-label="选择子仓库"]', state.primaryRepoId)
-  await page.waitForFunction(
-    `[...document.querySelectorAll('.cc-git__picker select:not([aria-label="选择子仓库"]) option')].some(o => o.value === ${JSON.stringify(state.branch)})`,
-    { timeoutMs: 30_000, label: '切换至主子仓库准备打开未提交改动 Diff' },
-  )
-  await page.setSelectValue('.cc-git__picker select:not([aria-label="选择子仓库"])', state.branch)
-  await page.clickByText('.cc-git-tab__bar .cc-segmented__item', '未提交改动')
+  await page.chooseSelectOption('.cc-select__trigger[aria-label="选择子仓库"]', state.primaryRepoId)
+  await page.chooseSelectOption('.cc-select__trigger[aria-label="选择分支"]', state.branch)
+  await page.clickByText('.cc-git__side-controls .cc-segmented__item', '未提交改动')
   await page.waitForFunction(
     '[...document.querySelectorAll(".cc-git-history__file")].some(node => node.textContent.includes("dirty/modify-unstaged.txt"))',
     { timeoutMs: 30_000, label: '未暂存文件行就绪' },
@@ -337,7 +333,10 @@ export async function verifyBrowsePreferencesStep({ page, baseUrl, state, report
     'Boolean(document.querySelector(".cc-files-tab"))',
     { timeoutMs: 15_000, label: '切回文件页签验证折行状态联动' },
   )
-  await page.setSelectValue('.cc-files-bar__picker select', `target:${state.primaryRepoId}\u0000${state.branch}`)
+  await page.chooseSelectOption(
+    '.cc-files-bar__picker .cc-select__trigger',
+    `target:${state.primaryRepoId}\u0000${state.branch}`,
+  )
   await page.waitForFunction(
     '[...document.querySelectorAll(".cc-files-tree__name, .cc-drilldown-row__name")].some(node => node.textContent === "notes")',
     { timeoutMs: 20_000, label: '文件目录列出 notes' },

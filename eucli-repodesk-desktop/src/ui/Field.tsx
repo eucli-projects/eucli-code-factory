@@ -34,28 +34,3 @@ export function TextField(props: TextFieldProps): JSX.Element {
     </FieldShell>
   )
 }
-
-export type SelectOption = { value: string; label: string }
-
-export type SelectFieldProps = Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'id' | 'children'> & {
-  id: string
-  label: string
-  help?: React.ReactNode
-  options: SelectOption[]
-}
-
-/** SelectField 是标签 + 下拉选择 + 可选帮助文字。 */
-export function SelectField(props: SelectFieldProps): JSX.Element {
-  const { id, label, help, options, ...rest } = props
-  return (
-    <FieldShell label={label} htmlFor={id} help={help}>
-      <select {...rest} id={id} className="cc-field__input">
-        {options.map(option => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    </FieldShell>
-  )
-}

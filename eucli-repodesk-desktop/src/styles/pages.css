@@ -134,49 +134,6 @@
   gap: 8px;
 }
 
-/* 表格（分支/工作树表）：柔和卡片承载，无硬网格线条 */
-.cc-table {
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
-  font-size: 13px;
-  border-radius: var(--cc-radius-lg);
-  background: var(--cc-surface);
-  box-shadow: var(--cc-card-shadow);
-  overflow: hidden;
-}
-
-.cc-shell[data-wallpaper-active="true"] .cc-table {
-  background: color-mix(in srgb, var(--cc-surface) 86%, transparent);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-}
-
-.cc-table th {
-  padding: 0 14px;
-  height: 38px;
-  background: var(--cc-surface-muted);
-  color: var(--cc-text-muted);
-  font-size: 12px;
-  font-weight: 700;
-  text-align: left;
-  border-bottom: 1px solid var(--cc-border);
-}
-
-.cc-table td {
-  padding: 8px 14px;
-  height: 44px;
-  border-bottom: 1px solid var(--cc-border);
-}
-
-.cc-table tbody tr {
-  transition: background-color 140ms var(--cc-ease);
-}
-
-.cc-table tbody tr:hover {
-  background: var(--cc-hover-bg);
-}
-
 /* 页头与工具栏 */
 .cc-page__header {
   display: flex;
@@ -693,12 +650,6 @@
   flex-direction: column;
 }
 
-.cc-space-branches {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-}
-
 .cc-problems {
   display: flex;
   flex-direction: column;
@@ -716,21 +667,6 @@
 .cc-problems__list {
   margin: 0;
   padding-left: 18px;
-}
-
-.cc-branch__name {
-  font-weight: 700;
-}
-
-.cc-branch__path {
-  color: var(--cc-text-muted);
-  font-size: 12px;
-}
-
-.cc-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
 }
 
 /* 对话框内表单 */

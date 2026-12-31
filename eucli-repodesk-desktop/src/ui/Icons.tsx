@@ -196,3 +196,73 @@ export function IconFile({ size = 15, className }: IconProps): JSX.Element {
     </svg>
   )
 }
+
+export function IconCheck({ size = 14, className }: IconProps): JSX.Element {
+  return (
+    <svg className={className} aria-hidden="true" viewBox="0 0 16 16" width={size} height={size} fill="none">
+      <path
+        d="M3.4 8.4 6.5 11.4 12.7 4.8"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+export function IconGitBranch({ size = 14, className }: IconProps): JSX.Element {
+  return (
+    <svg className={className} aria-hidden="true" viewBox="0 0 16 16" width={size} height={size} fill="none">
+      <circle cx="5" cy="3.8" r="1.75" stroke="currentColor" strokeWidth="1.4" />
+      <circle cx="5" cy="12.2" r="1.75" stroke="currentColor" strokeWidth="1.4" />
+      <circle cx="11.2" cy="5.2" r="1.75" stroke="currentColor" strokeWidth="1.4" />
+      <path
+        d="M5 5.6v4.8M11.2 7c0 2.1-1.6 3.1-4.1 3.1H5"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+export function IconRepo({ size = 14, className }: IconProps): JSX.Element {
+  return (
+    <svg className={className} aria-hidden="true" viewBox="0 0 16 16" width={size} height={size} fill="none">
+      <path
+        d="M3.3 3.2A1.7 1.7 0 0 1 5 1.5h7.2a.8.8 0 0 1 .8.8v10.2a.8.8 0 0 1-.8.8H5a1.7 1.7 0 0 0-1.7 1.2V3.2Z"
+        stroke="currentColor"
+        strokeWidth="1.35"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M3.3 12.8A1.7 1.7 0 0 1 5 11.1h8"
+        stroke="currentColor"
+        strokeWidth="1.35"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
+}
+
+export function IconLayers({ size = 14, className }: IconProps): JSX.Element {
+  return (
+    <svg className={className} aria-hidden="true" viewBox="0 0 16 16" width={size} height={size} fill="none">
+      <path
+        d="M8 2.4 2.3 5.5 8 8.6l5.7-3.1L8 2.4Z"
+        stroke="currentColor"
+        strokeWidth="1.35"
+        strokeLinejoin="round"
+      />
+      <path
+        d="m2.3 8.4 5.7 3.1 5.7-3.1M2.3 11.1 8 14.2l5.7-3.1"
+        stroke="currentColor"
+        strokeWidth="1.35"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}

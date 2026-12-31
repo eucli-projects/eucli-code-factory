@@ -77,7 +77,6 @@ const COVERAGE = [
   { id: 'dialog.open', page: 'overview' },
   { id: 'dialog.close', page: 'overview' },
   { id: 'page.space', page: 'space' },
-  { id: 'space.branches', page: 'space' },
   { id: 'space.git', page: 'space' },
   { id: 'space.files', page: 'space' },
   { id: 'git.branch', page: 'space' },
@@ -103,7 +102,7 @@ function readStateExpression(maskedKey) {
       registerButton: Array.from(document.querySelectorAll('.cc-content button')).some(node => node.textContent.includes('登记仓库')),
       tabs,
       activeTab: text('.cc-tabs__tab--active'),
-      gitSelect: Boolean(document.querySelector('.cc-git__picker select')),
+      gitSelect: Boolean(document.querySelector('.cc-git__side-controls .cc-select__trigger[aria-label="选择分支"]')),
       gitMode: segmented('查看内容') > 0,
       gitHasChangesOption: Array.from(document.querySelectorAll('.cc-segmented[aria-label="查看内容"] .cc-segmented__item')).some(node => node.textContent.includes('未提交改动')),
       gitHistoryItems: document.querySelectorAll('.cc-git-history__item').length,
@@ -164,24 +163,14 @@ const ACTIONS = [
     available: state => state.hasCard && state.tabs.length === 0,
     run: async (page, context) => {
       await page.clickByText('.cc-card', context.spaceName)
-      await waitFor(page, `document.querySelectorAll('.cc-tabs__tab').length === 3`, '仓库详情页')
-    },
-  },
-  {
-    id: 'tab-branches',
-    coverage: 'space.branches',
-    page: 'space',
-    available: state => state.tabs.length === 3,
-    run: async page => {
-      await page.clickByText('.cc-tabs__tab', '分支')
-      await waitFor(page, `document.querySelector('.cc-tabs__tab--active')?.textContent?.includes('分支')`, '分支页签')
+      await waitFor(page, `document.querySelectorAll('.cc-tabs__tab').length === 2`, '仓库详情页')
     },
   },
   {
     id: 'tab-git',
     coverage: 'space.git',
     page: 'space',
-    available: state => state.tabs.length === 3,
+    available: state => state.tabs.length === 2,
     run: async page => {
       await page.clickByText('.cc-tabs__tab', 'Git')
       await waitFor(page, `document.querySelector('.cc-tabs__tab--active')?.textContent?.includes('Git')`, 'Git 页签')
@@ -192,7 +181,7 @@ const ACTIONS = [
     id: 'tab-files',
     coverage: 'space.files',
     page: 'space',
-    available: state => state.tabs.length === 3,
+    available: state => state.tabs.length === 2,
     run: async page => {
       await page.clickByText('.cc-tabs__tab', '文件')
       await waitFor(page, `document.querySelector('.cc-tabs__tab--active')?.textContent?.includes('文件')`, '文件页签')
@@ -205,21 +194,13 @@ const ACTIONS = [
     page: 'space',
     available: state => state.activeTab.includes('Git') && state.gitSelect && !state.dialog,
     run: async (page, context) => {
-      const hasRepoPicker = await page.evaluate(`Boolean(document.querySelector('select[aria-label="选择子仓库"]'))`)
-      if (hasRepoPicker && context.primaryRepoId) {
-        await page.setSelectValue('select[aria-label="选择子仓库"]', context.primaryRepoId)
-        await waitFor(
-          page,
-          `[...document.querySelectorAll('.cc-git__picker select:not([aria-label="选择子仓库"]) option')].some(o => o.value === ${JSON.stringify(context.branch)})`,
-          `子仓库 ${context.primaryRepoId} 分支列表就绪`,
-        )
-      }
-      await page.setSelectValue('.cc-git__picker select:not([aria-label="选择子仓库"])', context.branch)
-      await waitFor(
-        page,
-        `document.querySelector('.cc-git__picker select:not([aria-label="选择子仓库"])')?.value === ${JSON.stringify(context.branch)}`,
-        `Git 目标切换为 ${context.branch}`,
+      const hasRepoPicker = await page.evaluate(
+        `Boolean(document.querySelector('.cc-select__trigger[aria-label="选择子仓库"]'))`,
       )
+      if (hasRepoPicker && context.primaryRepoId) {
+        await page.chooseSelectOption('.cc-select__trigger[aria-label="选择子仓库"]', context.primaryRepoId)
+      }
+      await page.chooseSelectOption('.cc-select__trigger[aria-label="选择分支"]', context.branch)
     },
   },
   {
@@ -294,13 +275,12 @@ async function readState(page, maskedKey) {
 }
 
 function currentPage(state) {
-  if (state.tabs.length === 3) return 'space'
+  if (state.tabs.length === 2) return 'space'
   if (state.title === '连接设置') return 'connection'
   return 'overview'
 }
 
 const PREREQUISITES = {
-  'space.branches': ['tab-branches'],
   'space.git': ['tab-git'],
   'space.files': ['tab-files'],
   'git.branch': ['tab-git'],
@@ -368,7 +348,7 @@ async function verify() {
   if (!stack) throw new Error(`缺少托管状态文件：${ctx.stateFile}`)
   const { profile } = readServiceProfile(path.join(requiredEnv('EUCLI_INST_DATA_DIR'), 'server'))
   const maskedKey = `${profile.key.slice(0, 4)}${'*'.repeat(8)}`
-  const context = { maskedKey, branch: stack.branch, spaceName: stack.spaceName }
+  const context = { maskedKey, branch: stack.branch, spaceName: stack.spaceName, primaryRepoId: stack.primaryRepoId }
   const baseUrl = `http://127.0.0.1:${ctx.webPort}`
   const random = createRandom(options.seed)
   const visited = new Set()

@@ -368,24 +368,20 @@ async function verifyConsole(ctx, reporter, state, fixture) {
 
     await page.clickByText('.cc-card', spaceName)
     await page.waitForFunction(
-      'document.querySelectorAll(".cc-tabs__tab").length === 3',
-      { timeoutMs: 30_000, label: '空间页签加载完成' },
+      'document.querySelectorAll(".cc-tabs__tab").length === 2',
+      { timeoutMs: 30_000, label: '空间页签加载完成（文件与 Git）' },
     )
-    await page.clickByText('.cc-tabs__tab', '分支')
-    await page.waitForFunction(
-      `Boolean(document.querySelector('.cc-table'))`,
-      { timeoutMs: 30_000, label: '分支表加载完成' },
-    )
-
-    const branchTable = await page.textContent('.cc-table')
-    for (const branch of serverState.branches) assert.ok(branchTable.includes(branch.name), `分支表缺少 ${branch.name}`)
-    assert.ok(branchTable.includes(serverState.uncheckedOutBranch), '分支表应列出未检出分支')
 
     const dirty = fixture.marker.dirtyWorktree
     assert.ok(dirty, 'showcase 必须包含 dirtyWorktree')
     await page.clickByText('.cc-tabs__tab', 'Git')
     await page.waitForFunction('Boolean(document.querySelector(".cc-git-tab"))', { timeoutMs: 30_000, label: 'Git 标签页' })
-    await page.setSelectValue('.cc-git__picker select', dirty.branch)
+    const branchOptions = await page.inspectSelectPopover('.cc-select__trigger[aria-label="选择分支"]')
+    for (const branch of serverState.branches) {
+      assert.ok(branchOptions.values.includes(branch.name), `分支下拉缺少 ${branch.name}`)
+    }
+    assert.ok(branchOptions.values.includes(serverState.uncheckedOutBranch), '分支下拉应列出未检出分支')
+    await page.chooseSelectOption('.cc-select__trigger[aria-label="选择分支"]', dirty.branch)
     await page.waitForFunction(
       'document.querySelector(".cc-git-changes__title")?.textContent?.includes("已暂存")',
       { timeoutMs: 30_000, label: '已暂存分组' },

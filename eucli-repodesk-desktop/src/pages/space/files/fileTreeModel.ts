@@ -1,5 +1,6 @@
 import type { BranchStatus, FileEntry, FileScope, FileSourceKind, RepoStatus, Status } from '../../../api/types.ts'
 import { spaceRootLabel } from '../../../format.ts'
+import type { SelectOption, SelectOptionBadge, SelectSection } from '../../../ui/selectModel.ts'
 
 export type FileViewChoice = {
   scope: FileScope
@@ -17,6 +18,8 @@ export type FileViewOption = {
   source: FileSourceKind
   viewable: boolean
   disabledReason?: string
+  main?: boolean
+  detached?: boolean
 }
 
 export type DirectoryState = {
@@ -125,10 +128,61 @@ export function buildViewOptions(status: Status | undefined): FileViewOption[] {
         source,
         viewable: check.viewable,
         disabledReason: check.reason,
+        main: branch.main,
+        detached: branch.detached,
       })
     }
   }
   return options
+}
+
+/** 把文件视图选项列表转换为自定义下拉的分段结构（多仓库时按子仓库分组，附柔和状态徽标）。 */
+export function buildFileViewSelectSections(
+  options: readonly FileViewOption[],
+  rootLabel: string,
+  multiRepo: boolean,
+): SelectSection[] {
+  const toSelectOption = (option: FileViewOption): SelectOption => {
+    const badges: SelectOptionBadge[] = []
+    if (option.scope === 'space') {
+      badges.push({ text: '磁盘实时', tone: 'accent' })
+      return { value: option.value, label: rootLabel, badges, title: option.label }
+    }
+    if (option.main) badges.push({ text: '主分支', tone: 'accent' })
+    if (option.detached) badges.push({ text: '分离头指针', tone: 'warn' })
+    badges.push({
+      text: option.source === 'disk' ? '磁盘实时' : 'Git 快照',
+      tone: option.source === 'disk' ? 'neutral' : 'neutral',
+    })
+    if (!option.viewable) badges.push({ text: '不可查看', tone: 'danger' })
+    return {
+      value: option.value,
+      label: option.target,
+      badges,
+      title: option.disabledReason ? `${option.label} · ${option.disabledReason}` : option.label,
+    }
+  }
+
+  if (!multiRepo) {
+    return [{ id: 'views', options: options.map(toSelectOption) }]
+  }
+
+  const sections: SelectSection[] = []
+  const rootOptions = options.filter(option => option.scope === 'space').map(toSelectOption)
+  if (rootOptions.length > 0) sections.push({ id: 'space-root', options: rootOptions })
+
+  const byRepo = new Map<string, { id: string; label: string; options: SelectOption[] }>()
+  for (const option of options) {
+    if (option.scope !== 'target') continue
+    let group = byRepo.get(option.repo)
+    if (!group) {
+      group = { id: option.repo, label: option.repoName ?? option.repo, options: [] }
+      byRepo.set(option.repo, group)
+      sections.push(group)
+    }
+    group.options.push(toSelectOption(option))
+  }
+  return sections
 }
 
 /** 解析当前生效的视图选项；若选中的目标已消失则回退到根目录。 */

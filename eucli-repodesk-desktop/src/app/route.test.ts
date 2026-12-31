@@ -13,7 +13,7 @@ void test('routeForCommand 对未知命令与空命令返回 undefined', () => {
   assert.equal(routeForCommand(''), undefined)
 })
 
-void test('SPACE_TABS 按文件、Git、分支顺序排列且默认停在文件', () => {
-  assert.deepEqual([...SPACE_TABS], ['files', 'git', 'branches'])
+void test('SPACE_TABS 仅保留文件与 Git 两项且默认停在文件', () => {
+  assert.deepEqual([...SPACE_TABS], ['files', 'git'])
   assert.equal(DEFAULT_SPACE_TAB, 'files')
 })
