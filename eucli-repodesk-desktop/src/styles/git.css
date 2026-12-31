@@ -267,7 +267,9 @@
 .cc-git-commit-detail {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
 }
 
 .cc-git-commit-detail__head {
@@ -316,22 +318,112 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  flex: 1;
+  min-height: 0;
 }
 
 .cc-git-filelist-body {
   display: flex;
   flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+}
+
+/* Diff 顶部控制条：左侧显示文件身份与增删计数，右侧承载「行内统一 / 上下分栏 / 左右分栏」与自动折行开关 */
+.cc-git-diff-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-surface);
+  box-shadow: var(--cc-card-shadow);
+  flex: none;
+}
+
+.cc-shell[data-wallpaper-active="true"] .cc-git-diff-toolbar {
+  background: color-mix(in srgb, var(--cc-surface) 88%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.cc-git-diff-toolbar__file {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.cc-git-diff-toolbar__controls {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+  flex: none;
+}
+
+.cc-git-diff-toolbar__controls .cc-segmented__item {
+  padding: 4px 10px;
+  font-size: 12px;
 }
 
 .cc-git-codeview {
-  height: calc(100vh - 230px);
-  min-height: 320px;
+  flex: 1;
+  min-height: 260px;
   border: 1px solid var(--cc-border);
   border-radius: var(--cc-radius-lg);
   background: var(--cc-surface);
   box-shadow: var(--cc-card-shadow);
   overflow: auto;
+}
+
+/* 上下分栏模式：上旧下新双面板各占一半高度，各自独立滚动且零外框硬线 */
+.cc-git-stacked {
+  display: grid;
+  grid-template-rows: minmax(160px, 1fr) minmax(160px, 1fr);
+  gap: 10px;
+  flex: 1;
+  min-height: 360px;
+}
+
+.cc-git-stacked__pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-surface);
+  box-shadow: var(--cc-card-shadow);
+  overflow: hidden;
+}
+
+.cc-git-stacked__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.cc-git-stacked__head--old {
+  background: var(--cc-danger-soft);
+  color: var(--cc-danger);
+}
+
+.cc-git-stacked__head--new {
+  background: var(--cc-success-soft);
+  color: var(--cc-success);
+}
+
+.cc-git-codeview--stacked {
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .cc-git-codeview [data-file-header],

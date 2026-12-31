@@ -7,6 +7,7 @@ import { useWindowActive } from '../../../shell/useWindowActive.ts'
 import { EmptyState } from '../../../ui/EmptyState.tsx'
 import { ErrorBanner } from '../../../ui/ErrorBanner.tsx'
 import { FileDiffList } from './DiffFile.tsx'
+import type { DiffLayoutMode } from './diffLayoutModel.ts'
 import { KindBadge } from './KindBadge.tsx'
 import { useFileContents } from './FileDiffView.tsx'
 
@@ -17,6 +18,10 @@ export type ChangesPanelProps = {
   target: string
   head: string
   version: number
+  diffLayout: DiffLayoutMode
+  wordWrap: boolean
+  onChangeDiffLayout: (layout: DiffLayoutMode) => void
+  onToggleWordWrap: (wrap: boolean) => void
 }
 
 /**
@@ -26,7 +31,18 @@ export type ChangesPanelProps = {
  * 已暂存是 HEAD 到暂存区，未暂存是暂存区到工作树。
  */
 export function ChangesPanel(props: ChangesPanelProps): JSX.Element {
-  const { space, repo, call, target, head, version } = props
+  const {
+    space,
+    repo,
+    call,
+    target,
+    head,
+    version,
+    diffLayout,
+    wordWrap,
+    onChangeDiffLayout,
+    onToggleWordWrap,
+  } = props
   // 工作区里的文件改动不动 .git，服务器不会主动通知，所以在看的时候自己定期问一次。
   // 没人看这个页签就不发请求；窗口不在前台也停。
   const active = useWindowActive()
@@ -83,6 +99,10 @@ export function ChangesPanel(props: ChangesPanelProps): JSX.Element {
             kind={chosen.kind}
             change={chosen.change}
             refreshKey={`${version}:${tick}:${chosen.change.stats?.added ?? ''}:${chosen.change.stats?.removed ?? ''}`}
+            diffLayout={diffLayout}
+            wordWrap={wordWrap}
+            onChangeDiffLayout={onChangeDiffLayout}
+            onToggleWordWrap={onToggleWordWrap}
           />
         ) : (
           <p className="cc-muted">左侧选一个文件，这里显示它的改动。</p>
@@ -160,8 +180,23 @@ function SingleChange(props: {
   kind: 'staged' | 'unstaged'
   change: GitFileChange
   refreshKey: string
+  diffLayout: DiffLayoutMode
+  wordWrap: boolean
+  onChangeDiffLayout: (layout: DiffLayoutMode) => void
+  onToggleWordWrap: (wrap: boolean) => void
 }): JSX.Element {
-  const { space, repo, target, kind, change, refreshKey } = props
+  const {
+    space,
+    repo,
+    target,
+    kind,
+    change,
+    refreshKey,
+    diffLayout,
+    wordWrap,
+    onChangeDiffLayout,
+    onToggleWordWrap,
+  } = props
   const { path, oldPath, kind: changeKind, binary, stats } = change
   const added = stats?.added
   const removed = stats?.removed
@@ -179,5 +214,15 @@ function SingleChange(props: {
     [path, oldPath, changeKind, binary, added, removed],
   )
   const contents = useFileContents(space, repo, kind, target, '', files, refreshKey)
-  return <FileDiffList changes={files} contents={contents.entries} loading={contents.loading} />
+  return (
+    <FileDiffList
+      changes={files}
+      contents={contents.entries}
+      loading={contents.loading}
+      diffLayout={diffLayout}
+      wordWrap={wordWrap}
+      onChangeDiffLayout={onChangeDiffLayout}
+      onToggleWordWrap={onToggleWordWrap}
+    />
+  )
 }

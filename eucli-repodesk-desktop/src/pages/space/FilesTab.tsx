@@ -81,6 +81,7 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
 
   const includeIgnored = spacePrefs.includeIgnored
   const browseMode = spacePrefs.browseMode
+  const wordWrap = spacePrefs.wordWrap
 
   const [choice, setChoice] = React.useState<FileViewChoice>(() =>
     resolveInitialViewChoice(initialRepo, initialTarget, spacePrefs.fileViewChoice),
@@ -463,6 +464,8 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
                 isDirty={editor.isDirty}
                 diskChanged={editor.diskChanged}
                 saving={editor.saving}
+                wordWrap={wordWrap}
+                onToggleWordWrap={wrap => onPatchMemory({ wordWrap: wrap })}
                 onRetry={preview.refresh}
                 onCopy={handleCopy}
                 onDraftChange={editor.handleDraftChange}
@@ -479,6 +482,7 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
             myContent={editor.conflict.myContent}
             conflict={editor.conflict.conflict}
             resolving={editor.saving}
+            wordWrap={wordWrap}
             onUseDisk={editor.handleUseDisk}
             onKeepMine={editor.handleKeepMine}
             onCancel={editor.handleCancelConflict}

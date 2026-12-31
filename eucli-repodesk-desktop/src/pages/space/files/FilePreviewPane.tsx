@@ -20,6 +20,8 @@ export type FilePreviewPaneProps = {
   isDirty: boolean
   diskChanged: boolean
   saving: boolean
+  wordWrap: boolean
+  onToggleWordWrap: (wrap: boolean) => void
   onRetry: () => void
   onCopy: (text: string, label: string) => void
   onDraftChange: (nextText: string) => void
@@ -67,6 +69,8 @@ export function FilePreviewPane(props: FilePreviewPaneProps): JSX.Element {
     isDirty,
     diskChanged,
     saving,
+    wordWrap,
+    onToggleWordWrap,
     onRetry,
     onCopy,
     onDraftChange,
@@ -108,6 +112,8 @@ export function FilePreviewPane(props: FilePreviewPaneProps): JSX.Element {
           isDirty={isDirty}
           diskChanged={diskChanged}
           saving={saving}
+          wordWrap={wordWrap}
+          onToggleWordWrap={onToggleWordWrap}
           onCopy={onCopy}
           onSave={onSave}
           onDiscard={onDiscard}
@@ -115,9 +121,15 @@ export function FilePreviewPane(props: FilePreviewPaneProps): JSX.Element {
       </header>
       <div className="cc-files-preview__body">
         {showEditor ? (
-          <CodeEditor value={editorText} disabled={saving} onChange={onDraftChange} onSave={onSave} />
+          <CodeEditor
+            value={editorText}
+            wordWrap={wordWrap}
+            disabled={saving}
+            onChange={onDraftChange}
+            onSave={onSave}
+          />
         ) : preview ? (
-          <ReadOnlyPreviewBody preview={preview} lines={lines} onCopy={onCopy} />
+          <ReadOnlyPreviewBody preview={preview} lines={lines} wordWrap={wordWrap} onCopy={onCopy} />
         ) : null}
       </div>
     </article>
@@ -166,11 +178,25 @@ function PreviewActions(props: {
   isDirty: boolean
   diskChanged: boolean
   saving: boolean
+  wordWrap: boolean
+  onToggleWordWrap: (wrap: boolean) => void
   onCopy: (text: string, label: string) => void
   onSave: () => void
   onDiscard: () => void
 }): JSX.Element {
-  const { path, isText, textValue, isDirty, diskChanged, saving, onCopy, onSave, onDiscard } = props
+  const {
+    path,
+    isText,
+    textValue,
+    isDirty,
+    diskChanged,
+    saving,
+    wordWrap,
+    onToggleWordWrap,
+    onCopy,
+    onSave,
+    onDiscard,
+  } = props
   return (
     <div className="cc-files-preview__actions">
       {isDirty ? (
@@ -182,6 +208,17 @@ function PreviewActions(props: {
             {saving ? '正在保存…' : diskChanged ? '保存并对比' : '保存'}
           </Button>
         </>
+      ) : null}
+      {isText ? (
+        <button
+          type="button"
+          className={`cc-wrap-toggle${wordWrap ? ' cc-wrap-toggle--active' : ''}`}
+          aria-pressed={wordWrap}
+          title={wordWrap ? '当前已开启自动折行（保持原行号），点击关闭' : '点击开启自动折行（保持原行号）'}
+          onClick={() => onToggleWordWrap(!wordWrap)}
+        >
+          自动折行
+        </button>
       ) : null}
       <Button variant="secondary" onClick={() => onCopy(path, '路径')}>
         复制路径
@@ -198,9 +235,10 @@ function PreviewActions(props: {
 function ReadOnlyPreviewBody(props: {
   preview: FilePreview
   lines: string[]
+  wordWrap: boolean
   onCopy: (text: string, label: string) => void
 }): JSX.Element {
-  const { preview, lines, onCopy } = props
+  const { preview, lines, wordWrap, onCopy } = props
 
   if (preview.entryKind === 'missing') {
     return <EmptyState title="文件已不存在" detail="该路径在磁盘或当前提交中已不存在，请刷新目录树。" />
@@ -261,15 +299,15 @@ function ReadOnlyPreviewBody(props: {
       if (lines.length === 0) {
         return <EmptyState title="空文件" detail="0 字节，没有文本内容。" />
       }
-      return <CodeViewer lines={lines} />
+      return <CodeViewer lines={lines} wordWrap={wordWrap} />
   }
 }
 
-function CodeViewer(props: { lines: string[] }): JSX.Element {
-  const { lines } = props
+function CodeViewer(props: { lines: string[]; wordWrap: boolean }): JSX.Element {
+  const { lines, wordWrap } = props
   return (
-    <div className="cc-files-code" role="region" aria-label="文件内容">
-      <table className="cc-files-code__table">
+    <div className="cc-files-code" role="region" aria-label="文件内容" data-word-wrap={wordWrap ? 'true' : 'false'}>
+      <table className={`cc-files-code__table${wordWrap ? ' cc-files-code__table--wrap' : ''}`}>
         <tbody>
           {lines.map((line, idx) => (
             <tr key={idx}>

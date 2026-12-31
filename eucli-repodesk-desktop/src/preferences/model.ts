@@ -2,7 +2,9 @@ import {
   type FileBrowseMode,
   normalizeDirPath,
 } from '../pages/space/files/fileDrilldownModel.ts'
+import { type DiffLayoutMode, parseDiffLayoutMode } from '../pages/space/git/diffLayoutModel.ts'
 
+export type { DiffLayoutMode }
 export type GitViewMode = 'changes' | 'history'
 
 /** 全局默认浏览设置：所有未单独覆盖对应项的仓库均自动继承。 */
@@ -10,6 +12,8 @@ export type GlobalSpaceDefaults = {
   includeIgnored: boolean
   browseMode: FileBrowseMode
   gitMode: GitViewMode
+  diffLayout: DiffLayoutMode
+  wordWrap: boolean
 }
 
 /** 单个仓库/目录的独立记忆：缺省字段表示跟随全局默认。 */
@@ -17,6 +21,8 @@ export type SpaceMemory = {
   includeIgnored?: boolean
   browseMode?: FileBrowseMode
   gitMode?: GitViewMode
+  diffLayout?: DiffLayoutMode
+  wordWrap?: boolean
   fileViewChoice?: string
   drilldownDir?: string
   selectedRepoId?: string
@@ -35,12 +41,16 @@ export type SpaceOverrideFlags = {
   includeIgnored: boolean
   browseMode: boolean
   gitMode: boolean
+  diffLayout: boolean
+  wordWrap: boolean
 }
 
 export type ResolvedSpacePreferences = {
   includeIgnored: boolean
   browseMode: FileBrowseMode
   gitMode: GitViewMode
+  diffLayout: DiffLayoutMode
+  wordWrap: boolean
   fileViewChoice: string
   drilldownDir: string
   selectedRepoId: string
@@ -58,6 +68,8 @@ export function defaultGlobalSpaceDefaults(): GlobalSpaceDefaults {
     includeIgnored: false,
     browseMode: 'tree',
     gitMode: 'changes',
+    diffLayout: 'unified',
+    wordWrap: true,
   }
 }
 
@@ -102,6 +114,8 @@ function normalizeGlobalDefaults(raw: unknown, legacyBrowseMode?: FileBrowseMode
     includeIgnored: typeof raw.includeIgnored === 'boolean' ? raw.includeIgnored : base.includeIgnored,
     browseMode: parseBrowseModeOpt(raw.browseMode) ?? base.browseMode,
     gitMode: parseGitModeOpt(raw.gitMode) ?? base.gitMode,
+    diffLayout: parseDiffLayoutMode(raw.diffLayout) ?? base.diffLayout,
+    wordWrap: typeof raw.wordWrap === 'boolean' ? raw.wordWrap : base.wordWrap,
   }
 }
 
@@ -110,6 +124,8 @@ function hasAnyMemoryField(mem: SpaceMemory): boolean {
     mem.includeIgnored !== undefined ||
     mem.browseMode !== undefined ||
     mem.gitMode !== undefined ||
+    mem.diffLayout !== undefined ||
+    mem.wordWrap !== undefined ||
     mem.fileViewChoice !== undefined ||
     mem.drilldownDir !== undefined ||
     mem.selectedRepoId !== undefined ||
@@ -125,6 +141,9 @@ function normalizeSpaceMemory(raw: unknown): SpaceMemory | undefined {
   if (browseMode) mem.browseMode = browseMode
   const gitMode = parseGitModeOpt(raw.gitMode)
   if (gitMode) mem.gitMode = gitMode
+  const diffLayout = parseDiffLayoutMode(raw.diffLayout)
+  if (diffLayout) mem.diffLayout = diffLayout
+  if (typeof raw.wordWrap === 'boolean') mem.wordWrap = raw.wordWrap
   const fileViewChoice = parseRawNonEmptyString(raw.fileViewChoice)
   if (fileViewChoice) mem.fileViewChoice = fileViewChoice
   if (typeof raw.drilldownDir === 'string') {
@@ -207,27 +226,35 @@ export function readLegacyLocalBrowseMode(): FileBrowseMode | undefined {
   }
 }
 
+function buildOverrideFlags(mem: SpaceMemory | undefined): SpaceOverrideFlags {
+  return {
+    includeIgnored: mem?.includeIgnored !== undefined,
+    browseMode: mem?.browseMode !== undefined,
+    gitMode: mem?.gitMode !== undefined,
+    diffLayout: mem?.diffLayout !== undefined,
+    wordWrap: mem?.wordWrap !== undefined,
+  }
+}
+
 /** 计算单个仓库当前生效的浏览配置：单仓库有显式记忆时取单仓库值，否则自动跟随全局默认。 */
 export function resolveSpacePreferences(
   prefs: BrowsePreferencesModel,
   spaceId: string,
 ): ResolvedSpacePreferences {
   const mem = getOwnSpaceMemory(prefs.spaces, spaceId)
-  const overrides: SpaceOverrideFlags = {
-    includeIgnored: mem?.includeIgnored !== undefined,
-    browseMode: mem?.browseMode !== undefined,
-    gitMode: mem?.gitMode !== undefined,
-  }
+  const overrides = buildOverrideFlags(mem)
   return {
     includeIgnored: mem?.includeIgnored ?? prefs.defaults.includeIgnored,
     browseMode: mem?.browseMode ?? prefs.defaults.browseMode,
     gitMode: mem?.gitMode ?? prefs.defaults.gitMode,
+    diffLayout: mem?.diffLayout ?? prefs.defaults.diffLayout,
+    wordWrap: mem?.wordWrap ?? prefs.defaults.wordWrap,
     fileViewChoice: mem?.fileViewChoice ?? '',
     drilldownDir: mem?.drilldownDir ?? '',
     selectedRepoId: mem?.selectedRepoId ?? '',
     gitTarget: mem?.gitTarget ?? '',
     overrides,
-    hasOverrides: overrides.includeIgnored || overrides.browseMode || overrides.gitMode,
+    hasOverrides: hasSpaceDefaultOverrides(mem),
     defaults: prefs.defaults,
   }
 }
@@ -247,6 +274,8 @@ function applySpacePatchField(next: SpaceMemory, patch: SpaceMemoryPatch): void 
   if ('includeIgnored' in patch) next.includeIgnored = patch.includeIgnored
   if ('browseMode' in patch) next.browseMode = patch.browseMode
   if ('gitMode' in patch) next.gitMode = patch.gitMode
+  if ('diffLayout' in patch) next.diffLayout = patch.diffLayout
+  if ('wordWrap' in patch) next.wordWrap = patch.wordWrap
   if ('fileViewChoice' in patch) next.fileViewChoice = patch.fileViewChoice || undefined
   if ('drilldownDir' in patch) {
     const dir = patch.drilldownDir ? normalizeDirPath(patch.drilldownDir) : ''
@@ -285,6 +314,8 @@ function stripDefaultOverrides(mem: SpaceMemory): SpaceMemory | undefined {
   delete rest.includeIgnored
   delete rest.browseMode
   delete rest.gitMode
+  delete rest.diffLayout
+  delete rest.wordWrap
   return normalizeSpaceMemory(rest)
 }
 
@@ -319,7 +350,13 @@ export function clearAllSpaceMemories(prefs: BrowsePreferencesModel): BrowsePref
 
 export function hasSpaceDefaultOverrides(mem: SpaceMemory | undefined): boolean {
   if (!mem) return false
-  return mem.includeIgnored !== undefined || mem.browseMode !== undefined || mem.gitMode !== undefined
+  return (
+    mem.includeIgnored !== undefined ||
+    mem.browseMode !== undefined ||
+    mem.gitMode !== undefined ||
+    mem.diffLayout !== undefined ||
+    mem.wordWrap !== undefined
+  )
 }
 
 export function countSpacesWithOverrides(prefs: BrowsePreferencesModel): number {

@@ -181,6 +181,7 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
         targetsHint={view.targetsHint}
         spacePrefs={spacePrefs}
         onPatchMemory={patchMemory}
+        onResetOverrides={resetOverrides}
         sidebarHeader={sidebarHeader}
         banners={banners}
       />
