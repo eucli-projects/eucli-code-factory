@@ -1,14 +1,16 @@
 import * as React from 'react'
 import type { Call, MethodName, Methods } from '../api/methods.ts'
-import type { DirectClient } from './directClient.ts'
+import type { DirectClient, MediaUrlParams } from './directClient.ts'
 import { createDirectClient } from './directClient.ts'
 import type { BackendError } from './errors.ts'
 import { toBackendError } from './errors.ts'
 import { shell } from '../shell/shell.ts'
 
+export type MediaUrlBuilder = (params: MediaUrlParams) => string
+
 export type BackendState =
   | { phase: 'starting' }
-  | { phase: 'ready'; call: Call }
+  | { phase: 'ready'; call: Call; mediaUrl: MediaUrlBuilder }
   | { phase: 'failed'; error: BackendError }
 
 type BackendContextValue = BackendState & { restart: () => Promise<void> }
@@ -37,7 +39,7 @@ export function BackendProvider(props: { children: React.ReactNode }): JSX.Eleme
       client.request<Methods[M]['result']>(method, params).catch(error => {
         throw toBackendError(error)
       })) as Call
-    return { phase: 'ready', call } as BackendState
+    return { phase: 'ready', call, mediaUrl: client.mediaUrl } as BackendState
   }, [])
 
   React.useEffect(() => {
@@ -81,4 +83,11 @@ export function useCall(): Call {
   const value = React.useContext(BackendContext)
   if (!value || value.phase !== 'ready') throw new Error('后台尚未就绪')
   return value.call
+}
+
+/** useMediaUrl 构造带当前会话令牌的本机媒体流地址，供图片与视频原生预览复用。 */
+export function useMediaUrl(): MediaUrlBuilder {
+  const value = React.useContext(BackendContext)
+  if (!value || value.phase !== 'ready') throw new Error('后台尚未就绪')
+  return value.mediaUrl
 }

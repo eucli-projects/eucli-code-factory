@@ -21,6 +21,11 @@ type DiskReader interface {
 	ReadFile(ctx context.Context, rootDir, relPath string) (fileview.FilePreview, error)
 }
 
+// DiskOpener 以严格目录隔离方式按流打开任意大小的常规文件（支持 Range 媒体播放）。
+type DiskOpener interface {
+	OpenFile(ctx context.Context, rootDir, relPath string) (fileview.RawFile, error)
+}
+
 // DiskWriter 以原子替换和乐观并发哈希检测方式安全写入磁盘文本文件。
 type DiskWriter interface {
 	WriteFile(ctx context.Context, rootDir, relPath string, data []byte, expectedHash string, force bool) (fileview.SaveOutcome, error)
@@ -30,6 +35,11 @@ type DiskWriter interface {
 type GitTreeReader interface {
 	ListTree(ctx context.Context, worktree, commit, relPath string) ([]fileview.Entry, error)
 	ReadBlob(ctx context.Context, worktree, commit, relPath string) (fileview.FilePreview, error)
+}
+
+// GitRawBlobReader 从 Git 对象库只读读取有界原始文件字节，供未检出分支媒体预览。
+type GitRawBlobReader interface {
+	ReadRawBlob(ctx context.Context, worktree, commit, relPath string) (fileview.RawFile, error)
 }
 
 // Deps 汇集文件视图用例依赖的外部能力与按需监听参数。
@@ -166,6 +176,42 @@ func (s *Service) ReadFile(
 	preview.Commit = src.commit
 	preview.Path = cleanedPath
 	return preview, nil
+}
+
+// OpenRawFile 以只读可定位流方式打开指定范围内的原始文件，供图片/视频内联预览与 HTTP Range 播放。
+func (s *Service) OpenRawFile(
+	ctx context.Context,
+	spaceID string,
+	repoID string,
+	scope fileview.Scope,
+	targetName string,
+	relPath string,
+) (fileview.RawFile, error) {
+	cleanedPath, err := fileview.CleanRelPath(relPath, false)
+	if err != nil {
+		return fileview.RawFile{}, err
+	}
+	src, err := s.resolveSource(ctx, spaceID, repoID, scope, targetName)
+	if err != nil {
+		return fileview.RawFile{}, err
+	}
+
+	switch src.kind {
+	case fileview.SourceDisk:
+		opener, ok := s.d.Disk.(DiskOpener)
+		if !ok {
+			return fileview.RawFile{}, fmt.Errorf("磁盘读取器未启用原始文件流式读取能力")
+		}
+		return opener.OpenFile(ctx, src.rootDir, cleanedPath)
+	case fileview.SourceGit:
+		rawReader, ok := s.d.Git.(GitRawBlobReader)
+		if !ok {
+			return fileview.RawFile{}, fmt.Errorf("Git 快照读取器未启用原始媒体流读取能力")
+		}
+		return rawReader.ReadRawBlob(ctx, src.repoWorktree, src.commit, cleanedPath)
+	default:
+		return fileview.RawFile{}, fmt.Errorf("未知文件来源：%q", src.kind)
+	}
 }
 
 // WriteFile 原子保存指定实时磁盘范围内的单个文本文件，并校验外部并发修改冲突。

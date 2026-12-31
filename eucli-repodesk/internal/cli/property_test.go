@@ -183,13 +183,26 @@ func FuzzCLIParse(f *testing.F) {
 
 // FuzzMaskKey 用任意字符串驱动打码，确认输出永远是合法 UTF-8 且不含完整明文。
 func FuzzMaskKey(f *testing.F) {
-	for _, seed := range []string{"", "a", "abcd", "abcde", "密钥密钥", "🙂🙂🙂🙂🙂"} {
+	for _, seed := range []string{"", "a", "abcd", "abcde", "密钥密钥", "🙂🙂🙂🙂🙂", "000\xef\xbf"} {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, key string) {
 		masked := rddclient.MaskKey(key)
 		if !utf8.ValidString(masked) {
 			t.Fatalf("MaskKey(%q) = %q 不是合法 UTF-8", key, masked)
+		}
+		if !utf8.ValidString(key) {
+			wantLen := len(key)
+			if wantLen > 8 {
+				wantLen = 8
+			}
+			if masked != strings.Repeat("*", wantLen) {
+				t.Fatalf("非法 UTF-8 Key %q 应全量打码，实际 %q", key, masked)
+			}
+			if leaksPlaintext(masked, key) {
+				t.Fatalf("非法 UTF-8 打码结果 %q 泄露了完整 Key %q", masked, key)
+			}
+			return
 		}
 		runes := []rune(key)
 		if len(runes) <= 4 {

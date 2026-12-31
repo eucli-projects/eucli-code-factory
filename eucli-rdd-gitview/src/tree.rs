@@ -182,6 +182,69 @@ pub fn run_blob(p: BlobParams) -> Result<BlobOutcome> {
     }
 }
 
+/// Git 快照原始媒体流单文件上限（32 MiB），防止超大二进制在 JSON IPC 管道中耗尽内存。
+const MAX_RAW_BLOB_BYTES: u64 = 32 * 1024 * 1024;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RawBlobOutcome {
+    pub path: String,
+    pub size: u64,
+    pub base64: String,
+}
+
+pub fn run_blob_raw(p: BlobParams) -> Result<RawBlobOutcome> {
+    let rel_path = path::validate(&p.path)?;
+    let repository = repo::open(&p.worktree)?;
+    let commit_id = repo::parse_id(&p.commit)?;
+    let root_tree = repository
+        .find_commit(commit_id)
+        .with_context(|| format!("读取提交 {commit_id} 失败"))?
+        .tree()
+        .with_context(|| format!("读取提交 {commit_id} 的目录树失败"))?;
+
+    let entry = root_tree
+        .lookup_entry_by_path(rel_path)
+        .with_context(|| format!("查找路径 {rel_path:?} 失败"))?
+        .with_context(|| format!("文件 {rel_path:?} 不存在"))?;
+
+    let oid = entry.id().detach();
+    match entry.mode().kind() {
+        GixEntryKind::Blob | GixEntryKind::BlobExecutable => {
+            let header = repository.find_header(oid).with_context(|| format!("读取对象头 {oid} 失败"))?;
+            if !header.kind().is_blob() {
+                bail!("对象 {oid} 不是文件内容（{:?}）", header.kind());
+            }
+            let size = header.size();
+            if size > MAX_RAW_BLOB_BYTES {
+                bail!("Git 快照文件超过 {} MiB 原始预览上限（实际 {} 字节）", MAX_RAW_BLOB_BYTES >> 20, size);
+            }
+            let object = repository.find_object(oid).with_context(|| format!("读取对象 {oid} 失败"))?;
+            let data = object.detach().data;
+            Ok(RawBlobOutcome { path: rel_path.to_owned(), size, base64: encode_base64(&data) })
+        }
+        GixEntryKind::Tree => bail!("路径 {rel_path:?} 是目录，不能作为文件读取"),
+        GixEntryKind::Link => bail!("路径 {rel_path:?} 是符号链接，拒绝跟随读取原始字节"),
+        GixEntryKind::Commit => bail!("路径 {rel_path:?} 是子模块引用，不能读取原始字节"),
+    }
+}
+
+fn encode_base64(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((triple >> 18) & 0x3f) as usize] as char);
+        out.push(TABLE[((triple >> 12) & 0x3f) as usize] as char);
+        out.push(if chunk.len() > 1 { TABLE[((triple >> 6) & 0x3f) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 2 { TABLE[(triple & 0x3f) as usize] as char } else { '=' });
+    }
+    out
+}
+
 fn classify_tree_entry(
     repository: &gix::Repository,
     mode: GixEntryKind,
@@ -416,6 +479,36 @@ mod tests {
 
         assert!(run_tree(TreeParams { worktree: wt.clone(), commit: commit.clone(), path: "../x".into() }).is_err());
         assert!(run_blob(BlobParams { worktree: wt, commit, path: "../x".into() }).is_err());
+    }
+
+    #[test]
+    fn reads_raw_blob_and_rejects_non_blobs() {
+        let (dir, commit) = build_fixture_repo();
+        let wt = dir.path().to_string_lossy().into_owned();
+
+        let raw_bin = run_blob_raw(BlobParams {
+            worktree: wt.clone(),
+            commit: commit.clone(),
+            path: "src/nested/data.bin".into(),
+        })
+        .unwrap();
+        assert_eq!(raw_bin.size, 6);
+        assert_eq!(raw_bin.base64, "iVBORwAB");
+        assert!(run_blob_raw(BlobParams { worktree: wt.clone(), commit: commit.clone(), path: "src".into() }).is_err());
+        assert!(
+            run_blob_raw(BlobParams { worktree: wt.clone(), commit: commit.clone(), path: "link-readme".into() })
+                .is_err()
+        );
+        assert!(run_blob_raw(BlobParams { worktree: wt, commit, path: "deps/submod".into() }).is_err());
+    }
+
+    #[test]
+    fn encodes_rfc4648_base64_vectors() {
+        assert_eq!(encode_base64(b""), "");
+        assert_eq!(encode_base64(b"f"), "Zg==");
+        assert_eq!(encode_base64(b"fo"), "Zm8=");
+        assert_eq!(encode_base64(b"foo"), "Zm9v");
+        assert_eq!(encode_base64(b"foobar"), "Zm9vYmFy");
     }
 
     fn entry_strategy() -> impl Strategy<Value = TreeEntry> {

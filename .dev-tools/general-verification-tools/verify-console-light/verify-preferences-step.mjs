@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 
+import { verifyMediaPreviewStep } from './verify-media-step.mjs'
+
 /**
  * 校验全局默认浏览偏好设置与单仓库级别独立记忆持久化闭环：
  * 1. 未自定义仓库初始遵循全局默认（隐藏忽略目录 + 树状展开）；
@@ -383,8 +385,10 @@ export async function verifyBrowsePreferencesStep({ page, baseUrl, state, report
   await page.clickByText('.cc-space-sidebar button', '总览')
   await page.waitForFunction(`document.querySelectorAll('.cc-card').length === 4`, {
     timeoutMs: 30_000,
-    label: '返回总览完成全部校验',
+    label: '返回总览准备校验媒体预览',
   })
+
+  await verifyMediaPreviewStep({ page, state, reporter })
 
   reporter.fact('preferences', { prefsFile, openedFolders: afterSidebar })
 }

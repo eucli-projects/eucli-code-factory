@@ -2,6 +2,7 @@ package console
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -73,11 +74,17 @@ func Serve(ln net.Listener, token string, s *Service, ready io.Writer) error {
 	return srv.Serve(ln)
 }
 
-// handlerWithToken 校验令牌并升级 websocket。
+// handlerWithToken 校验令牌并按路径分流：/media 走 HTTP Range 流式代理，其余升级为 websocket RPC。
 func handlerWithToken(token string, s *Service) http.Handler {
+	want := []byte(token)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("token") != token {
+		got := []byte(r.URL.Query().Get("token"))
+		if subtle.ConstantTimeCompare(got, want) != 1 {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		if r.URL.Path == "/media" {
+			s.serveMedia(w, r)
 			return
 		}
 		conn, err := upgrader.Upgrade(w, r, nil)
