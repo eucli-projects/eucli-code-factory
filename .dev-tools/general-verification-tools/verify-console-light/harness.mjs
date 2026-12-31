@@ -796,8 +796,8 @@ async function verify() {
       await page.waitForFunction('Boolean(document.querySelector(".cc-git-tab"))', { timeoutMs: 30_000, label: 'Git 标签页' })
       // 校验 Git 控制区已迁至中栏 .cc-git__side 顶部、左栏不残留控制区，且全区零原生 <select>。
       await page.waitForFunction(
-        'Boolean(document.querySelector(".cc-git__side-controls .cc-select__trigger[aria-label=\\"选择子仓库\\"]"))',
-        { timeoutMs: 15_000, label: 'Git 中栏顶部出现自绘子仓库选择器' },
+        'Boolean(document.querySelector(".cc-git__side-controls .cc-select__trigger[aria-label=\\"选择子仓库\\"]")) && Boolean(document.querySelector(".cc-git__side-controls .cc-select__trigger[aria-label=\\"选择分支\\"]"))',
+        { timeoutMs: 30_000, label: 'Git 中栏顶部出现自绘子仓库与分支选择器' },
       )
       const gitLayoutCheck = await page.evaluate(`(() => {
         const sidebar = document.querySelector('.cc-space-sidebar');
