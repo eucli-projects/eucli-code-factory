@@ -351,6 +351,24 @@ export async function verifyBrowsePreferencesStep({ page, baseUrl, state, report
     'document.querySelector(".cc-files-editor")?.getAttribute("data-word-wrap") === "false"',
     { timeoutMs: 15_000, label: '文件编辑器同步本仓库已关闭自动折行状态' },
   )
+  // 校验文件列表与预览标题栏均渲染 VS Code Material 彩色矢量图标且图片真实加载，无旧字母占位。
+  const fileIconsCheck = await page.evaluate(`(() => {
+    const imgs = [...document.querySelectorAll('.cc-files-split img.cc-file-icon')];
+    const icons = imgs.map(img => img.getAttribute('data-file-icon'));
+    const allLoaded = imgs.length > 0 && imgs.every(img => img.complete && img.naturalWidth > 0);
+    return {
+      hasLegacyGlyph: Boolean(document.querySelector('.cc-files-tree__glyph')),
+      allLoaded,
+      hasMarkdownIcon: icons.includes('markdown'),
+      previewHasIcon: Boolean(document.querySelector('.cc-files-preview__title-row img.cc-file-icon')),
+    };
+  })()`)
+  assert.deepEqual(fileIconsCheck, {
+    hasLegacyGlyph: false,
+    allLoaded: true,
+    hasMarkdownIcon: true,
+    previewHasIcon: true,
+  })
   await page.clickSelector('.cc-files-preview__actions .cc-wrap-toggle')
   await page.waitForFunction(
     'document.querySelector(".cc-files-editor")?.getAttribute("data-word-wrap") === "true" && document.querySelectorAll(".cc-files-editor__mirror-row").length >= 1',

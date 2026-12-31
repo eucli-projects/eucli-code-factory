@@ -662,6 +662,11 @@
   line-height: 1.4;
 }
 
+.cc-git-history__file-icon {
+  width: 15px;
+  height: 15px;
+}
+
 .cc-git__side .cc-git-changes__section .cc-git-history__files {
   margin-left: 0;
   max-height: none;

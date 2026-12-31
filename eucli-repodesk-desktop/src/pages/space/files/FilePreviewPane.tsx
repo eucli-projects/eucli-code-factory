@@ -8,6 +8,7 @@ import { ErrorBanner } from '../../../ui/ErrorBanner.tsx'
 import { Loading } from '../../../ui/Loading.tsx'
 import { Mono } from '../../../ui/Mono.tsx'
 import { CodeEditor } from './CodeEditor.tsx'
+import { FileEntryIcon } from './FileEntryIcon.tsx'
 import { formatBytes, splitTextLines } from './fileTreeModel.ts'
 
 export type FilePreviewPaneProps = {
@@ -95,6 +96,7 @@ export function FilePreviewPane(props: FilePreviewPaneProps): JSX.Element {
     <article className="cc-files-preview">
       <header className="cc-files-preview__head">
         <div className="cc-inline cc-files-preview__title-row">
+          <FileEntryIcon name={fileName} kind="file" size={18} className="cc-files-preview__icon" />
           <h2 className="cc-files-preview__name" title={displayPath}>
             {fileName}
           </h2>

@@ -6,6 +6,7 @@ import { POLL } from '../../../hooks/usePolling.ts'
 import { useWindowActive } from '../../../shell/useWindowActive.ts'
 import { EmptyState } from '../../../ui/EmptyState.tsx'
 import { ErrorBanner } from '../../../ui/ErrorBanner.tsx'
+import { FileEntryIcon } from '../files/FileEntryIcon.tsx'
 import { FileDiffList } from './DiffFile.tsx'
 import type { DiffLayoutMode } from './diffLayoutModel.ts'
 import { useFileContents } from './FileDiffView.tsx'
@@ -151,6 +152,7 @@ function FileGroup(props: {
                   title={file.path}
                 >
                   <KindBadge change={file} />
+                  <FileEntryIcon name={file.path} kind="file" size={15} className="cc-git-history__file-icon" />
                   <span className="cc-git-history__file-path">
                     {file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}
                   </span>

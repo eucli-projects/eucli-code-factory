@@ -4,6 +4,7 @@ import type { BackendError } from '../../../backend/errors.ts'
 import { EmptyState } from '../../../ui/EmptyState.tsx'
 import { ErrorBanner } from '../../../ui/ErrorBanner.tsx'
 import { Loading } from '../../../ui/Loading.tsx'
+import { FileEntryIcon } from './FileEntryIcon.tsx'
 import type { FlatTreeNode } from './fileTreeModel.ts'
 import { formatBytes } from './fileTreeModel.ts'
 
@@ -146,9 +147,13 @@ function EntryRow(props: {
         <span className="cc-files-tree__caret" aria-hidden="true">
           {isDir ? (expanded ? '▾' : '▸') : ''}
         </span>
-        <span className={`cc-files-tree__glyph cc-files-tree__glyph--${entry.kind}`} aria-hidden="true">
-          {entryGlyph(entry.kind)}
-        </span>
+        <FileEntryIcon
+          name={entry.name}
+          kind={entry.kind}
+          expanded={isDir && expanded}
+          size={17}
+          className="cc-files-tree__icon"
+        />
         <span className="cc-files-tree__name">{entry.name}</span>
         {entry.ignored ? <span className="cc-files-tree__tag">忽略</span> : null}
         {entry.kind === 'symlink' ? <span className="cc-files-tree__tag">链接</span> : null}
@@ -159,17 +164,4 @@ function EntryRow(props: {
       </button>
     </li>
   )
-}
-
-function entryGlyph(kind: FileEntry['kind']): string {
-  switch (kind) {
-    case 'dir':
-      return 'D'
-    case 'symlink':
-      return 'L'
-    case 'submodule':
-      return 'S'
-    default:
-      return 'F'
-  }
 }

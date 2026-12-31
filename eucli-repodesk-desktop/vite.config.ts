@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
@@ -7,8 +8,38 @@ import react from '@vitejs/plugin-react'
 import { devServerPort } from './scripts/lib/launch-config.mjs'
 
 const appDir = path.dirname(fileURLToPath(import.meta.url))
+const require = createRequire(import.meta.url)
 const browserDirect = process.env.EUCLI_REPODESK_BROWSER_DIRECT === '1'
 const DEV_ENDPOINT_PATH = '/__eucli_repodesk_dev_endpoint'
+const MATERIAL_ICONS_VIRTUAL_ID = 'virtual:material-icon-svgs'
+const MATERIAL_ICONS_RESOLVED_ID = `\0${MATERIAL_ICONS_VIRTUAL_ID}`
+
+/**
+ * 离线打包官方 material-icon-theme 的全部 SVG 图标为单一虚拟模块：
+ * 零外部 CDN 依赖、零 1200+ 零散静态文件膨胀，dev 与正式 build 行为完全一致。
+ */
+function materialIconSvgBundle(): Plugin {
+  return {
+    name: 'eucli-repodesk-material-icon-svgs',
+    resolveId(id) {
+      if (id === MATERIAL_ICONS_VIRTUAL_ID) return MATERIAL_ICONS_RESOLVED_ID
+      return undefined
+    },
+    load(id) {
+      if (id !== MATERIAL_ICONS_RESOLVED_ID) return undefined
+      const pkgDir = path.dirname(require.resolve('material-icon-theme/package.json'))
+      const iconsDir = path.join(pkgDir, 'icons')
+      const entries: Record<string, string> = {}
+      for (const fileName of fs.readdirSync(iconsDir)) {
+        if (!fileName.endsWith('.svg')) continue
+        const stem = fileName.slice(0, -4)
+        const raw = fs.readFileSync(path.join(iconsDir, fileName), 'utf8').trim()
+        entries[stem] = raw
+      }
+      return `export default ${JSON.stringify(entries)}\n`
+    },
+  }
+}
 
 /**
  * 浏览器直连适配层：仅用于隔离验证的 serve 模式。
@@ -84,7 +115,7 @@ export default defineConfig(({ command }) => {
   return {
     clearScreen: false,
     ...(directServe ? { cacheDir: path.resolve(process.env.EUCLI_REPODESK_VITE_CACHE_DIR as string) } : {}),
-    plugins: [react(), ...(directServe ? [browserDirectDevEndpoint()] : [])],
+    plugins: [react(), materialIconSvgBundle(), ...(directServe ? [browserDirectDevEndpoint()] : [])],
     ...(directServe ? { resolve: { alias: browserDirectAliases() } } : {}),
     server: {
       host: '127.0.0.1',
@@ -108,6 +139,16 @@ export default defineConfig(({ command }) => {
       target: process.env.TAURI_PLATFORM === 'windows' ? 'chrome105' : 'safari13',
       minify: !process.env.TAURI_DEBUG ? 'esbuild' : false,
       sourcemap: !!process.env.TAURI_DEBUG,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id === MATERIAL_ICONS_RESOLVED_ID || id.includes('material-icon-theme')) {
+              return 'material-icons'
+            }
+            return undefined
+          },
+        },
+      },
     },
   }
 })
