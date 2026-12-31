@@ -18,6 +18,7 @@ export {
   updateGlobalDefaults,
   updateSpaceMemory,
   type BrowsePreferencesModel,
+  type DiffLayoutMode,
   type GitViewMode,
   type GlobalSpaceDefaults,
   type ResolvedSpacePreferences,

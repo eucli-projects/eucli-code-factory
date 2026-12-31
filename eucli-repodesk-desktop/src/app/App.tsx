@@ -12,7 +12,6 @@ import {
   normalizeBrowsePreferences,
   readLegacyLocalBrowseMode,
   resetAllSpaceOverrides,
-  resetSpaceOverrides,
   updateGlobalDefaults,
   updateSpaceMemory,
   type BrowsePreferencesModel,
@@ -349,13 +348,6 @@ function Shell(props: { call: Call }): JSX.Element {
     [persistBrowsePrefs],
   )
 
-  const onResetSpaceOverrides = React.useCallback(
-    (spaceId: string) => {
-      void persistBrowsePrefs(resetSpaceOverrides(browsePrefsRef.current, spaceId), '已恢复跟随全局默认')
-    },
-    [persistBrowsePrefs],
-  )
-
   const onResetAllSpaceOverrides = React.useCallback(
     () => persistBrowsePrefs(resetAllSpaceOverrides(browsePrefsRef.current), '全部仓库已恢复跟随全局默认'),
     [persistBrowsePrefs],
@@ -426,7 +418,6 @@ function Shell(props: { call: Call }): JSX.Element {
               browsePrefs,
               onUpdateGlobalDefaults,
               onPatchSpaceMemory,
-              onResetSpaceOverrides,
               onResetAllSpaceOverrides,
               onClearAllSpaceMemories,
             })}
@@ -460,7 +451,6 @@ function renderRoute(
     browsePrefs: BrowsePreferencesModel
     onUpdateGlobalDefaults: (patch: Partial<GlobalSpaceDefaults>, toastMessage?: string) => Promise<void> | void
     onPatchSpaceMemory: (spaceId: string, patch: SpaceMemoryPatch) => void
-    onResetSpaceOverrides: (spaceId: string) => void
     onResetAllSpaceOverrides: () => Promise<void> | void
     onClearAllSpaceMemories: () => Promise<void> | void
   },
@@ -484,7 +474,6 @@ function renderRoute(
           initialTarget={route.target}
           browsePrefs={ctx.browsePrefs}
           onPatchSpaceMemory={ctx.onPatchSpaceMemory}
-          onResetSpaceOverrides={ctx.onResetSpaceOverrides}
           onTabChange={(tab, target, repo) =>
             ctx.navigate({ page: 'space', spaceId: route.spaceId, tab, repo, target })
           }

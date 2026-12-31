@@ -17,6 +17,7 @@ import {
 
 const browseModeArb = fc.constantFrom<'tree' | 'drilldown'>('tree', 'drilldown')
 const gitModeArb = fc.constantFrom<'changes' | 'history'>('changes', 'history')
+const diffLayoutArb = fc.constantFrom<'unified' | 'stacked' | 'split'>('unified', 'stacked', 'split')
 const spaceIdArb = fc.stringMatching(/^[a-z0-9_-]{1,16}$/)
 
 const defaultsArb = fc.record(
@@ -24,6 +25,8 @@ const defaultsArb = fc.record(
     includeIgnored: fc.boolean(),
     browseMode: browseModeArb,
     gitMode: gitModeArb,
+    diffLayout: diffLayoutArb,
+    wordWrap: fc.boolean(),
   },
   { noNullPrototype: true },
 )
@@ -33,6 +36,8 @@ const spacePatchArb = fc.record(
     includeIgnored: fc.boolean(),
     browseMode: browseModeArb,
     gitMode: gitModeArb,
+    diffLayout: diffLayoutArb,
+    wordWrap: fc.boolean(),
     drilldownDir: fc.string({ maxLength: 24 }),
     selectedRepoId: fc.string({ maxLength: 12 }),
     gitTarget: fc.string({ maxLength: 12 }),
@@ -77,18 +82,26 @@ void test('属性：不同仓库之间的独立记忆严格隔离，且全局默
         assert.equal(afterB.includeIgnored, nextDefaults.includeIgnored)
         assert.equal(afterB.browseMode, nextDefaults.browseMode)
         assert.equal(afterB.gitMode, nextDefaults.gitMode)
+        assert.equal(afterB.diffLayout, nextDefaults.diffLayout)
+        assert.equal(afterB.wordWrap, nextDefaults.wordWrap)
         if (patchA.includeIgnored !== undefined) assert.equal(afterA.includeIgnored, patchA.includeIgnored)
         else assert.equal(afterA.includeIgnored, nextDefaults.includeIgnored)
         if (patchA.browseMode !== undefined) assert.equal(afterA.browseMode, patchA.browseMode)
         else assert.equal(afterA.browseMode, nextDefaults.browseMode)
         if (patchA.gitMode !== undefined) assert.equal(afterA.gitMode, patchA.gitMode)
         else assert.equal(afterA.gitMode, nextDefaults.gitMode)
+        if (patchA.diffLayout !== undefined) assert.equal(afterA.diffLayout, patchA.diffLayout)
+        else assert.equal(afterA.diffLayout, nextDefaults.diffLayout)
+        if (patchA.wordWrap !== undefined) assert.equal(afterA.wordWrap, patchA.wordWrap)
+        else assert.equal(afterA.wordWrap, nextDefaults.wordWrap)
 
         // 重置 idA 的覆盖后，idA 立刻与 nextDefaults 一致
         const resetA = resolveSpacePreferences(resetSpaceOverrides(prefs, idA), idA)
         assert.equal(resetA.includeIgnored, nextDefaults.includeIgnored)
         assert.equal(resetA.browseMode, nextDefaults.browseMode)
         assert.equal(resetA.gitMode, nextDefaults.gitMode)
+        assert.equal(resetA.diffLayout, nextDefaults.diffLayout)
+        assert.equal(resetA.wordWrap, nextDefaults.wordWrap)
         assert.equal(resetA.hasOverrides, false)
       },
     ),

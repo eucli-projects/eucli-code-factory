@@ -62,27 +62,9 @@
 }
 
 .cc-files-toggle-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
   padding: 9px 11px;
   border-radius: var(--cc-radius);
   background: var(--cc-surface-muted);
-}
-
-.cc-files-memory-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 5px 8px;
-  border-radius: var(--cc-radius-sm);
-  background: var(--cc-surface);
-  font-size: 11.5px;
-}
-
-.cc-files-memory-bar__label {
-  color: var(--cc-text-muted);
 }
 
 .cc-files-crumb {
@@ -427,6 +409,10 @@
   line-height: 1.55;
 }
 
+.cc-files-code__table--wrap {
+  table-layout: fixed;
+}
+
 .cc-files-code__gutter {
   width: 1%;
   min-width: 46px;
@@ -438,11 +424,21 @@
   white-space: nowrap;
 }
 
+.cc-files-code__table--wrap .cc-files-code__gutter {
+  width: 54px;
+}
+
 .cc-files-code__line {
   padding: 0 16px 0 8px;
   white-space: pre;
   color: var(--cc-text);
   tab-size: 4;
+}
+
+.cc-files-code__table--wrap .cc-files-code__line {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 .cc-files-preview__shortcut {
@@ -499,6 +495,72 @@
 
 .cc-files-editor__input:disabled {
   opacity: 0.72;
+}
+
+/* 软折行编辑模式：单垂直滚动容器 + 逐行等宽镜像槽 + 透明覆层输入，零副作用保证行号与折行像素级对齐 */
+.cc-files-editor--wrap {
+  display: block;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0;
+}
+
+.cc-files-editor__stage {
+  position: relative;
+  min-height: 100%;
+  background: linear-gradient(
+    to right,
+    var(--cc-surface-muted) var(--cc-editor-gutter-w, 54px),
+    var(--cc-surface) var(--cc-editor-gutter-w, 54px)
+  );
+}
+
+.cc-files-editor__mirror {
+  padding: 10px 0;
+  font-family: var(--cc-font-mono);
+  font-size: 12px;
+  line-height: 20px;
+  tab-size: 4;
+  pointer-events: none;
+  user-select: none;
+}
+
+.cc-files-editor__mirror-row {
+  display: grid;
+  grid-template-columns: var(--cc-editor-gutter-w, 54px) minmax(0, 1fr);
+  align-items: start;
+}
+
+.cc-files-editor__mirror-num {
+  padding: 0 12px 0 10px;
+  text-align: right;
+  color: var(--cc-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cc-files-editor__mirror-text {
+  min-width: 0;
+  padding: 0 16px 0 12px;
+  color: transparent;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.cc-files-editor__input--wrap {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: var(--cc-editor-gutter-w, 54px);
+  width: calc(100% - var(--cc-editor-gutter-w, 54px));
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 /* 保存冲突对比模态窗（两个版本二选一） */

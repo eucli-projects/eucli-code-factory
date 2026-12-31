@@ -27,11 +27,11 @@ export async function verifyBrowsePreferencesStep({ page, baseUrl, state, report
   })`)
   assert.deepEqual(initialFolderState, { ignoredChecked: false, hasMemoryBar: false })
 
-  // 2. 在 plain-notes 内开启「显示忽略目录」、切换至「层级」并下钻到 docs。
+  // 2. 在 plain-notes 内开启「显示忽略目录」、切换至「层级」并下钻到 docs（侧边栏不再展示冗余独立记忆提示条）。
   await page.clickSelector('.cc-files-toggle-card .cc-switch')
   await page.waitForFunction(
-    'Boolean(document.querySelector(".cc-files-toggle-card input[role=\\"switch\\"]")?.checked) && Boolean(document.querySelector(".cc-files-memory-bar"))',
-    { timeoutMs: 10_000, label: 'plain-notes 开启忽略目录并展示单仓独立记忆提示' },
+    'Boolean(document.querySelector(".cc-files-toggle-card input[role=\\"switch\\"]")?.checked) && !document.querySelector(".cc-files-memory-bar")',
+    { timeoutMs: 10_000, label: 'plain-notes 开启忽略目录且侧边栏无多余记忆提示条' },
   )
   await page.clickByText('.cc-files-pane-head .cc-segmented__item', '层级')
   await page.waitForFunction(
@@ -103,7 +103,7 @@ export async function verifyBrowsePreferencesStep({ page, baseUrl, state, report
     { timeoutMs: 30_000, label: '未自定义仓库 ordinary-repo 自动跟随全局默认（层级模式并显示 .git 忽略目录）' },
   )
 
-  // 7. 先前在步骤 3 独立切回「树状」的 project-workspace 仍保留自己的树状覆盖；点击单仓「恢复全局默认」后立刻跟随全局变为层级。
+  // 7. 先前在步骤 3 独立切回「树状」的 project-workspace 仍保留自己的树状覆盖不被全局默认覆盖，且侧边栏保持洁净。
   await page.clickByText('.cc-space-sidebar button', '总览')
   await page.waitForFunction(`document.querySelectorAll('.cc-card').length === 4`, {
     timeoutMs: 30_000,
@@ -111,16 +111,11 @@ export async function verifyBrowsePreferencesStep({ page, baseUrl, state, report
   })
   await page.clickByText('.cc-card__header', state.spaceName)
   await page.waitForFunction(
-    'Boolean(document.querySelector(".cc-files-tree")) && Boolean(document.querySelector(".cc-files-memory-bar"))',
-    { timeoutMs: 30_000, label: '已自定义仓库 project-workspace 保留独立树状记忆不被全局默认覆盖' },
-  )
-  await page.clickByText('.cc-files-memory-bar button', '恢复全局默认')
-  await page.waitForFunction(
-    'Boolean(document.querySelector(".cc-drilldown-crumb")) && !document.querySelector(".cc-files-memory-bar")',
-    { timeoutMs: 15_000, label: '单仓恢复全局默认后立刻切换为全局层级模式' },
+    'Boolean(document.querySelector(".cc-files-tree")) && !document.querySelector(".cc-files-memory-bar")',
+    { timeoutMs: 30_000, label: '已自定义仓库 project-workspace 保留独立树状记忆且侧边栏无冗余提示条' },
   )
 
-  // 8. 核验 preferences.json 真实落盘并在设置页执行「全部恢复跟随全局默认」。
+  // 8. 核验 preferences.json 真实落盘并在设置页执行「全部恢复跟随全局默认」，随后确认 project-workspace 立刻跟随全局切换为层级模式。
   const prefsFile = path.join(state.consoleData, 'preferences.json')
   assert.equal(fs.existsSync(prefsFile), true, `浏览偏好文件应持久化在 ${prefsFile}`)
   await page.clickSelector('.cc-topbar__settings-btn')
@@ -143,6 +138,16 @@ export async function verifyBrowsePreferencesStep({ page, baseUrl, state, report
   await page.waitForFunction(`document.querySelectorAll('.cc-card').length === 4`, {
     timeoutMs: 30_000,
     label: '返回总览完成浏览偏好校验',
+  })
+  await page.clickByText('.cc-card__header', state.spaceName)
+  await page.waitForFunction(
+    'Boolean(document.querySelector(".cc-drilldown-crumb"))',
+    { timeoutMs: 30_000, label: '全部恢复后 project-workspace 立刻跟随全局默认进入层级模式' },
+  )
+  await page.clickByText('.cc-space-sidebar button', '总览')
+  await page.waitForFunction(`document.querySelectorAll('.cc-card').length === 4`, {
+    timeoutMs: 30_000,
+    label: '返回总览准备校验打开文件夹',
   })
 
   // 9. 校验总览卡片、列表行与仓库左侧侧边栏的「打开文件夹」按钮（点击不误触进入仓库，并真实落到对应目录）。
@@ -200,10 +205,163 @@ export async function verifyBrowsePreferencesStep({ page, baseUrl, state, report
   await page.clickSelector('.cc-space-sidebar__open-folder')
   const afterSidebar = await waitOpenedCount(baseCount + 3, '仓库侧边栏打开文件夹')
   assert.equal(afterSidebar.at(-1), path.normalize(state.spaceRoot), '仓库左侧侧边栏打开文件夹应打开当前仓库根目录')
+
+  // 10. 校验代码区自动折行开关与 Git Diff 三种对比排布（行内统一默认 / 上下分栏 / 左右分栏）+ 自动折行实时生效。
+  await page.clickByText('.cc-tabs__tab', 'Git')
+  await page.waitForFunction('Boolean(document.querySelector(".cc-git-tab"))', {
+    timeoutMs: 30_000,
+    label: '切入 Git 标签校验三种 Diff 布局与自动折行',
+  })
+  await page.setSelectValue('select[aria-label="选择子仓库"]', state.primaryRepoId)
+  await page.waitForFunction(
+    `[...document.querySelectorAll('.cc-git__picker select:not([aria-label="选择子仓库"]) option')].some(o => o.value === ${JSON.stringify(state.branch)})`,
+    { timeoutMs: 30_000, label: '切换至主子仓库准备打开未提交改动 Diff' },
+  )
+  await page.setSelectValue('.cc-git__picker select:not([aria-label="选择子仓库"])', state.branch)
+  await page.clickByText('.cc-git-tab__bar .cc-segmented__item', '未提交改动')
+  await page.waitForFunction(
+    '[...document.querySelectorAll(".cc-git-history__file")].some(node => node.textContent.includes("dirty/modify-unstaged.txt"))',
+    { timeoutMs: 30_000, label: '未暂存文件行就绪' },
+  )
+  await page.clickByText('.cc-git-history__file', 'dirty/modify-unstaged.txt')
+  await page.waitForFunction('Boolean(document.querySelector(".cc-git-diff-toolbar"))', {
+    timeoutMs: 30_000,
+    label: 'Diff 顶部工具栏出现',
+  })
+
+  const diffToolbarOrder = await page.evaluate(
+    `[...document.querySelectorAll('.cc-git-diff-toolbar .cc-segmented__item')].map(n => (n.textContent || '').trim())`,
+  )
+  assert.deepEqual(
+    diffToolbarOrder,
+    ['行内统一', '上下分栏', '左右分栏'],
+    `Diff 布局切换顺序应为 行内统一(默认) / 上下分栏 / 左右分栏，实际：${JSON.stringify(diffToolbarOrder)}`,
+  )
+  const initialDiffState = await page.evaluate(`(() => {
+    const body = document.querySelector('.cc-git-filelist-body');
+    const wrapBtn = document.querySelector('.cc-git-diff-toolbar .cc-wrap-toggle');
+    return {
+      layout: body?.getAttribute('data-diff-layout'),
+      wordWrap: body?.getAttribute('data-word-wrap'),
+      wrapPressed: wrapBtn?.getAttribute('aria-pressed'),
+    };
+  })()`)
+  assert.deepEqual(initialDiffState, {
+    layout: 'unified',
+    wordWrap: 'true',
+    wrapPressed: 'true',
+  })
+
+  const inspectShadowDiff = async () =>
+    page.evaluate(`(() => {
+      const host = document.querySelector('.cc-git-filelist-body');
+      if (!host) return null;
+      const found = { diffTypes: [], overflows: [] };
+      const walk = root => {
+        for (const el of root.querySelectorAll ? root.querySelectorAll('*') : []) {
+          const dt = el.getAttribute?.('data-diff-type');
+          const ov = el.getAttribute?.('data-overflow');
+          if (dt) found.diffTypes.push(dt);
+          if (ov) found.overflows.push(ov);
+          if (el.shadowRoot) walk(el.shadowRoot);
+        }
+      };
+      walk(host);
+      return found;
+    })()`)
+
+  await page.waitForFunction(
+    `(() => {
+      const host = document.querySelector('.cc-git-filelist-body');
+      if (!host) return false;
+      let okSingle = false;
+      let okWrap = false;
+      const walk = root => {
+        for (const el of root.querySelectorAll ? root.querySelectorAll('*') : []) {
+          if (el.getAttribute?.('data-diff-type') === 'single') okSingle = true;
+          if (el.getAttribute?.('data-overflow') === 'wrap') okWrap = true;
+          if (el.shadowRoot) walk(el.shadowRoot);
+        }
+      };
+      walk(host);
+      return okSingle && okWrap;
+    })()`,
+    { timeoutMs: 15_000, label: '默认 Diff 以行内统一 + 软折行渲染' },
+  )
+
+  // 切到「上下分栏」：验证上旧下新双面板垂直堆叠。
+  await page.clickByText('.cc-git-diff-toolbar .cc-segmented__item', '上下分栏')
+  await page.waitForFunction(
+    'Boolean(document.querySelector(".cc-git-stacked [data-diff-pane=\\"old\\"]")) && Boolean(document.querySelector(".cc-git-stacked [data-diff-pane=\\"new\\"]"))',
+    { timeoutMs: 15_000, label: '上下分栏渲染变更前与变更后双面板' },
+  )
+  const stackedOrder = await page.evaluate(`(() => {
+    const oldRect = document.querySelector('.cc-git-stacked [data-diff-pane="old"]')?.getBoundingClientRect();
+    const newRect = document.querySelector('.cc-git-stacked [data-diff-pane="new"]')?.getBoundingClientRect();
+    return Boolean(oldRect && newRect && oldRect.height >= 80 && newRect.height >= 80 && oldRect.bottom <= newRect.top + 4);
+  })()`)
+  assert.equal(stackedOrder, true, '上下分栏应将旧版本置于上侧、新版本置于下侧')
+
+  // 切到「左右分栏」并关闭自动折行，验证底层切回 split + scroll。
+  await page.clickByText('.cc-git-diff-toolbar .cc-segmented__item', '左右分栏')
+  await page.clickSelector('.cc-git-diff-toolbar .cc-wrap-toggle')
+  await page.waitForFunction(
+    'document.querySelector(".cc-git-filelist-body")?.getAttribute("data-diff-layout") === "split" && document.querySelector(".cc-git-filelist-body")?.getAttribute("data-word-wrap") === "false"',
+    { timeoutMs: 15_000, label: '切换至左右分栏并关闭自动折行' },
+  )
+  await page.waitForFunction(
+    `(() => {
+      const host = document.querySelector('.cc-git-filelist-body');
+      if (!host) return false;
+      let okSplit = false;
+      let okScroll = false;
+      const walk = root => {
+        for (const el of root.querySelectorAll ? root.querySelectorAll('*') : []) {
+          if (el.getAttribute?.('data-diff-type') === 'split') okSplit = true;
+          if (el.getAttribute?.('data-overflow') === 'scroll') okScroll = true;
+          if (el.shadowRoot) walk(el.shadowRoot);
+        }
+      };
+      walk(host);
+      return okSplit && okScroll;
+    })()`,
+    { timeoutMs: 15_000, label: '左右分栏与关闭折行同步落到底层渲染' },
+  )
+  const shadowAfterSplit = await inspectShadowDiff()
+  assert.ok(shadowAfterSplit?.diffTypes.includes('split'))
+  assert.ok(shadowAfterSplit?.overflows.includes('scroll'))
+
+  // 切回文件页签，验证共享的自动折行开关同步生效并可一键切回开启。
+  await page.clickByText('.cc-tabs__tab', '文件')
+  await page.waitForFunction(
+    'Boolean(document.querySelector(".cc-files-tab"))',
+    { timeoutMs: 15_000, label: '切回文件页签验证折行状态联动' },
+  )
+  await page.setSelectValue('.cc-files-bar__picker select', `target:${state.primaryRepoId}\u0000${state.branch}`)
+  await page.waitForFunction(
+    '[...document.querySelectorAll(".cc-files-tree__name, .cc-drilldown-row__name")].some(node => node.textContent === "notes")',
+    { timeoutMs: 20_000, label: '文件目录列出 notes' },
+  )
+  await page.clickByText('.cc-files-tree__row, .cc-drilldown-row', 'notes')
+  await page.waitForFunction(
+    '[...document.querySelectorAll(".cc-files-tree__name, .cc-drilldown-row__name")].some(node => node.textContent === "feature.md")',
+    { timeoutMs: 20_000, label: '打开 notes 看到 feature.md' },
+  )
+  await page.clickByText('.cc-files-tree__row, .cc-drilldown-row', 'feature.md')
+  await page.waitForFunction(
+    'document.querySelector(".cc-files-editor")?.getAttribute("data-word-wrap") === "false"',
+    { timeoutMs: 15_000, label: '文件编辑器同步本仓库已关闭自动折行状态' },
+  )
+  await page.clickSelector('.cc-files-preview__actions .cc-wrap-toggle')
+  await page.waitForFunction(
+    'document.querySelector(".cc-files-editor")?.getAttribute("data-word-wrap") === "true" && document.querySelectorAll(".cc-files-editor__mirror-row").length >= 1',
+    { timeoutMs: 15_000, label: '文件编辑器重新开启软折行并渲染等宽镜像行号槽' },
+  )
+
   await page.clickByText('.cc-space-sidebar button', '总览')
   await page.waitForFunction(`document.querySelectorAll('.cc-card').length === 4`, {
     timeoutMs: 30_000,
-    label: '返回总览完成打开文件夹校验',
+    label: '返回总览完成全部校验',
   })
 
   reporter.fact('preferences', { prefsFile, openedFolders: afterSidebar })

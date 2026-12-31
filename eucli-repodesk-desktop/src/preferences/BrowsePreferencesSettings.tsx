@@ -1,4 +1,5 @@
 import { type FileBrowseMode } from '../pages/space/files/fileDrilldownModel.ts'
+import { DIFF_LAYOUT_OPTIONS, type DiffLayoutMode } from '../pages/space/git/diffLayoutModel.ts'
 import { Button } from '../ui/Button.tsx'
 import { useConfirm } from '../ui/Confirm.tsx'
 import { Segmented } from '../ui/Segmented.tsx'
@@ -40,7 +41,7 @@ export function BrowsePreferencesSettings(props: BrowsePreferencesSettingsProps)
     if (overrideCount === 0) return
     void confirm({
       title: '恢复全部仓库跟随全局默认？',
-      message: `将清除当前 ${overrideCount} 个仓库独立设置的忽略目录开关、文件浏览方式与 Git 视图模式，并保留各仓库上次打开的目录位置。`,
+      message: `将清除当前 ${overrideCount} 个仓库独立设置的忽略目录开关、文件浏览方式、自动折行、Diff 布局与 Git 视图模式，并保留各仓库上次打开的目录位置。`,
       confirmLabel: '全部恢复默认',
     }).then(ok => {
       if (ok) void onResetAllOverrides()
@@ -154,6 +155,50 @@ function GlobalDefaultsPanel(props: {
                   mode === 'history' ? '全局默认 Git 视图已设为提交历史' : '全局默认 Git 视图已设为未提交改动',
                 )
               }}
+            />
+          </div>
+        </div>
+
+        <div className="cc-prefs-row">
+          <div className="cc-prefs-row__meta">
+            <span className="cc-prefs-row__title">默认 Diff 对比布局</span>
+            <span className="cc-prefs-row__desc">
+              查看 Git 改动时的默认对比排布：行内统一将删增混排在一块，也支持上下分栏或左右分栏。
+            </span>
+          </div>
+          <div className="cc-prefs-row__control">
+            <Segmented
+              ariaLabel="全局默认 Diff 对比布局"
+              options={DIFF_LAYOUT_OPTIONS}
+              value={defaults.diffLayout}
+              onChange={value => {
+                const layout = value as DiffLayoutMode
+                const label =
+                  layout === 'stacked' ? '上下分栏' : layout === 'split' ? '左右分栏' : '行内统一'
+                void onUpdateDefaults({ diffLayout: layout }, `全局默认 Diff 布局已设为${label}`)
+              }}
+            />
+          </div>
+        </div>
+
+        <div className="cc-prefs-row">
+          <div className="cc-prefs-row__meta">
+            <span className="cc-prefs-row__title">默认自动折行</span>
+            <span className="cc-prefs-row__desc">
+              开启后，代码浏览、文本编辑与 Diff 均按视口宽度软折行，保持原始行号不变。
+            </span>
+          </div>
+          <div className="cc-prefs-row__control">
+            <Switch
+              checked={defaults.wordWrap}
+              disabled={busy}
+              label={defaults.wordWrap ? '默认折行' : '默认不折行'}
+              onChange={checked =>
+                void onUpdateDefaults(
+                  { wordWrap: checked },
+                  checked ? '全局默认已开启自动折行' : '全局默认已关闭自动折行',
+                )
+              }
             />
           </div>
         </div>

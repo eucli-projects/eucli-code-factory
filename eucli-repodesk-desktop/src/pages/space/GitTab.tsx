@@ -2,7 +2,12 @@ import * as React from 'react'
 import type { Call } from '../../api/methods.ts'
 import type { GitTarget, RepoStatus } from '../../api/types.ts'
 import { useFileVersion, useGitData, useGitVersion } from '../../hooks/useGitData.ts'
-import type { GitViewMode, ResolvedSpacePreferences, SpaceMemoryPatch } from '../../preferences/index.ts'
+import type {
+  DiffLayoutMode,
+  GitViewMode,
+  ResolvedSpacePreferences,
+  SpaceMemoryPatch,
+} from '../../preferences/index.ts'
 import { EmptyState } from '../../ui/EmptyState.tsx'
 import { ErrorBanner } from '../../ui/ErrorBanner.tsx'
 import { Loading } from '../../ui/Loading.tsx'
@@ -147,6 +152,10 @@ export function GitTab(props: GitTabProps): JSX.Element {
             head={head}
             version={version}
             mode={effectiveMode}
+            diffLayout={spacePrefs.diffLayout}
+            wordWrap={spacePrefs.wordWrap}
+            onChangeDiffLayout={layout => onPatchMemory({ diffLayout: layout })}
+            onToggleWordWrap={wrap => onPatchMemory({ wordWrap: wrap })}
             selection={selection}
             onSelect={setSelection}
           />
@@ -198,7 +207,17 @@ function GitSidebarControls(props: {
   onSelectTarget: (name: string) => void
   onSelectMode: (mode: Mode) => void
 }): JSX.Element {
-  const { repos, activeRepoId, onSelectRepo, list, current, hasWorktree, mode, onSelectTarget, onSelectMode } = props
+  const {
+    repos,
+    activeRepoId,
+    onSelectRepo,
+    list,
+    current,
+    hasWorktree,
+    mode,
+    onSelectTarget,
+    onSelectMode,
+  } = props
   const options = hasWorktree
     ? [
         { value: 'changes', label: '未提交改动' },
@@ -243,12 +262,43 @@ function GitTabBody(props: {
   head: string
   version: number
   mode: Mode
+  diffLayout: DiffLayoutMode
+  wordWrap: boolean
+  onChangeDiffLayout: (layout: DiffLayoutMode) => void
+  onToggleWordWrap: (wrap: boolean) => void
   selection: Selection
   onSelect: (selection: Selection) => void
 }): JSX.Element {
-  const { space, repo, call, target, head, version, mode, selection, onSelect } = props
+  const {
+    space,
+    repo,
+    call,
+    target,
+    head,
+    version,
+    mode,
+    diffLayout,
+    wordWrap,
+    onChangeDiffLayout,
+    onToggleWordWrap,
+    selection,
+    onSelect,
+  } = props
   if (mode === 'changes') {
-    return <ChangesPanel space={space} repo={repo} call={call} target={target} head={head} version={version} />
+    return (
+      <ChangesPanel
+        space={space}
+        repo={repo}
+        call={call}
+        target={target}
+        head={head}
+        version={version}
+        diffLayout={diffLayout}
+        wordWrap={wordWrap}
+        onChangeDiffLayout={onChangeDiffLayout}
+        onToggleWordWrap={onToggleWordWrap}
+      />
+    )
   }
   return (
     <div className="cc-git">
@@ -263,7 +313,17 @@ function GitTabBody(props: {
         />
       </aside>
       <div className="cc-git__main">
-        <CommitDetailPanel space={space} repo={repo} target={target} commit={selection.commit} file={selection.file} />
+        <CommitDetailPanel
+          space={space}
+          repo={repo}
+          target={target}
+          commit={selection.commit}
+          file={selection.file}
+          diffLayout={diffLayout}
+          wordWrap={wordWrap}
+          onChangeDiffLayout={onChangeDiffLayout}
+          onToggleWordWrap={onToggleWordWrap}
+        />
       </div>
     </div>
   )

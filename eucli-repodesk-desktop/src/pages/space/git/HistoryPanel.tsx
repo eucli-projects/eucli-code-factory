@@ -5,6 +5,7 @@ import { useGitData } from '../../../hooks/useGitData.ts'
 import { ErrorBanner } from '../../../ui/ErrorBanner.tsx'
 import { Mono } from '../../../ui/Mono.tsx'
 import { FileDiffList } from './DiffFile.tsx'
+import type { DiffLayoutMode } from './diffLayoutModel.ts'
 import { useFileContents } from './FileDiffView.tsx'
 import { formatCommitTime } from './filePair.ts'
 import { KindBadge } from './KindBadge.tsx'
@@ -170,6 +171,10 @@ export type CommitDetailPanelProps = {
   commit: string
   /** 只显示这一个文件；为空时只显示提交概要。 */
   file: string
+  diffLayout: DiffLayoutMode
+  wordWrap: boolean
+  onChangeDiffLayout: (layout: DiffLayoutMode) => void
+  onToggleWordWrap: (wrap: boolean) => void
 }
 
 /**
@@ -179,7 +184,17 @@ export type CommitDetailPanelProps = {
  * 不会因为文件多而变慢，也不会出现一屏几十个 diff 看不清边界。
  */
 export function CommitDetailPanel(props: CommitDetailPanelProps): JSX.Element {
-  const { space, repo, target, commit, file } = props
+  const {
+    space,
+    repo,
+    target,
+    commit,
+    file,
+    diffLayout,
+    wordWrap,
+    onChangeDiffLayout,
+    onToggleWordWrap,
+  } = props
   const call = useCall()
   const detail = useGitData(
     () => call('gitview.commit', { space, repo, commit }),
@@ -198,7 +213,17 @@ export function CommitDetailPanel(props: CommitDetailPanelProps): JSX.Element {
       <CommitBrief detail={d} />
       <div className="cc-git-commit-detail__files">
         {chosen ? (
-          <SingleFileDiff space={space} repo={repo} target={target} commit={d.id} change={chosen} />
+          <SingleFileDiff
+            space={space}
+            repo={repo}
+            target={target}
+            commit={d.id}
+            change={chosen}
+            diffLayout={diffLayout}
+            wordWrap={wordWrap}
+            onChangeDiffLayout={onChangeDiffLayout}
+            onToggleWordWrap={onToggleWordWrap}
+          />
         ) : (
           <p className="cc-muted">左侧选一个文件，这里显示它的改动。</p>
         )}
@@ -214,12 +239,36 @@ function SingleFileDiff(props: {
   target: string
   commit: string
   change: GitFileChange
+  diffLayout: DiffLayoutMode
+  wordWrap: boolean
+  onChangeDiffLayout: (layout: DiffLayoutMode) => void
+  onToggleWordWrap: (wrap: boolean) => void
 }): JSX.Element {
-  const { space, repo, target, commit, change } = props
+  const {
+    space,
+    repo,
+    target,
+    commit,
+    change,
+    diffLayout,
+    wordWrap,
+    onChangeDiffLayout,
+    onToggleWordWrap,
+  } = props
   // 只有这一个文件：取内容与渲染都只针对它。
   const files = React.useMemo(() => [change], [change])
   const contents = useFileContents(space, repo, 'commit', target, commit, files)
-  return <FileDiffList changes={files} contents={contents.entries} loading={contents.loading} />
+  return (
+    <FileDiffList
+      changes={files}
+      contents={contents.entries}
+      loading={contents.loading}
+      diffLayout={diffLayout}
+      wordWrap={wordWrap}
+      onChangeDiffLayout={onChangeDiffLayout}
+      onToggleWordWrap={onToggleWordWrap}
+    />
+  )
 }
 
 /**

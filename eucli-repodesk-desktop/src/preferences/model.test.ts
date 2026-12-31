@@ -20,13 +20,27 @@ void test('未自定义仓库自动跟随全局默认；单仓库修改仅影响
     includeIgnored: false,
     browseMode: 'tree',
     gitMode: 'changes',
+    diffLayout: 'unified',
+    wordWrap: true,
     fileViewChoice: '',
     drilldownDir: '',
     selectedRepoId: '',
     gitTarget: '',
-    overrides: { includeIgnored: false, browseMode: false, gitMode: false },
+    overrides: {
+      includeIgnored: false,
+      browseMode: false,
+      gitMode: false,
+      diffLayout: false,
+      wordWrap: false,
+    },
     hasOverrides: false,
-    defaults: { includeIgnored: false, browseMode: 'tree', gitMode: 'changes' },
+    defaults: {
+      includeIgnored: false,
+      browseMode: 'tree',
+      gitMode: 'changes',
+      diffLayout: 'unified',
+      wordWrap: true,
+    },
   })
 
   // 仅自定义 repo-a 的显示忽略目录、层级模式与当前目录
@@ -42,7 +56,13 @@ void test('未自定义仓库自动跟随全局默认；单仓库修改仅影响
   assert.equal(resolvedA.gitMode, 'changes')
   assert.equal(resolvedA.drilldownDir, 'src/pages')
   assert.equal(resolvedA.hasOverrides, true)
-  assert.deepEqual(resolvedA.overrides, { includeIgnored: true, browseMode: true, gitMode: false })
+  assert.deepEqual(resolvedA.overrides, {
+    includeIgnored: true,
+    browseMode: true,
+    gitMode: false,
+    diffLayout: false,
+    wordWrap: false,
+  })
 
   // repo-b 未自定义，仍保持默认
   const resolvedB = resolveSpacePreferences(prefs, 'repo-b')
@@ -99,7 +119,13 @@ void test('单仓重置、全部重置覆盖与清空全部仓库记忆的语义
   // 清空全部仓库记忆：连同目录/子仓库上下文一起清空，全局默认设置原封不动保留
   prefs = clearAllSpaceMemories(prefs)
   assert.equal(countRememberedSpaces(prefs), 0)
-  assert.deepEqual(prefs.defaults, { includeIgnored: true, browseMode: 'drilldown', gitMode: 'history' })
+  assert.deepEqual(prefs.defaults, {
+    includeIgnored: true,
+    browseMode: 'drilldown',
+    gitMode: 'history',
+    diffLayout: 'unified',
+    wordWrap: true,
+  })
 })
 
 void test('normalizeBrowsePreferences 支持旧版 localStorage 读旧写新迁移与脏数据宽容回落', () => {
@@ -124,7 +150,13 @@ void test('normalizeBrowsePreferences 支持旧版 localStorage 读旧写新迁�
       'good-space': { includeIgnored: true, browseMode: 'drilldown', drilldownDir: '\\a//b\\', gitTarget: 'main' },
     },
   })
-  assert.deepEqual(sanitized.defaults, { includeIgnored: false, browseMode: 'tree', gitMode: 'changes' })
+  assert.deepEqual(sanitized.defaults, {
+    includeIgnored: false,
+    browseMode: 'tree',
+    gitMode: 'changes',
+    diffLayout: 'unified',
+    wordWrap: true,
+  })
   assert.deepEqual(Object.keys(sanitized.spaces), ['good-space'])
   assert.equal(sanitized.spaces['good-space'].drilldownDir, 'a/b')
   assert.equal(sanitized.spaces['good-space'].gitTarget, 'main')

@@ -730,6 +730,43 @@
   box-shadow: var(--cc-card-shadow);
 }
 
+/* 自动折行等轻量胶囊态切换按钮 */
+.cc-wrap-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 4px 12px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-pill);
+  background: var(--cc-surface-muted);
+  color: var(--cc-text-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms var(--cc-ease), color 140ms var(--cc-ease), box-shadow 140ms var(--cc-ease);
+}
+
+.cc-wrap-toggle:hover {
+  background: var(--cc-hover-bg);
+  color: var(--cc-text);
+}
+
+.cc-wrap-toggle--active,
+.cc-wrap-toggle--active:hover {
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent);
+  font-weight: 700;
+}
+
+.cc-wrap-toggle:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--cc-accent-soft);
+}
+
 /* 「⋯」菜单：圆形轻盈按钮 + 悬浮弹出层 */
 .cc-menu {
   position: relative;

@@ -15,7 +15,6 @@ const BASE_CONFLICT_DIFF_OPTIONS = {
   theme: { dark: 'pierre-dark', light: 'pierre-light' },
   diffStyle: 'split',
   hunkSeparators: 'line-info',
-  overflow: 'scroll',
   disableFileHeader: true,
 } as const
 
@@ -24,6 +23,7 @@ export type FileConflictDialogProps = {
   myContent: string
   conflict: FileSaveConflict
   resolving: boolean
+  wordWrap?: boolean
   onUseDisk: () => void
   onKeepMine: () => void
   onCancel: () => void
@@ -34,11 +34,15 @@ export type FileConflictDialogProps = {
  * 左右对比「磁盘最新版本」与「我的未保存版本」，由用户明确二选一。
  */
 export function FileConflictDialog(props: FileConflictDialogProps): JSX.Element {
-  const { path, myContent, conflict, resolving, onUseDisk, onKeepMine, onCancel } = props
+  const { path, myContent, conflict, resolving, wordWrap = true, onUseDisk, onKeepMine, onCancel } = props
   const themeMode = useThemeMode()
   const diffOptions = React.useMemo(
-    () => ({ ...BASE_CONFLICT_DIFF_OPTIONS, themeType: themeMode }),
-    [themeMode],
+    () => ({
+      ...BASE_CONFLICT_DIFF_OPTIONS,
+      overflow: wordWrap ? ('wrap' as const) : ('scroll' as const),
+      themeType: themeMode,
+    }),
+    [themeMode, wordWrap],
   )
   const fileName = path.split('/').pop() ?? path
   const isTextConflict = conflict.diskState === 'diskModified'
