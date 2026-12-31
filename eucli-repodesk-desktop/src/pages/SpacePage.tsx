@@ -14,10 +14,9 @@ import { useConfirm } from '../ui/Confirm.tsx'
 import { ErrorBanner } from '../ui/ErrorBanner.tsx'
 import { Loading } from '../ui/Loading.tsx'
 import { useToast } from '../ui/Toast.tsx'
-import { BranchesTab } from './space/BranchesTab.tsx'
 import { FilesTab } from './space/FilesTab.tsx'
 import { GitTab } from './space/GitTab.tsx'
-import { SpaceSidebarHeader, SpaceWorkspaceLayout, SubRepoPicker } from './space/SpaceShell.tsx'
+import { SpaceSidebarHeader, SpaceWorkspaceLayout } from './space/SpaceShell.tsx'
 
 export type SpacePageProps = {
   spaceId: string
@@ -139,25 +138,6 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
     )
   }
 
-  if (view.effectiveTab === 'branches') {
-    return (
-      <SpaceWorkspaceLayout
-        sidebarHeader={sidebarHeader}
-        sidebarExtra={renderRepoSidebar(view.repos, view.activeRepoId, handleSelectRepo)}
-        banners={banners}
-      >
-        <div className="cc-space-branches">
-          <BranchesTab
-            branches={view.activeBranches}
-            activeRepo={view.multiRepo ? view.activeRepo : undefined}
-            onInspectGit={targetName => onTabChange('git', targetName, view.activeRepoOpt)}
-            onInspectFiles={targetName => onTabChange('files', targetName, view.activeRepoOpt)}
-          />
-        </div>
-      </SpaceWorkspaceLayout>
-    )
-  }
-
   if (view.effectiveTab === 'git') {
     return (
       <GitTab
@@ -199,19 +179,6 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
   )
 }
 
-function renderRepoSidebar(
-  repos: RepoStatus[],
-  activeRepoId: string,
-  onSelectRepo: (repoId: string) => void,
-): React.ReactNode {
-  if (repos.length <= 1) return undefined
-  return (
-    <div className="cc-git-tab__bar">
-      <SubRepoPicker repos={repos} activeRepoId={activeRepoId} onSelectRepo={onSelectRepo} />
-    </div>
-  )
-}
-
 function deriveSpaceViewState(
   statusData: import('../api/types.ts').Status | undefined,
   selectedRepoId: string,
@@ -227,15 +194,12 @@ function deriveSpaceViewState(
   const effectiveTab: SpaceTab = isFolder ? 'files' : tab
   return {
     repos,
-    multiRepo: repos.length > 1,
-    activeRepo,
     activeRepoId,
     activeRepoOpt: activeRepoId || undefined,
-    activeBranches,
     isFolder,
     effectiveTab,
     targetsHint: buildTargetsHint(activeBranches),
-    tabItems: buildSpaceTabs(isFolder, countAllBranches(repos, activeBranches)),
+    tabItems: buildSpaceTabs(isFolder),
   }
 }
 
@@ -276,11 +240,6 @@ function resolveActiveRepo(
   )
 }
 
-function countAllBranches(repos: RepoStatus[], fallback: BranchStatus[]): number {
-  if (repos.length === 0) return fallback.length
-  return repos.reduce((sum, repo) => sum + repo.branches.length, 0)
-}
-
 function resolveFilesInitialRepo(
   initialRepo: string | undefined,
   initialTarget: string | undefined,
@@ -294,11 +253,10 @@ function buildTargetsHint(branches: BranchStatus[]): string {
   return branches.map(b => `${b.name}:${b.head ?? ''}:${b.checkedOut ? 1 : 0}`).join('|')
 }
 
-function buildSpaceTabs(isFolder: boolean, branchCount: number): { id: SpaceTab; label: string }[] {
+function buildSpaceTabs(isFolder: boolean): { id: SpaceTab; label: string }[] {
   if (isFolder) return [{ id: 'files', label: '文件' }]
   return [
     { id: 'files', label: '文件' },
     { id: 'git', label: 'Git' },
-    { id: 'branches', label: `分支（${branchCount}）` },
   ]
 }

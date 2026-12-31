@@ -237,7 +237,7 @@ async function verify() {
   let finished = false
 
   try {
-    await reporter.step('1/7 顶栏居中搜索、双视图拖拽排序与持久化', async () => {
+    await reporter.step('1/6 顶栏居中搜索、双视图拖拽排序与持久化', async () => {
       browser = await launchHeadlessBrowser({
         userDataDir: path.join(ctx.tempDir, 'browser-profile'),
         logPath: path.join(ctx.logsDir, 'browser.log'),
@@ -538,19 +538,17 @@ async function verify() {
       })
     })
 
-    await reporter.step('2/7 整卡点击进入详情、显示仓库专属左侧侧边栏且默认停在文件页签', async () => {
+    await reporter.step('2/6 整卡点击进入详情、显示仓库专属左侧侧边栏（仅文件与 Git）且默认停在文件页签', async () => {
       // 刻意点击卡片顶部标题区（.cc-card__header），验证整张卡片均可点击。
       await page.clickByText('.cc-card__header', state.spaceName)
       await page.waitForFunction(
-        'document.querySelectorAll(".cc-space-sidebar .cc-tabs__tab").length === 3',
-        { timeoutMs: 30_000, label: '空间详情侧边栏含文件、Git 与分支三个页签' },
+        'document.querySelectorAll(".cc-space-sidebar .cc-tabs__tab").length === 2',
+        { timeoutMs: 30_000, label: '空间详情侧边栏仅含文件与 Git 两个页签' },
       )
       const tabLabels = await page.evaluate(
         `[...document.querySelectorAll('.cc-space-sidebar .cc-tabs__tab')].map(n => (n.textContent || '').trim())`,
       )
-      assert.equal(tabLabels[0], '文件', `第一项页签应为文件：${JSON.stringify(tabLabels)}`)
-      assert.equal(tabLabels[1], 'Git', `第二项页签应为 Git：${JSON.stringify(tabLabels)}`)
-      assert.match(tabLabels[2], /^分支/, `第三项页签应为分支：${JSON.stringify(tabLabels)}`)
+      assert.deepEqual(tabLabels, ['文件', 'Git'], `空间侧边栏页签应仅含文件与 Git：${JSON.stringify(tabLabels)}`)
       const activeTab = await page.textContent('.cc-space-sidebar .cc-tabs__tab--active')
       assert.equal(activeTab?.trim(), '文件', '刚进入仓库详情应默认停留在文件页签')
       await page.waitForFunction('Boolean(document.querySelector(".cc-files-tab"))', {
@@ -561,7 +559,7 @@ async function verify() {
         'Boolean(document.querySelector(".cc-space-sidebar .cc-space-icon--custom .cc-space-icon__img"))',
         { timeoutMs: 15_000, label: '仓库专属左侧侧边栏渲染自定义 SVG 图标' },
       )
-      // 校验文件视图工具区（视图选择、显示忽略目录、刷新与路径面包屑）已迁入仓库左侧侧边栏，主区域顶部零占位。
+      // 校验文件视图工具区（自定义下拉、显示忽略目录、刷新与路径面包屑）归入仓库左侧侧边栏，全区无原生 <select>。
       const spaceSidebarCheck = await page.evaluate(`(() => {
         const sidebar = document.querySelector('.cc-space-sidebar');
         const main = document.querySelector('.cc-space-main');
@@ -569,7 +567,8 @@ async function verify() {
           filesBarInSidebar: Boolean(sidebar?.querySelector('.cc-files-bar')),
           filesBarInMain: Boolean(main?.querySelector('.cc-files-bar')),
           crumbInSidebar: Boolean(sidebar?.querySelector('.cc-files-crumb')),
-          pickerInSidebar: Boolean(sidebar?.querySelector('.cc-files-bar__picker select')),
+          customPickerInSidebar: Boolean(sidebar?.querySelector('.cc-files-bar__picker .cc-select__trigger')),
+          nativeSelectCount: document.querySelectorAll('.cc-space-layout select').length,
           verticalTabs: Boolean(sidebar?.querySelector('.cc-tabs--vertical')),
         };
       })()`)
@@ -577,37 +576,45 @@ async function verify() {
         filesBarInSidebar: true,
         filesBarInMain: false,
         crumbInSidebar: true,
-        pickerInSidebar: true,
+        customPickerInSidebar: true,
+        nativeSelectCount: 0,
         verticalTabs: true,
       })
       reporter.fact('tabs', { tabLabels, activeTab: activeTab?.trim() })
     })
 
-    await reporter.step('3/7 文件目录树、编辑与 Ctrl+S 保存及外部修改冲突二选一', async () => {
+    await reporter.step('3/6 文件目录树、编辑与 Ctrl+S 保存及外部修改冲突二选一', async () => {
       await page.waitForFunction(
         '[...document.querySelectorAll(".cc-files-tree__name")].some(node => node.textContent === "worktrees")',
         { timeoutMs: 30_000, label: '目录根目录列出 worktrees' },
       )
-      // 校验多仓库文件视图按子仓库分组且侧边栏忽略目录使用动画开关、树内无内联折叠行。
+      // 校验多仓库文件视图使用自绘分组下拉（带阴影浮层）、动画开关且树内无内联折叠行。
+      const filesSelectInfo = await page.inspectSelectPopover('.cc-files-bar__picker .cc-select__trigger')
+      assert.equal(filesSelectInfo.groupLabels.length, 2, `多仓库文件视图应按 2 个子仓库分组：${JSON.stringify(filesSelectInfo)}`)
+      assert.notEqual(filesSelectInfo.boxShadow, 'none', '自绘下拉浮层应带柔和阴影')
       const filesUiCheck = await page.evaluate(`(() => ({
-        optgroupCount: document.querySelectorAll('.cc-files-bar__picker select optgroup').length,
         hasSwitchTrack: Boolean(document.querySelector('.cc-space-sidebar .cc-switch__track')),
         hasInlineFoldedRow: Boolean(document.querySelector('.cc-files-tree__folded')),
       }))()`)
       assert.deepEqual(filesUiCheck, {
-        optgroupCount: 2,
         hasSwitchTrack: true,
         hasInlineFoldedRow: false,
       })
 
       // 切到第二独立子仓库 docs-repo 工作树，验证独立文件树隔离。
-      await page.setSelectValue('.cc-files-bar__picker select', `target:${state.secondRepoId}\u0000${state.secondBranch}`)
+      await page.chooseSelectOption(
+        '.cc-files-bar__picker .cc-select__trigger',
+        `target:${state.secondRepoId}\u0000${state.secondBranch}`,
+      )
       await page.waitForFunction(
         '[...document.querySelectorAll(".cc-files-tree__name")].some(node => node.textContent === "guide.md")',
         { timeoutMs: 30_000, label: '第二子仓库 docs-repo 列出 guide.md' },
       )
 
-      await page.setSelectValue('.cc-files-bar__picker select', `target:${state.primaryRepoId}\u0000${state.branch}`)
+      await page.chooseSelectOption(
+        '.cc-files-bar__picker .cc-select__trigger',
+        `target:${state.primaryRepoId}\u0000${state.branch}`,
+      )
       await page.waitForFunction(
         '[...document.querySelectorAll(".cc-files-tree__name")].some(node => node.textContent === "notes")',
         { timeoutMs: 30_000, label: '工作树目录列出 notes' },
@@ -768,7 +775,10 @@ async function verify() {
       )
 
       // 5. 切到未检出本地分支：应切换为严格只读 Git 快照模式。
-      await page.setSelectValue('.cc-files-bar__picker select', `target:${state.primaryRepoId}\u0000${state.uncheckedBranch}`)
+      await page.chooseSelectOption(
+        '.cc-files-bar__picker .cc-select__trigger',
+        `target:${state.primaryRepoId}\u0000${state.uncheckedBranch}`,
+      )
       await page.waitForFunction(
         'document.querySelector(".cc-files-bar")?.textContent?.includes("Git 快照")',
         { timeoutMs: 30_000, label: '未检出分支显示 Git 快照标记' },
@@ -781,20 +791,44 @@ async function verify() {
       reporter.fact('files', { branch: state.branch, uncheckedBranch: state.uncheckedBranch })
     })
 
-    await reporter.step('4/7 只读 Git 视图（子仓库切换、改动、提交历史与未检出分支）', async () => {
+    await reporter.step('4/6 只读 Git 视图（中栏顶部控制区、自绘下拉、改动与提交历史）', async () => {
       await page.clickByText('.cc-tabs__tab', 'Git')
       await page.waitForFunction('Boolean(document.querySelector(".cc-git-tab"))', { timeoutMs: 30_000, label: 'Git 标签页' })
-      // 多仓库目录应提供子仓库下拉框：先切到 gitview 验证改动与提交历史，再切到 docs-repo 验证独立历史。
-      await page.waitForFunction('Boolean(document.querySelector("select[aria-label=\\"选择子仓库\\"]"))', {
-        timeoutMs: 15_000,
-        label: 'Git 侧边栏出现子仓库选择器',
-      })
-      await page.setSelectValue('select[aria-label="选择子仓库"]', state.primaryRepoId)
+      // 校验 Git 控制区已迁至中栏 .cc-git__side 顶部、左栏不残留控制区，且全区零原生 <select>。
       await page.waitForFunction(
-        `[...document.querySelectorAll('.cc-git__picker select:not([aria-label="选择子仓库"]) option')].some(o => o.value === ${JSON.stringify(state.branch)})`,
-        { timeoutMs: 30_000, label: 'gitview 分支列表就绪' },
+        'Boolean(document.querySelector(".cc-git__side-controls .cc-select__trigger[aria-label=\\"选择子仓库\\"]"))',
+        { timeoutMs: 15_000, label: 'Git 中栏顶部出现自绘子仓库选择器' },
       )
-      await page.setSelectValue('.cc-git__picker select:not([aria-label="选择子仓库"])', state.branch)
+      const gitLayoutCheck = await page.evaluate(`(() => {
+        const sidebar = document.querySelector('.cc-space-sidebar');
+        const side = document.querySelector('.cc-git__side');
+        const controls = side?.querySelector('.cc-git__side-controls');
+        const body = side?.querySelector('.cc-git__side-body');
+        const controlsRect = controls?.getBoundingClientRect();
+        const bodyRect = body?.getBoundingClientRect();
+        return {
+          sidebarHasGitControls: Boolean(sidebar?.querySelector('.cc-git-tab__bar, .cc-git__picker')),
+          controlsInMiddleSide: Boolean(controls && body),
+          controlsAboveBody: Boolean(controlsRect && bodyRect && controlsRect.bottom <= bodyRect.top + 2),
+          hasCustomBranchSelect: Boolean(controls?.querySelector('.cc-select__trigger[aria-label="选择分支"]')),
+          nativeSelectCount: document.querySelectorAll('.cc-space-layout select').length,
+        };
+      })()`)
+      assert.deepEqual(gitLayoutCheck, {
+        sidebarHasGitControls: false,
+        controlsInMiddleSide: true,
+        controlsAboveBody: true,
+        hasCustomBranchSelect: true,
+        nativeSelectCount: 0,
+      })
+
+      await page.chooseSelectOption('.cc-select__trigger[aria-label="选择子仓库"]', state.primaryRepoId)
+      const primaryBranches = await page.inspectSelectPopover('.cc-select__trigger[aria-label="选择分支"]')
+      assert.ok(primaryBranches.values.includes(state.branch), `主仓分支下拉应含 ${state.branch}`)
+      assert.ok(primaryBranches.values.includes(state.uncheckedBranch), `主仓分支下拉应含 ${state.uncheckedBranch}`)
+      assert.notEqual(primaryBranches.boxShadow, 'none', '分支自绘下拉浮层应有明显阴影')
+
+      await page.chooseSelectOption('.cc-select__trigger[aria-label="选择分支"]', state.branch)
       await page.waitForFunction(
         'document.querySelector(".cc-git-changes__title")?.textContent?.includes("已暂存")',
         { timeoutMs: 30_000, label: '工作区已暂存分组' },
@@ -846,16 +880,16 @@ async function verify() {
       })
 
       // 切到未检出本地分支：自动切至提交历史并显示提示。
-      await page.setSelectValue('.cc-git__picker select:not([aria-label="选择子仓库"])', state.uncheckedBranch)
+      await page.chooseSelectOption('.cc-select__trigger[aria-label="选择分支"]', state.uncheckedBranch)
       await page.waitForFunction('Boolean(document.querySelector(".cc-git-history__list li"))', {
         timeoutMs: 30_000,
         label: '未检出分支提交历史',
       })
 
       // 切到第二独立子仓库 docs-repo：应展示该子仓库的分支与提交历史。
-      await page.setSelectValue('select[aria-label="选择子仓库"]', state.secondRepoId)
+      await page.chooseSelectOption('.cc-select__trigger[aria-label="选择子仓库"]', state.secondRepoId)
       await page.waitForFunction(
-        `[...document.querySelectorAll('.cc-git__picker select:not([aria-label="选择子仓库"]) option')].some(o => o.value === ${JSON.stringify(state.secondBranch)})`,
+        `document.querySelector('.cc-select__trigger[aria-label="选择分支"]')?.getAttribute('data-select-value') === ${JSON.stringify(state.secondBranch)}`,
         { timeoutMs: 30_000, label: '切换至第二子仓库后分支下拉更新为 docs-main' },
       )
       await page.clickByText('.cc-segmented__item', '提交历史')
@@ -866,32 +900,11 @@ async function verify() {
       reporter.fact('git', { branch: state.branch, uncheckedBranch: state.uncheckedBranch, secondRepo: state.secondRepoId })
     })
 
-    await reporter.step('5/7 分支/工作树表与子仓库切换', async () => {
-      await page.clickByText('.cc-tabs__tab', '分支')
-      // 从 Git 页签保留选中 docs-repo，先验证 docs-repo 的分支表，再切换回 gitview 验证完整工作树/未检出分支表。
-      await page.waitForFunction(
-        `document.querySelector('.cc-table')?.textContent?.includes(${JSON.stringify(state.secondBranch)})`,
-        { timeoutMs: 30_000, label: '分支表展示当前选中的第二子仓库分支' },
-      )
-      await page.setSelectValue('select[aria-label="选择子仓库"]', state.primaryRepoId)
-      await page.waitForFunction(
-        `document.querySelector('.cc-table')?.textContent?.includes(${JSON.stringify(state.branch)})`,
-        { timeoutMs: 30_000, label: '切换子仓库后分支表出现 gitview 工作树分支' },
-      )
-      const branches = await page.textContent('.cc-table')
-      assert.ok(branches.includes(state.branch))
-      assert.ok(branches.includes(state.uncheckedBranch))
-      assert.match(branches, /已检出/)
-      assert.match(branches, /仅本地分支/)
-      assert.match(branches, /查看文件/)
-      reporter.fact('branches', { branch: state.branch, uncheckedBranch: state.uncheckedBranch, secondBranch: state.secondBranch })
-    })
-
-    await reporter.step('6/7 全局浏览偏好设置与单仓库级别独立记忆持久化', async () => {
+    await reporter.step('5/6 全局浏览偏好设置与单仓库级别独立记忆持久化', async () => {
       await verifyBrowsePreferencesStep({ page, baseUrl, state, reporter })
     })
 
-    await reporter.step('7/7 顶栏齿轮进入连接设置、只显示打码 Key 与最终诊断', async () => {
+    await reporter.step('6/6 顶栏齿轮进入连接设置、只显示打码 Key 与最终诊断', async () => {
       await page.clickSelector('.cc-topbar__settings-btn')
       await page.waitForFunction('document.querySelector(".cc-page__title")?.textContent === "连接设置"', {
         timeoutMs: 30_000,

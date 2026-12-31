@@ -1,0 +1,293 @@
+/* 无线条空气感自绘下拉选择器（Portal 浮层防裁切 + 柔和阴影 + 结构化胶囊徽标） */
+
+.cc-select {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.cc-select__trigger {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 11px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius);
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--cc-card-shadow);
+  transition: background-color 150ms var(--cc-ease), color 150ms var(--cc-ease), box-shadow 150ms var(--cc-ease);
+}
+
+.cc-select__trigger:hover:not(:disabled) {
+  background: var(--cc-hover-bg);
+}
+
+.cc-select__trigger--open,
+.cc-select__trigger--open:hover:not(:disabled) {
+  background: var(--cc-surface);
+  box-shadow: 0 0 0 3px var(--cc-accent-soft), var(--cc-shadow-soft);
+}
+
+.cc-select__trigger:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--cc-accent-soft);
+}
+
+.cc-select__trigger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cc-select__leading {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--cc-text-muted);
+  transition: color 150ms var(--cc-ease);
+}
+
+.cc-select__trigger--open .cc-select__leading,
+.cc-select__trigger:hover:not(:disabled) .cc-select__leading {
+  color: var(--cc-accent);
+}
+
+.cc-select__value {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cc-select__value-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-select__placeholder {
+  color: var(--cc-text-muted);
+  font-weight: 500;
+}
+
+.cc-select__caret {
+  flex: none;
+  color: var(--cc-text-muted);
+  transition: transform 180ms var(--cc-ease), color 150ms var(--cc-ease);
+}
+
+.cc-select__trigger:hover:not(:disabled) .cc-select__caret,
+.cc-select__trigger--open .cc-select__caret {
+  color: var(--cc-accent);
+}
+
+.cc-select__trigger--open .cc-select__caret {
+  transform: rotate(180deg);
+}
+
+.cc-select__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  background: transparent;
+}
+
+@keyframes cc-select-pop-bottom {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes cc-select-pop-top {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.cc-select__popover {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-surface);
+  box-shadow: var(--cc-shadow-strong);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.cc-select__popover--bottom {
+  transform-origin: top center;
+  animation: cc-select-pop-bottom 140ms var(--cc-ease);
+}
+
+.cc-select__popover--top {
+  transform-origin: bottom center;
+  animation: cc-select-pop-top 140ms var(--cc-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-select__popover--bottom,
+  .cc-select__popover--top {
+    animation: none;
+  }
+}
+
+.cc-select__group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cc-select__group + .cc-select__group {
+  margin-top: 4px;
+}
+
+.cc-select__group-label {
+  padding: 5px 9px 3px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--cc-text-muted);
+}
+
+.cc-select__option {
+  width: 100%;
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px 6px 10px;
+  border: 0;
+  border-radius: var(--cc-radius-sm);
+  background: transparent;
+  color: var(--cc-text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms var(--cc-ease), color 120ms var(--cc-ease);
+}
+
+.cc-select__option:hover:not(:disabled),
+.cc-select__option--active:not(:disabled) {
+  background: var(--cc-hover-bg);
+}
+
+.cc-select__option--selected,
+.cc-select__option--selected:hover:not(:disabled),
+.cc-select__option--selected.cc-select__option--active:not(:disabled) {
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent);
+  font-weight: 700;
+}
+
+.cc-select__option--disabled {
+  color: var(--cc-disabled-text);
+  cursor: not-allowed;
+}
+
+.cc-select__option-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.cc-select__option-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-select__option-check {
+  flex: none;
+  width: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--cc-accent);
+}
+
+.cc-select__badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  flex-wrap: wrap;
+}
+
+.cc-select__badges--compact {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.cc-select__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--cc-radius-pill);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.cc-select__badge--accent {
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent);
+}
+
+.cc-select__badge--neutral {
+  background: var(--cc-surface-muted);
+  color: var(--cc-text-muted);
+}
+
+.cc-select__badge--warn {
+  background: var(--cc-warning-soft);
+  color: var(--cc-warning);
+}
+
+.cc-select__badge--danger {
+  background: var(--cc-danger-soft);
+  color: var(--cc-danger);
+}
+
+.cc-select__option--selected .cc-select__badge--accent {
+  background: color-mix(in srgb, var(--cc-accent) 18%, transparent);
+}
+
+.cc-select__option--selected .cc-select__badge--neutral {
+  background: color-mix(in srgb, var(--cc-surface) 72%, transparent);
+  color: var(--cc-accent);
+}

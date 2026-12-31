@@ -22,6 +22,7 @@ export type ChangesPanelProps = {
   wordWrap: boolean
   onChangeDiffLayout: (layout: DiffLayoutMode) => void
   onToggleWordWrap: (wrap: boolean) => void
+  sideHeader?: React.ReactNode
 }
 
 /**
@@ -42,6 +43,7 @@ export function ChangesPanel(props: ChangesPanelProps): JSX.Element {
     wordWrap,
     onChangeDiffLayout,
     onToggleWordWrap,
+    sideHeader,
   } = props
   // 工作区里的文件改动不动 .git，服务器不会主动通知，所以在看的时候自己定期问一次。
   // 没人看这个页签就不发请求；窗口不在前台也停。
@@ -61,34 +63,38 @@ export function ChangesPanel(props: ChangesPanelProps): JSX.Element {
     head !== '',
   )
 
-  if (status.error) return <ErrorBanner error={status.error} onRetry={status.refresh} />
-  if (!status.data) return <p className="cc-muted">正在读取工作区状态…</p>
-
   const data = status.data
-  const chosen = picked ? findPicked(data, picked) : undefined
+  const chosen = data && picked ? findPicked(data, picked) : undefined
   return (
     <div className="cc-git">
       <aside className="cc-git__side">
-        {data.staged.length === 0 && data.unstaged.length === 0 ? (
-          <EmptyState title="工作区是干净的" detail="这个分支没有未提交的改动。" />
-        ) : (
-          <>
-            <FileGroup
-              title="已暂存"
-              files={data.staged}
-              kind="staged"
-              picked={picked}
-              onPick={setPicked}
-            />
-            <FileGroup
-              title="未暂存"
-              files={data.unstaged}
-              kind="unstaged"
-              picked={picked}
-              onPick={setPicked}
-            />
-          </>
-        )}
+        {sideHeader}
+        <div className="cc-git__side-body">
+          {status.error ? (
+            <ErrorBanner error={status.error} onRetry={status.refresh} />
+          ) : !data ? (
+            <p className="cc-muted">正在读取工作区状态…</p>
+          ) : data.staged.length === 0 && data.unstaged.length === 0 ? (
+            <EmptyState title="工作区是干净的" detail="这个分支没有未提交的改动。" />
+          ) : (
+            <>
+              <FileGroup
+                title="已暂存"
+                files={data.staged}
+                kind="staged"
+                picked={picked}
+                onPick={setPicked}
+              />
+              <FileGroup
+                title="未暂存"
+                files={data.unstaged}
+                kind="unstaged"
+                picked={picked}
+                onPick={setPicked}
+              />
+            </>
+          )}
+        </div>
       </aside>
       <div className="cc-git__main">
         {chosen ? (

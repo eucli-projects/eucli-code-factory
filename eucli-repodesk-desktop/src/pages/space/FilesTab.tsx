@@ -9,8 +9,10 @@ import { Badge } from '../../ui/Badge.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { useConfirm } from '../../ui/Confirm.tsx'
 import { EmptyState } from '../../ui/EmptyState.tsx'
+import { IconLayers } from '../../ui/Icons.tsx'
 import { Mono } from '../../ui/Mono.tsx'
 import { Segmented } from '../../ui/Segmented.tsx'
+import { Select } from '../../ui/Select.tsx'
 import { Switch } from '../../ui/Switch.tsx'
 import { useToast } from '../../ui/Toast.tsx'
 import { FileConflictDialog } from './files/FileConflictDialog.tsx'
@@ -29,6 +31,7 @@ import { FileTreePane } from './files/FileTreePane.tsx'
 import type { DirectoryState, FileViewChoice } from './files/fileTreeModel.ts'
 import {
   breadcrumbSegments,
+  buildFileViewSelectSections,
   buildViewOptions,
   decodeViewChoice,
   flattenTree,
@@ -652,22 +655,10 @@ function FilesSidebarControls(props: FilesSidebarControlsProps): JSX.Element {
   const multiRepo = (status?.repos.length ?? 0) > 1
   const sourceLabel =
     sourceKind === 'disk' ? '磁盘实时' : `Git 快照${snapshotCommit ? ` · ${shortCommit(snapshotCommit)}` : ''}`
-  const groupedRepos = React.useMemo(() => {
-    if (!multiRepo) return []
-    const groups: { repo: string; label: string; items: typeof options }[] = []
-    const byRepo = new Map<string, { repo: string; label: string; items: typeof options }>()
-    for (const option of options) {
-      if (option.scope !== 'target') continue
-      let group = byRepo.get(option.repo)
-      if (!group) {
-        group = { repo: option.repo, label: option.repoName ?? option.repo, items: [] }
-        byRepo.set(option.repo, group)
-        groups.push(group)
-      }
-      group.items.push(option)
-    }
-    return groups
-  }, [multiRepo, options])
+  const viewSections = React.useMemo(
+    () => buildFileViewSelectSections(options, rootLabel, multiRepo),
+    [multiRepo, options, rootLabel],
+  )
   const crumbRootLabel =
     active.scope === 'space' ? rootLabel : active.repoName ? `${active.repoName} · ${active.target}` : active.target
 
@@ -676,37 +667,17 @@ function FilesSidebarControls(props: FilesSidebarControlsProps): JSX.Element {
       {isPlainFolder ? (
         <span className="cc-files-bar__root-tag">{rootLabel}</span>
       ) : (
-        <label className="cc-files-bar__picker">
+        <div className="cc-files-bar__picker">
           <span className="cc-files-bar__label">视图</span>
-          <select value={active.value} onChange={event => onSelectView(event.target.value)}>
-            {multiRepo ? (
-              <>
-                {options
-                  .filter(option => option.scope === 'space')
-                  .map(option => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                {groupedRepos.map(group => (
-                  <optgroup key={group.repo} label={group.label}>
-                    {group.items.map(option => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </>
-            ) : (
-              options.map(option => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))
-            )}
-          </select>
-        </label>
+          <Select
+            ariaLabel="选择文件视图"
+            leadingIcon={<IconLayers size={14} />}
+            value={active.value}
+            sections={viewSections}
+            minMenuWidth={280}
+            onChange={onSelectView}
+          />
+        </div>
       )}
 
       <div className="cc-files-bar__status-row">

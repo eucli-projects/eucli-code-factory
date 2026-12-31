@@ -4,7 +4,8 @@ import type { SpaceTab } from '../../app/route.ts'
 import { spaceKindLabel, spaceName } from '../../format.ts'
 import { Badge } from '../../ui/Badge.tsx'
 import { Button } from '../../ui/Button.tsx'
-import { IconFolderOpen } from '../../ui/Icons.tsx'
+import { IconFolderOpen, IconRepo } from '../../ui/Icons.tsx'
+import { Select, type SelectOption } from '../../ui/Select.tsx'
 import type { TabItem } from '../../ui/Tabs.tsx'
 import { Tabs } from '../../ui/Tabs.tsx'
 import { SpaceIcon } from '../overview/SpaceIcon.tsx'
@@ -20,7 +21,7 @@ export type SpaceSidebarHeaderProps = {
 
 /**
  * SpaceSidebarHeader 是点进仓库后专属左侧侧边栏的顶部公共区域：
- * 承载返回总览、打开本机文件夹、仓库身份（图标、名称、形态徽标）与 文件 / Git / 分支 纵向导航。
+ * 承载返回总览、打开本机文件夹、仓库身份（图标、名称、形态徽标）与 文件 / Git 纵向导航。
  */
 export function SpaceSidebarHeader(props: SpaceSidebarHeaderProps): JSX.Element {
   const { status, tabItems, activeTab, onTabChange, onBack, onOpenFolder } = props
@@ -69,29 +70,35 @@ export function SpaceSidebarHeader(props: SpaceSidebarHeaderProps): JSX.Element 
   )
 }
 
-/** SubRepoPicker 在多仓库目录的 Git / 分支侧边栏顶部提供子仓库下拉切换（单仓库或文件夹时自动隐藏）。 */
+/** SubRepoPicker 在多仓库目录的 Git 控制区顶部提供子仓库下拉切换（单仓库或文件夹时自动隐藏）。 */
 export function SubRepoPicker(props: {
   repos: RepoStatus[]
   activeRepoId: string
   onSelectRepo: (repoId: string) => void
 }): JSX.Element | null {
   const { repos, activeRepoId, onSelectRepo } = props
+  const options = React.useMemo<SelectOption[]>(
+    () =>
+      repos.map(repo => ({
+        value: repo.id,
+        label: repo.name,
+        badges: [{ text: `${repo.branches.length} 分支`, tone: 'neutral' }],
+        title: repo.root,
+      })),
+    [repos],
+  )
   if (repos.length <= 1) return null
   return (
-    <label className="cc-git__picker">
-      <span>子仓库（{repos.length}）</span>
-      <select
-        aria-label="选择子仓库"
+    <div className="cc-git__picker">
+      <span className="cc-git__picker-label">子仓库（{repos.length}）</span>
+      <Select
+        ariaLabel="选择子仓库"
+        leadingIcon={<IconRepo size={14} />}
         value={activeRepoId}
-        onChange={event => onSelectRepo(event.target.value)}
-      >
-        {repos.map(repo => (
-          <option key={repo.id} value={repo.id}>
-            {repo.name}（{repo.branches.length}）
-          </option>
-        ))}
-      </select>
-    </label>
+        options={options}
+        onChange={onSelectRepo}
+      />
+    </div>
   )
 }
 

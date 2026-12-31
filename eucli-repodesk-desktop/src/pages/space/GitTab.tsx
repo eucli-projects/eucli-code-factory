@@ -10,9 +10,12 @@ import type {
 } from '../../preferences/index.ts'
 import { EmptyState } from '../../ui/EmptyState.tsx'
 import { ErrorBanner } from '../../ui/ErrorBanner.tsx'
+import { IconGitBranch } from '../../ui/Icons.tsx'
 import { Loading } from '../../ui/Loading.tsx'
 import { Segmented } from '../../ui/Segmented.tsx'
+import { Select } from '../../ui/Select.tsx'
 import { ChangesPanel } from './git/ChangesPanel.tsx'
+import { buildGitTargetSelectOptions } from './git/gitTargetOptions.ts'
 import { CommitDetailPanel, HistoryPanel } from './git/HistoryPanel.tsx'
 import type { Selection } from './git/HistoryPanel.tsx'
 import { SpaceWorkspaceLayout, SubRepoPicker } from './SpaceShell.tsx'
@@ -34,21 +37,13 @@ export type GitTabProps = {
 
 type Mode = GitViewMode
 
-function formatTargetLabel(item: GitTarget): string {
-  const tags: string[] = []
-  if (item.main) tags.push('主分支')
-  else if (!item.checkedOut) tags.push('仅分支')
-  if (item.detached) tags.push('分离头指针')
-  const suffix = tags.length > 0 ? `（${tags.join(' / ')}）` : ''
-  return `${item.name}${suffix}${item.problem ? ' · 不可查看' : ''}`
-}
-
 function resolveCurrentTarget(list: GitTarget[], selected: string): GitTarget | undefined {
   return list.find(item => item.name === selected) ?? list.find(item => item.main) ?? list[0]
 }
 
 /**
- * GitTab 是只读 Git 视图：子仓库选择、分支选择与视图模式切换归入仓库左侧侧边栏，右侧全高展示改动与提交历史。
+ * GitTab 是只读 Git 视图：
+ * 左侧专属侧边栏仅保留导航，子仓库/分支选择与未提交改动/提交历史切换固定在中栏顶部，右侧全高展示改动详情。
  */
 export function GitTab(props: GitTabProps): JSX.Element {
   const {
@@ -98,12 +93,22 @@ export function GitTab(props: GitTabProps): JSX.Element {
   })
   if (fallback) {
     return (
-      <SpaceWorkspaceLayout
-        sidebarHeader={sidebarHeader}
-        sidebarExtra={buildRepoOnlySidebar(repos, activeRepoId, onSelectRepo)}
-        banners={banners}
-      >
-        {fallback}
+      <SpaceWorkspaceLayout sidebarHeader={sidebarHeader} banners={banners}>
+        <div className="cc-git-tab">
+          {repos.length > 1 ? (
+            <div className="cc-git">
+              <aside className="cc-git__side">
+                <div className="cc-git__side-controls">
+                  <SubRepoPicker repos={repos} activeRepoId={activeRepoId} onSelectRepo={onSelectRepo} />
+                </div>
+                <div className="cc-git__side-body">{fallback}</div>
+              </aside>
+              <div className="cc-git__main" />
+            </div>
+          ) : (
+            fallback
+          )}
+        </div>
       </SpaceWorkspaceLayout>
     )
   }
@@ -121,8 +126,8 @@ export function GitTab(props: GitTabProps): JSX.Element {
     onPatchMemory({ gitMode: nextMode })
   }
 
-  const sidebarControls = (
-    <GitSidebarControls
+  const sideHeader = (
+    <GitSideControls
       repos={repos}
       activeRepoId={activeRepoId}
       onSelectRepo={onSelectRepo}
@@ -136,13 +141,23 @@ export function GitTab(props: GitTabProps): JSX.Element {
   )
 
   return (
-    <SpaceWorkspaceLayout sidebarHeader={sidebarHeader} sidebarExtra={sidebarControls} banners={banners}>
+    <SpaceWorkspaceLayout sidebarHeader={sidebarHeader} banners={banners}>
       <div className="cc-git-tab">
         {isUnborn ? (
-          <EmptyState
-            title="当前分支尚无提交记录"
-            detail="该仓库刚刚初始化、还没有产生首次提交；提交后将自动展示工作区改动与提交历史，现在可先在「文件」页签浏览全部磁盘文件。"
-          />
+          <div className="cc-git">
+            <aside className="cc-git__side">
+              {sideHeader}
+              <div className="cc-git__side-body">
+                <EmptyState
+                  title="当前分支尚无提交记录"
+                  detail="该仓库刚刚初始化、还没有产生首次提交；提交后将自动展示工作区改动与提交历史，现在可先在「文件」页签浏览全部磁盘文件。"
+                />
+              </div>
+            </aside>
+            <div className="cc-git__main">
+              <p className="cc-muted">产生首次提交后，这里显示文件改动与提交历史。</p>
+            </div>
+          </div>
         ) : (
           <GitTabBody
             space={space}
@@ -158,6 +173,7 @@ export function GitTab(props: GitTabProps): JSX.Element {
             onToggleWordWrap={wrap => onPatchMemory({ wordWrap: wrap })}
             selection={selection}
             onSelect={setSelection}
+            sideHeader={sideHeader}
           />
         )}
       </div>
@@ -167,19 +183,6 @@ export function GitTab(props: GitTabProps): JSX.Element {
 
 function isUnbornTarget(target: GitTarget | undefined): boolean {
   return Boolean(target && !target.head && !target.problem)
-}
-
-function buildRepoOnlySidebar(
-  repos: RepoStatus[],
-  activeRepoId: string,
-  onSelectRepo: (repoId: string) => void,
-): React.ReactNode {
-  if (repos.length <= 1) return undefined
-  return (
-    <div className="cc-git-tab__bar">
-      <SubRepoPicker repos={repos} activeRepoId={activeRepoId} onSelectRepo={onSelectRepo} />
-    </div>
-  )
 }
 
 function renderGitFallback(state: {
@@ -196,7 +199,7 @@ function renderGitFallback(state: {
   return null
 }
 
-function GitSidebarControls(props: {
+function GitSideControls(props: {
   repos: RepoStatus[]
   activeRepoId: string
   onSelectRepo: (repoId: string) => void
@@ -218,7 +221,8 @@ function GitSidebarControls(props: {
     onSelectTarget,
     onSelectMode,
   } = props
-  const options = hasWorktree
+  const targetOptions = React.useMemo(() => buildGitTargetSelectOptions(list), [list])
+  const modeOptions = hasWorktree
     ? [
         { value: 'changes', label: '未提交改动' },
         { value: 'history', label: '提交历史' },
@@ -226,30 +230,34 @@ function GitSidebarControls(props: {
     : [{ value: 'history', label: '提交历史' }]
 
   return (
-    <div className="cc-git-tab__bar">
-      <SubRepoPicker repos={repos} activeRepoId={activeRepoId} onSelectRepo={onSelectRepo} />
-      <label className="cc-git__picker">
-        <span>分支</span>
-        <select value={current.name} onChange={event => onSelectTarget(event.target.value)}>
-          {list.map(item => (
-            <option key={item.name} value={item.name}>
-              {formatTargetLabel(item)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <Segmented
-        ariaLabel="查看内容"
-        options={options}
-        value={mode}
-        onChange={value => onSelectMode(value as Mode)}
-      />
-      {!hasWorktree ? <span className="cc-muted cc-git-tab__hint">该分支未检出到工作树，仅展示提交历史</span> : null}
-      {current.problem ? (
-        <p className="cc-git__problem" role="alert">
-          这个目标当前不可查看：{current.problem}
-        </p>
-      ) : null}
+    <div className="cc-git__side-controls">
+      <div className="cc-git-tab__bar">
+        <SubRepoPicker repos={repos} activeRepoId={activeRepoId} onSelectRepo={onSelectRepo} />
+        <div className="cc-git__picker">
+          <span className="cc-git__picker-label">分支</span>
+          <Select
+            ariaLabel="选择分支"
+            leadingIcon={<IconGitBranch size={14} />}
+            value={current.name}
+            options={targetOptions}
+            onChange={onSelectTarget}
+          />
+        </div>
+        <Segmented
+          ariaLabel="查看内容"
+          options={modeOptions}
+          value={mode}
+          onChange={value => onSelectMode(value as Mode)}
+        />
+        {!hasWorktree ? (
+          <span className="cc-muted cc-git-tab__hint">该分支未检出到工作树，仅展示提交历史</span>
+        ) : null}
+        {current.problem ? (
+          <p className="cc-git__problem" role="alert">
+            这个目标当前不可查看：{current.problem}
+          </p>
+        ) : null}
+      </div>
     </div>
   )
 }
@@ -268,6 +276,7 @@ function GitTabBody(props: {
   onToggleWordWrap: (wrap: boolean) => void
   selection: Selection
   onSelect: (selection: Selection) => void
+  sideHeader: React.ReactNode
 }): JSX.Element {
   const {
     space,
@@ -283,6 +292,7 @@ function GitTabBody(props: {
     onToggleWordWrap,
     selection,
     onSelect,
+    sideHeader,
   } = props
   if (mode === 'changes') {
     return (
@@ -297,20 +307,24 @@ function GitTabBody(props: {
         wordWrap={wordWrap}
         onChangeDiffLayout={onChangeDiffLayout}
         onToggleWordWrap={onToggleWordWrap}
+        sideHeader={sideHeader}
       />
     )
   }
   return (
     <div className="cc-git">
       <aside className="cc-git__side">
-        <HistoryPanel
-          space={space}
-          repo={repo}
-          target={target}
-          version={version}
-          selection={selection}
-          onSelect={onSelect}
-        />
+        {sideHeader}
+        <div className="cc-git__side-body">
+          <HistoryPanel
+            space={space}
+            repo={repo}
+            target={target}
+            version={version}
+            selection={selection}
+            onSelect={onSelect}
+          />
+        </div>
       </aside>
       <div className="cc-git__main">
         <CommitDetailPanel

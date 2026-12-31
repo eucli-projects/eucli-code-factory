@@ -356,6 +356,70 @@ export class CdpPage {
     await this.waitForFunction(expression, { timeoutMs, label: `设置 ${selector} = ${value}` })
   }
 
+  /** 打开自绘 Select 下拉框并点击目标选项（验证真实浮层交互路径）。 */
+  async chooseSelectOption(triggerSelector, value, { timeoutMs = 15_000 } = {}) {
+    await this.waitForFunction(`Boolean(document.querySelector(${JSON.stringify(triggerSelector)}))`, {
+      timeoutMs,
+      label: `等待下拉触发器 ${triggerSelector}`,
+    })
+    const alreadyOpen = await this.evaluate(
+      `document.querySelector(${JSON.stringify(triggerSelector)})?.getAttribute('aria-expanded') === 'true'`,
+    )
+    if (!alreadyOpen) {
+      await this.clickSelector(triggerSelector, { timeoutMs })
+    }
+    await this.waitForFunction(
+      `(() => {
+        const list = document.querySelector('.cc-select__popover[role="listbox"]');
+        if (!list) return false;
+        return [...list.querySelectorAll('[role="option"]')].some(n => n.getAttribute('data-value') === ${JSON.stringify(value)});
+      })()`,
+      { timeoutMs, label: `等待下拉选项 ${value}` },
+    )
+    const clicked = await this.evaluate(`(() => {
+      const list = document.querySelector('.cc-select__popover[role="listbox"]');
+      if (!list) return false;
+      const opt = [...list.querySelectorAll('[role="option"]')].find(n => n.getAttribute('data-value') === ${JSON.stringify(value)});
+      if (!opt) return false;
+      opt.click();
+      return true;
+    })()`)
+    if (!clicked) throw new Error(`未能点击下拉选项 ${value}`)
+    await this.waitForFunction(
+      `!document.querySelector('.cc-select__popover[role="listbox"]') && document.querySelector(${JSON.stringify(triggerSelector)})?.getAttribute('data-select-value') === ${JSON.stringify(value)}`,
+      { timeoutMs, label: `确认下拉选中 ${value}` },
+    )
+  }
+
+  /** 打开自绘 Select 浮层读取全部选项、分组与浮层样式后收起，用于断言渲染完整性。 */
+  async inspectSelectPopover(triggerSelector, { timeoutMs = 15_000 } = {}) {
+    await this.clickSelector(triggerSelector, { timeoutMs })
+    await this.waitForFunction('Boolean(document.querySelector(".cc-select__popover[role=\\"listbox\\"]"))', {
+      timeoutMs,
+      label: `等待下拉浮层展开 ${triggerSelector}`,
+    })
+    const info = await this.evaluate(`(() => {
+      const list = document.querySelector('.cc-select__popover[role="listbox"]');
+      if (!list) return null;
+      const style = getComputedStyle(list);
+      const rect = list.getBoundingClientRect();
+      return {
+        values: [...list.querySelectorAll('[role="option"]')].map(n => n.getAttribute('data-value') || ''),
+        labels: [...list.querySelectorAll('[role="option"] .cc-select__option-label')].map(n => (n.textContent || '').trim()),
+        groupLabels: [...list.querySelectorAll('.cc-select__group-label')].map(n => (n.textContent || '').trim()),
+        boxShadow: style.boxShadow,
+        width: rect.width,
+        height: rect.height,
+      };
+    })()`)
+    await this.evaluate(`(() => { document.querySelector('.cc-select__backdrop')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); return true; })()`)
+    await this.waitForFunction('!document.querySelector(".cc-select__popover[role=\\"listbox\\"]")', {
+      timeoutMs,
+      label: `等待下拉浮层关闭 ${triggerSelector}`,
+    })
+    return info
+  }
+
   /** 设置 <textarea> 的值并派发 input，兼容 React 受控组件。 */
   async setTextareaValue(selector, value, { timeoutMs = 15_000 } = {}) {
     const expression = `(() => {

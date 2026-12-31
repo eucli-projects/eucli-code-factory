@@ -12,21 +12,37 @@
 .cc-git__side {
   display: flex;
   flex-direction: column;
-  gap: 10px;
   min-width: 0;
   min-height: 0;
-  padding: 12px;
+  padding: 0;
   border: 1px solid var(--cc-border);
   border-radius: var(--cc-radius-lg);
   background: var(--cc-surface);
   box-shadow: var(--cc-card-shadow);
-  overflow: auto;
+  overflow: hidden;
 }
 
 .cc-shell[data-wallpaper-active="true"] .cc-git__side {
   background: color-mix(in srgb, var(--cc-surface) 86%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+}
+
+.cc-git__side-controls {
+  flex: none;
+  padding: 12px 12px 11px;
+  border-radius: var(--cc-radius-lg) var(--cc-radius-lg) 0 0;
+  background: color-mix(in srgb, var(--cc-surface-muted) 72%, transparent);
+}
+
+.cc-git__side-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .cc-git__main {
@@ -40,29 +56,16 @@
 
 .cc-git__picker {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--cc-text-muted);
-}
-
-.cc-git__picker select {
-  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
   min-width: 0;
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--cc-border);
-  border-radius: var(--cc-radius-sm);
-  background: var(--cc-input-bg);
-  color: var(--cc-text);
-  font-family: inherit;
-  cursor: pointer;
 }
 
-.cc-git__picker select:focus {
-  outline: none;
-  background: var(--cc-input-focus-bg);
-  box-shadow: 0 0 0 3px var(--cc-accent-soft);
+.cc-git__picker-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--cc-text-muted);
 }
 
 .cc-git__problem {
@@ -625,7 +628,7 @@
   overflow: auto;
 }
 
-/* Git 视图控制区（归入仓库左侧侧边栏） */
+/* Git 视图控制区（固定在中栏顶部，柔和底色差自然分层） */
 .cc-git-tab {
   display: flex;
   flex-direction: column;
@@ -638,27 +641,8 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 10px;
+  gap: 9px;
   flex: none;
-}
-
-.cc-git-tab__bar .cc-git__picker {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 5px;
-  min-width: 0;
-}
-
-.cc-git-tab__bar .cc-git__picker > span {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--cc-text-muted);
-}
-
-.cc-git-tab__bar .cc-git__picker select {
-  width: 100%;
-  min-width: 0;
 }
 
 .cc-git-tab__bar .cc-segmented {

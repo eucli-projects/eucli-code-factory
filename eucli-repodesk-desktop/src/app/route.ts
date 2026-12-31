@@ -1,6 +1,6 @@
-export type SpaceTab = 'files' | 'git' | 'branches'
+export type SpaceTab = 'files' | 'git'
 
-export const SPACE_TABS: readonly SpaceTab[] = ['files', 'git', 'branches']
+export const SPACE_TABS: readonly SpaceTab[] = ['files', 'git']
 
 export const DEFAULT_SPACE_TAB: SpaceTab = 'files'
 
