@@ -18,6 +18,7 @@
 | [cmd/verify-ssot/](cmd/verify-ssot/README.md) | 跨清单版本一致性通用基线与单一事实源按仓定制引导原子 | 校验多清单版本单一事实源并核查跨边界一致性时 |
 | [cmd/verify-lint-baseline/](cmd/verify-lint-baseline/README.md) | 递归多栈（Rust/TS/Python）严格 Lint 配置基线（`LINT-09/10/11`）与定制引导原子 | 核对多栈严格 Lint 配置与多子包扩展覆盖时 |
 | [cmd/verify-timeout-baseline/](cmd/verify-timeout-baseline/README.md) | 全仓 Go 与 JS/TS 一刀切硬编码超时基线（`AP-01`）与定制引导原子 | 拦截裸写硬编码超时字面量并核查跨语言超时治理时 |
+| [cmd/verify-build-cache/](cmd/verify-build-cache/README.md) | 云端构建缓存互通、预装工具链命中与编译期压缩静态门禁（`CACHE-01~04`，已定型摘牌） | 核对云端 CI 与发版工作流缓存互通及防缓存脱靶时 |
 | [cmd/verify-test-system/](cmd/verify-test-system/README.md) | 测试与治理体系合规元自检原子（含 `SIZE-01`、`CI-01/02`、`ISO-*`、`TPL-01`） | 校验仓库测试体系自身是否遵守全部硬规范时 |
 | [cmd/verify-isolation/](cmd/verify-isolation/README.md) | 底座自隔离会话、并发、锁/端口冲突与孙进程树清零验收原子 | 校验隔离底座与零污染承诺时 |
 | [cmd/verify-testdata/](cmd/verify-testdata/README.md) | 底座造数确定性指纹、防重追加、路径守卫与清理验收原子 | 校验测试数据引擎全生命周期契约时 |
@@ -26,14 +27,13 @@
 
 ## 二、按仓定制占位入口
 
-以下 6 颗与本仓真实风险场景对应、尚未落地专属自动化门禁的占位入口通过 `verify-placeholders` 接入 `verify-instances-local`（其余 4 颗 `verify-functional`、`verify-service-auth`、`verify-extension-install`、`verify-frontend-governance` 已由本仓既有单测/属性测试/实机原子与治理棘轮覆盖或不适用，故已裁剪）：
+以下 5 颗与本仓真实风险场景对应、尚未落地专属自动化门禁的占位入口通过 `verify-placeholders` 接入 `verify-instances-local`（其余 5 颗中 `verify-build-cache` 已定型摘牌进入静态门禁，`verify-functional`、`verify-service-auth`、`verify-extension-install`、`verify-frontend-governance` 已由本仓既有单测/属性测试/实机原子与治理棘轮覆盖或不适用，故已裁剪）：
 
 | 占位入口 | 对应场景 |
 | --- | --- |
 | [cmd/verify-data-migration/](cmd/verify-data-migration/README.md) | 数据迁移与故障恢复安全（`server.toml` v1→v3 备份回滚与坏备份故障演练） |
 | [cmd/verify-subprocess-safety/](cmd/verify-subprocess-safety/README.md) | 子进程限流与进程树安全终止（`eucli-rdd-gitview` 与桌面侧车输出限流与防洪） |
 | [cmd/verify-security-policy/](cmd/verify-security-policy/README.md) | 安全策略判定验证（`fileview`/`gitview`/外部链接守卫统一对抗矩阵） |
-| [cmd/verify-build-cache/](cmd/verify-build-cache/README.md) | 云端构建缓存配置与同仓互通（`ci.yml` 与两套发版工作流的 Go/Cargo/pnpm 缓存） |
 | [cmd/verify-path-centralization/](cmd/verify-path-centralization/README.md) | 路径与文件名函数化归口（配置/数据/画像/启动文件去硬拼接门禁） |
 | [cmd/verify-visual-tokens/](cmd/verify-visual-tokens/README.md) | 视觉色号与间距设计令牌化（`eucli-repodesk-desktop` 样式令牌静态门禁） |
 

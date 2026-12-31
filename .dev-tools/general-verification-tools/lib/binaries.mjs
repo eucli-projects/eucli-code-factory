@@ -12,10 +12,32 @@ import { spawnSync } from 'node:child_process'
 
 const WINDOWS = process.platform === 'win32'
 const EXE = WINDOWS ? '.exe' : ''
+const WINDOWS_SAFE_TARGET_PATH_LIMIT = 100
 
 /** 由仓库根路径取短哈希，隔离同一台机器上的多个工作树。 */
 function shortHash(repoRoot) {
   return createHash('sha256').update(repoRoot).digest('hex').slice(0, 12)
+}
+
+/**
+ * 解析 Rust crate 的 Cargo 目标目录：
+ * - 显式环境变量（指定 envVar 或 CARGO_TARGET_DIR）优先；
+ * - 短路径（如云端 CI 与常规本地目录）直接复用 crate 原生 target 以命中 rust-cache；
+ * - 仅 Windows 超长深工作树路径（> 100 字符）分流到按目录取哈希的短临时目录以防 LNK1104。
+ */
+export function resolveCargoTargetDir(
+  crateDir,
+  { prefix = 'eucli-rd-cargo', envVar = '', env = process.env, platform = process.platform, tmpDir = os.tmpdir() } = {},
+) {
+  const fromSpecific = envVar ? String(env[envVar] || '').trim() : ''
+  if (fromSpecific) return fromSpecific
+  const fromGlobal = String(env.CARGO_TARGET_DIR || '').trim()
+  if (fromGlobal) return fromGlobal
+  const nativeTarget = path.join(crateDir, 'target')
+  if (platform !== 'win32' || nativeTarget.length <= WINDOWS_SAFE_TARGET_PATH_LIMIT) {
+    return nativeTarget
+  }
+  return path.join(tmpDir, `${prefix}-${shortHash(crateDir)}`)
 }
 
 /** 全部 Go/Rust/控制台后台产物的稳定存放目录。 */
@@ -167,7 +189,11 @@ function ensureGitview(repoRoot, { skipBuild }) {
   const paths = binaryPaths(repoRoot)
   const sources = rustSources(repoRoot)
   if (!skipBuild && !isFresh(paths.gitview, sources)) {
-    const targetDir = path.join(os.tmpdir(), `eucli-rd-cargo-${shortHash(repoRoot)}`)
+    const gitviewDir = path.join(repoRoot, 'eucli-rdd-gitview')
+    const targetDir = resolveCargoTargetDir(gitviewDir, {
+      prefix: 'eucli-rd-gitview',
+      envVar: 'EUCLI_GITVIEW_CARGO_TARGET_DIR',
+    })
     fs.mkdirSync(paths.dir, { recursive: true })
     runBuild(
       'cargo',
@@ -176,7 +202,7 @@ function ensureGitview(repoRoot, { skipBuild }) {
         '--release',
         '--locked',
         '--manifest-path',
-        path.join(repoRoot, 'eucli-rdd-gitview', 'Cargo.toml'),
+        path.join(gitviewDir, 'Cargo.toml'),
         '--target-dir',
         targetDir,
       ],

@@ -21,8 +21,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verify:
-    name: Unified Verification (windows-x86_64)
+  static-and-unit:
+    name: Static & Unit Verification (windows-x86_64)
     runs-on: windows-latest
     steps:
       - name: Checkout (full history for secret scan & doc anchors)
@@ -45,7 +45,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: eucli-repodesk/go.mod
+          go-version: '^1.26.0'
           cache-dependency-path: '**/go.sum'
 
       - name: Setup Rust toolchain
@@ -53,9 +53,10 @@ jobs:
         with:
           components: rustfmt, clippy
 
-      - name: Cache Cargo artifacts
+      - name: Cache Cargo check artifacts
         uses: Swatinem/rust-cache@v2
         with:
+          shared-key: rust-verify-check
           workspaces: |
             eucli-rdd-gitview
             eucli-repodesk-desktop/src-tauri
@@ -117,8 +118,48 @@ jobs:
       - name: Static checks (verify-static)
         run: go -C .dev-tools run ./cmd/run-actions --root .. verify-static
 
-      - name: Unit & property tests (verify-unit)
-        run: go -C .dev-tools run ./cmd/run-actions --root .. verify-unit
+      - name: Unit & property tests (verify-unit-fast)
+        run: go -C .dev-tools run ./cmd/run-actions --root .. verify-unit-fast
+
+  integration-and-e2e:
+    name: Integration, Repro & Browser E2E (windows-x86_64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 11.22.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+          cache-dependency-path: eucli-repodesk-desktop/pnpm-lock.yaml
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '^1.26.0'
+          cache-dependency-path: '**/go.sum'
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo gitview release artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: rust-gitview-release
+          workspaces: eucli-rdd-gitview
+
+      - name: Install console dependencies
+        run: pnpm --dir eucli-repodesk-desktop install --frozen-lockfile
+
+      - name: Testdata & plugin tests (atom-test-app-plugins)
+        run: go -C .dev-tools run ./cmd/run-actions --root .. atom-test-app-plugins
 
       - name: Instance, repro & Go E2E verification (verify-instances-local)
         run: go -C .dev-tools run ./cmd/run-actions --root .. verify-instances-local
