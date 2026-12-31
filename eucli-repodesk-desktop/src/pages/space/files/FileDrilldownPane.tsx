@@ -64,6 +64,7 @@ export function FileDrilldownPane(props: FileDrilldownPaneProps): JSX.Element {
         onForward={onForward}
       />
       <DrilldownBody
+        hasParentDir={nav.currentDir !== ''}
         entries={entries}
         loading={loading}
         errorMessage={errorMessage}
@@ -171,6 +172,7 @@ function DrilldownNavBar(props: {
 }
 
 function DrilldownBody(props: {
+  hasParentDir: boolean
   entries: FileEntry[]
   loading: boolean
   errorMessage?: string
@@ -182,6 +184,7 @@ function DrilldownBody(props: {
   onSelectFile: (entry: FileEntry) => void
 }): JSX.Element {
   const {
+    hasParentDir,
     entries,
     loading,
     errorMessage,
@@ -208,6 +211,11 @@ function DrilldownBody(props: {
           <button type="button" className="cc-files-tree__link" onClick={onRetry}>
             重试
           </button>
+          {hasParentDir ? (
+            <button type="button" className="cc-files-tree__link" onClick={() => onNavigateDir('')}>
+              回到根目录
+            </button>
+          ) : null}
         </div>
       </div>
     )

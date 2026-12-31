@@ -5,6 +5,11 @@ import { useBackend, useCall } from '../backend/BackendProvider.tsx'
 import type { BackendError } from '../backend/errors.ts'
 import { toBackendError } from '../backend/errors.ts'
 import { formatTime } from '../format.ts'
+import {
+  BrowsePreferencesSettings,
+  type BrowsePreferencesModel,
+  type GlobalSpaceDefaults,
+} from '../preferences/index.ts'
 import type { DataDirStatus } from '../shell/shell.ts'
 import { shell } from '../shell/shell.ts'
 import {
@@ -23,16 +28,18 @@ import { SettingsTabs, type SettingsTabItem } from '../ui/SettingsTabs.tsx'
 import { useToast } from '../ui/Toast.tsx'
 import { WallpaperSettings, type WallpaperSettingsModel } from '../wallpaper/index.ts'
 
-export type SettingsTab = 'connection' | 'theme' | 'wallpaper'
+export type SettingsTab = 'connection' | 'preferences' | 'theme' | 'wallpaper'
 
 const SETTINGS_TABS: ReadonlyArray<SettingsTabItem<SettingsTab>> = [
   { id: 'connection', label: '连接设置' },
+  { id: 'preferences', label: '浏览偏好' },
   { id: 'theme', label: '主题配色' },
   { id: 'wallpaper', label: '壁纸' },
 ]
 
 const SETTINGS_TAB_TITLES: Record<SettingsTab, string> = {
   connection: '连接设置',
+  preferences: '浏览偏好',
   theme: '主题配色',
   wallpaper: '壁纸',
 }
@@ -50,6 +57,10 @@ export type ConnectionPageProps = {
   onCommitThemeSettings: (next: ColorThemeSettingsModel, toastMessage: string) => Promise<void> | void
   onPreviewWallpaperSettings: (next: WallpaperSettingsModel) => void
   onCommitWallpaperSettings: (next: WallpaperSettingsModel, toastMessage?: string) => Promise<void> | void
+  browsePrefs: BrowsePreferencesModel
+  onUpdateGlobalDefaults: (patch: Partial<GlobalSpaceDefaults>, toastMessage?: string) => Promise<void> | void
+  onResetAllSpaceOverrides: () => Promise<void> | void
+  onClearAllSpaceMemories: () => Promise<void> | void
 }
 
 type TestResult =
@@ -71,6 +82,10 @@ export function ConnectionPage(props: ConnectionPageProps): JSX.Element {
     onCommitThemeSettings,
     onPreviewWallpaperSettings,
     onCommitWallpaperSettings,
+    browsePrefs,
+    onUpdateGlobalDefaults,
+    onResetAllSpaceOverrides,
+    onClearAllSpaceMemories,
   } = props
   const call = useCall()
   const toast = useToast()
@@ -215,6 +230,16 @@ export function ConnectionPage(props: ConnectionPageProps): JSX.Element {
               onRestartBackend={restartBackend}
             />
           </div>,
+        )}
+
+        {renderPanel(
+          'preferences',
+          <BrowsePreferencesSettings
+            preferences={browsePrefs}
+            onUpdateDefaults={onUpdateGlobalDefaults}
+            onResetAllOverrides={onResetAllSpaceOverrides}
+            onClearAllMemories={onClearAllSpaceMemories}
+          />,
         )}
 
         {renderPanel(

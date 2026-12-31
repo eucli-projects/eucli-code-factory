@@ -5,6 +5,11 @@ import { useCall } from '../backend/BackendProvider.tsx'
 import type { BackendError } from '../backend/errors.ts'
 import { spaceName } from '../format.ts'
 import { POLL, usePolling } from '../hooks/usePolling.ts'
+import {
+  resolveSpacePreferences,
+  type BrowsePreferencesModel,
+  type SpaceMemoryPatch,
+} from '../preferences/index.ts'
 import { useConfirm } from '../ui/Confirm.tsx'
 import { ErrorBanner } from '../ui/ErrorBanner.tsx'
 import { Loading } from '../ui/Loading.tsx'
@@ -18,6 +23,9 @@ export type SpacePageProps = {
   tab: SpaceTab
   initialRepo?: string
   initialTarget?: string
+  browsePrefs: BrowsePreferencesModel
+  onPatchSpaceMemory: (spaceId: string, patch: SpaceMemoryPatch) => void
+  onResetSpaceOverrides: (spaceId: string) => void
   onTabChange: (tab: SpaceTab, target?: string, repo?: string) => void
   onBack: () => void
   onTitle: (name: string) => void
@@ -25,11 +33,45 @@ export type SpacePageProps = {
 
 /** SpacePage 是已登记仓库或目录的详情页：左侧专属侧边栏承载导航与子仓库/视图控制，右侧全高展示内容。 */
 export function SpacePage(props: SpacePageProps): JSX.Element {
-  const { spaceId, tab, initialRepo, initialTarget, onTabChange, onBack, onTitle } = props
+  const {
+    spaceId,
+    tab,
+    initialRepo,
+    initialTarget,
+    browsePrefs,
+    onPatchSpaceMemory,
+    onResetSpaceOverrides,
+    onTabChange,
+    onBack,
+    onTitle,
+  } = props
   const call = useCall()
   const confirm = useConfirm()
   const [filesDirty, setFilesDirty] = React.useState(false)
   const [selectedRepoId, setSelectedRepoId] = React.useState(initialRepo ?? '')
+
+  const spacePrefs = React.useMemo(
+    () => resolveSpacePreferences(browsePrefs, spaceId),
+    [browsePrefs, spaceId],
+  )
+
+  const patchMemory = React.useCallback(
+    (patch: SpaceMemoryPatch) => onPatchSpaceMemory(spaceId, patch),
+    [onPatchSpaceMemory, spaceId],
+  )
+
+  const resetOverrides = React.useCallback(
+    () => onResetSpaceOverrides(spaceId),
+    [onResetSpaceOverrides, spaceId],
+  )
+
+  const handleSelectRepo = React.useCallback(
+    (nextRepoId: string) => {
+      setSelectedRepoId(nextRepoId)
+      onPatchSpaceMemory(spaceId, { selectedRepoId: nextRepoId })
+    },
+    [onPatchSpaceMemory, spaceId],
+  )
 
   const status = usePolling(
     () => call('spaces.status', { space: spaceId }),
@@ -41,7 +83,13 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
     if (status.data) onTitle(spaceName(status.data.root))
   }, [onTitle, status.data])
 
-  const view = deriveSpaceViewState(status.data, selectedRepoId, initialRepo, tab)
+  const view = deriveSpaceViewState(
+    status.data,
+    selectedRepoId,
+    initialRepo,
+    spacePrefs.selectedRepoId,
+    tab,
+  )
 
   const guardLeaveFiles = (action: () => void): void => {
     if (view.effectiveTab !== 'files' || !filesDirty) {
@@ -93,7 +141,7 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
     return (
       <SpaceWorkspaceLayout
         sidebarHeader={sidebarHeader}
-        sidebarExtra={renderRepoSidebar(view.repos, view.activeRepoId, setSelectedRepoId)}
+        sidebarExtra={renderRepoSidebar(view.repos, view.activeRepoId, handleSelectRepo)}
         banners={banners}
       >
         <div className="cc-space-branches">
@@ -116,12 +164,14 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
         repo={view.activeRepoOpt}
         repos={view.repos}
         onSelectRepo={nextRepoId => {
-          setSelectedRepoId(nextRepoId)
+          handleSelectRepo(nextRepoId)
           onTabChange('git', undefined, nextRepoId)
         }}
         call={call}
         initialTarget={initialTarget}
         targetsHint={view.targetsHint}
+        spacePrefs={spacePrefs}
+        onPatchMemory={patchMemory}
         sidebarHeader={sidebarHeader}
         banners={banners}
       />
@@ -131,12 +181,15 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
   const filesRepo = view.isFolder ? undefined : resolveFilesInitialRepo(initialRepo, initialTarget, view.activeRepoId)
   return (
     <FilesTab
-      key={`${spaceId}:${initialRepo ?? ''}:${initialTarget ?? ''}`}
+      key={`${spaceId}:${initialTarget ? `${initialRepo ?? ''}:${initialTarget}` : ''}`}
       space={spaceId}
       status={status.data}
       call={call}
       initialRepo={filesRepo}
       initialTarget={view.isFolder ? undefined : initialTarget}
+      spacePrefs={spacePrefs}
+      onPatchMemory={patchMemory}
+      onResetOverrides={resetOverrides}
       onDirectoryChanged={status.refresh}
       onDirtyChange={setFilesDirty}
       sidebarHeader={sidebarHeader}
@@ -162,10 +215,11 @@ function deriveSpaceViewState(
   statusData: import('../api/types.ts').Status | undefined,
   selectedRepoId: string,
   initialRepo: string | undefined,
+  rememberedRepoId: string,
   tab: SpaceTab,
 ) {
   const repos = statusData?.repos ?? []
-  const activeRepo = resolveActiveRepo(repos, selectedRepoId, initialRepo)
+  const activeRepo = resolveActiveRepo(repos, selectedRepoId, initialRepo, rememberedRepoId)
   const activeRepoId = activeRepo?.id ?? ''
   const activeBranches = activeRepo?.branches ?? statusData?.branches ?? []
   const isFolder = statusData?.kind === 'folder'
@@ -211,10 +265,12 @@ function resolveActiveRepo(
   repos: RepoStatus[],
   selectedRepoId: string,
   initialRepo: string | undefined,
+  rememberedRepoId: string,
 ): RepoStatus | undefined {
   return (
     repos.find(repo => repo.id === selectedRepoId) ??
     (initialRepo ? repos.find(repo => repo.id === initialRepo) : undefined) ??
+    (rememberedRepoId ? repos.find(repo => repo.id === rememberedRepoId) : undefined) ??
     repos[0]
   )
 }

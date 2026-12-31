@@ -29,6 +29,7 @@ import {
   writeJsonEvidence,
 } from '../lib/runtime.mjs'
 import { isProcessAlive, listProcesses, processTree, waitForPortClosed } from '../lib/process-probe.mjs'
+import { verifyBrowsePreferencesStep } from './verify-preferences-step.mjs'
 
 const repoRoot = assertRepoRoot(repoRootFrom(import.meta.url))
 const consoleDir = path.join(repoRoot, 'eucli-repodesk-desktop')
@@ -235,7 +236,7 @@ async function verify() {
   let finished = false
 
   try {
-    await reporter.step('1/6 顶栏居中搜索、双视图拖拽排序与持久化', async () => {
+    await reporter.step('1/7 顶栏居中搜索、双视图拖拽排序与持久化', async () => {
       browser = await launchHeadlessBrowser({
         userDataDir: path.join(ctx.tempDir, 'browser-profile'),
         logPath: path.join(ctx.logsDir, 'browser.log'),
@@ -536,7 +537,7 @@ async function verify() {
       })
     })
 
-    await reporter.step('2/6 整卡点击进入详情、显示仓库专属左侧侧边栏且默认停在文件页签', async () => {
+    await reporter.step('2/7 整卡点击进入详情、显示仓库专属左侧侧边栏且默认停在文件页签', async () => {
       // 刻意点击卡片顶部标题区（.cc-card__header），验证整张卡片均可点击。
       await page.clickByText('.cc-card__header', state.spaceName)
       await page.waitForFunction(
@@ -581,7 +582,7 @@ async function verify() {
       reporter.fact('tabs', { tabLabels, activeTab: activeTab?.trim() })
     })
 
-    await reporter.step('3/6 文件目录树、编辑与 Ctrl+S 保存及外部修改冲突二选一', async () => {
+    await reporter.step('3/7 文件目录树、编辑与 Ctrl+S 保存及外部修改冲突二选一', async () => {
       await page.waitForFunction(
         '[...document.querySelectorAll(".cc-files-tree__name")].some(node => node.textContent === "worktrees")',
         { timeoutMs: 30_000, label: '目录根目录列出 worktrees' },
@@ -779,7 +780,7 @@ async function verify() {
       reporter.fact('files', { branch: state.branch, uncheckedBranch: state.uncheckedBranch })
     })
 
-    await reporter.step('4/6 只读 Git 视图（子仓库切换、改动、提交历史与未检出分支）', async () => {
+    await reporter.step('4/7 只读 Git 视图（子仓库切换、改动、提交历史与未检出分支）', async () => {
       await page.clickByText('.cc-tabs__tab', 'Git')
       await page.waitForFunction('Boolean(document.querySelector(".cc-git-tab"))', { timeoutMs: 30_000, label: 'Git 标签页' })
       // 多仓库目录应提供子仓库下拉框：先切到 gitview 验证改动与提交历史，再切到 docs-repo 验证独立历史。
@@ -864,7 +865,7 @@ async function verify() {
       reporter.fact('git', { branch: state.branch, uncheckedBranch: state.uncheckedBranch, secondRepo: state.secondRepoId })
     })
 
-    await reporter.step('5/6 分支/工作树表与子仓库切换', async () => {
+    await reporter.step('5/7 分支/工作树表与子仓库切换', async () => {
       await page.clickByText('.cc-tabs__tab', '分支')
       // 从 Git 页签保留选中 docs-repo，先验证 docs-repo 的分支表，再切换回 gitview 验证完整工作树/未检出分支表。
       await page.waitForFunction(
@@ -885,7 +886,11 @@ async function verify() {
       reporter.fact('branches', { branch: state.branch, uncheckedBranch: state.uncheckedBranch, secondBranch: state.secondBranch })
     })
 
-    await reporter.step('6/6 顶栏齿轮进入连接设置、只显示打码 Key 与最终诊断', async () => {
+    await reporter.step('6/7 全局浏览偏好设置与单仓库级别独立记忆持久化', async () => {
+      await verifyBrowsePreferencesStep({ page, baseUrl, state, reporter })
+    })
+
+    await reporter.step('7/7 顶栏齿轮进入连接设置、只显示打码 Key 与最终诊断', async () => {
       await page.clickSelector('.cc-topbar__settings-btn')
       await page.waitForFunction('document.querySelector(".cc-page__title")?.textContent === "连接设置"', {
         timeoutMs: 30_000,

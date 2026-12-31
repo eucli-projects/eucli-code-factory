@@ -4,6 +4,7 @@ import type { FileEntry, FileScope, Status } from '../../api/types.ts'
 import { toBackendError } from '../../backend/errors.ts'
 import { shortCommit, spaceRootLabel } from '../../format.ts'
 import { useFileVersion, useGitData } from '../../hooks/useGitData.ts'
+import type { ResolvedSpacePreferences, SpaceMemoryPatch } from '../../preferences/index.ts'
 import { Badge } from '../../ui/Badge.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { useConfirm } from '../../ui/Confirm.tsx'
@@ -20,10 +21,8 @@ import {
   createDrilldownNav,
   goBackDrilldown,
   goForwardDrilldown,
-  loadFileBrowseMode,
   navigateDrilldown,
   parentDirOf,
-  saveFileBrowseMode,
 } from './files/fileDrilldownModel.ts'
 import { FilePreviewPane } from './files/FilePreviewPane.tsx'
 import { FileTreePane } from './files/FileTreePane.tsx'
@@ -44,6 +43,9 @@ export type FilesTabProps = {
   call: Call
   initialRepo?: string
   initialTarget?: string
+  spacePrefs: ResolvedSpacePreferences
+  onPatchMemory: (patch: SpaceMemoryPatch) => void
+  onResetOverrides: () => void
   onDirectoryChanged?: () => void
   onDirtyChange?: (dirty: boolean) => void
   sidebarHeader: React.ReactNode
@@ -60,16 +62,32 @@ const BROWSE_MODE_OPTIONS: { value: FileBrowseMode; label: string }[] = [
  * 视图选择、忽略目录开关、刷新与路径面包屑全部归入仓库左侧侧边栏，右侧全高呈现目录面板与编辑区。
  */
 export function FilesTab(props: FilesTabProps): JSX.Element {
-  const { space, status, call, initialRepo, initialTarget, onDirectoryChanged, onDirtyChange, sidebarHeader, banners } = props
+  const {
+    space,
+    status,
+    call,
+    initialRepo,
+    initialTarget,
+    spacePrefs,
+    onPatchMemory,
+    onResetOverrides,
+    onDirectoryChanged,
+    onDirtyChange,
+    sidebarHeader,
+    banners,
+  } = props
   const toast = useToast()
   const confirm = useConfirm()
 
+  const includeIgnored = spacePrefs.includeIgnored
+  const browseMode = spacePrefs.browseMode
+
   const [choice, setChoice] = React.useState<FileViewChoice>(() =>
-    initialTarget ? { scope: 'target', repo: initialRepo ?? '', target: initialTarget } : { scope: 'space', repo: '', target: '' },
+    resolveInitialViewChoice(initialRepo, initialTarget, spacePrefs.fileViewChoice),
   )
-  const [browseMode, setBrowseMode] = React.useState<FileBrowseMode>(() => loadFileBrowseMode())
-  const [drilldownNav, setDrilldownNav] = React.useState<DrilldownNavState>(() => createDrilldownNav())
-  const [includeIgnored, setIncludeIgnored] = React.useState(false)
+  const [drilldownNav, setDrilldownNav] = React.useState<DrilldownNavState>(() =>
+    createDrilldownNav(initialTarget ? '' : spacePrefs.drilldownDir),
+  )
   const [refreshSeq, setRefreshSeq] = React.useState(0)
   const [selectedPath, setSelectedPath] = React.useState('')
   const [expanded, setExpanded] = React.useState<Set<string>>(() => new Set())
@@ -144,13 +162,11 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
   const reloadExpanded = React.useCallback(
     (nextIncludeIgnored: boolean, nextGen: number, silent = false): void => {
       if (!silent) setSubDirs(new Map())
-      const dirsToReload = new Set<string>(expanded)
-      if (drilldownNav.currentDir) dirsToReload.add(drilldownNav.currentDir)
-      for (const dirPath of dirsToReload) {
+      for (const dirPath of expanded) {
         fetchDir(dirPath, active.scope, active.repo, active.target, nextIncludeIgnored, nextGen, silent)
       }
     },
-    [active.repo, active.scope, active.target, drilldownNav.currentDir, expanded, fetchDir],
+    [active.repo, active.scope, active.target, expanded, fetchDir],
   )
 
   const handleLiveChange = React.useCallback(() => {
@@ -169,7 +185,8 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
     handleLiveChange,
   )
 
-  const rootKey = [space, active.value, includeIgnored ? '1' : '0', refreshSeq, fileVersion].join('\u0000')
+  const activeDrilldownDir = browseMode === 'drilldown' ? drilldownNav.currentDir : ''
+  const rootKey = buildFilesQueryKey([space, active.value, includeIgnored, refreshSeq, fileVersion])
   const rootTree = useGitData(
     () =>
       call('files.tree', {
@@ -184,7 +201,31 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
     active.viewable,
   )
 
-  const previewKey = [space, active.value, selectedPath, refreshSeq, fileVersion].join('\u0000')
+  const drilldownKey = buildFilesQueryKey([
+    space,
+    active.value,
+    activeDrilldownDir,
+    includeIgnored,
+    refreshSeq,
+    fileVersion,
+  ])
+  const drilldownTree = useGitData(
+    async () => ({
+      dir: activeDrilldownDir,
+      tree: await call('files.tree', {
+        space,
+        repo: repoArg,
+        scope: active.scope,
+        target: targetArg,
+        path: activeDrilldownDir,
+        includeIgnored,
+      }),
+    }),
+    drilldownKey,
+    active.viewable && activeDrilldownDir !== '',
+  )
+
+  const previewKey = buildFilesQueryKey([space, active.value, selectedPath, refreshSeq, fileVersion])
   const preview = useGitData(
     () =>
       call('files.content', {
@@ -249,13 +290,22 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
       setExpanded(new Set())
       setSubDirs(new Map())
       setDrilldownNav(createDrilldownNav())
+      onPatchMemory({ fileViewChoice: value, drilldownDir: '' })
     })
   }
 
   const handleToggleIgnored = (nextValue: boolean): void => {
     const nextGen = ++genRef.current
-    setIncludeIgnored(nextValue)
+    onPatchMemory({ includeIgnored: nextValue })
     reloadExpanded(nextValue, nextGen)
+  }
+
+  const handleResetOverrides = (): void => {
+    const nextGen = ++genRef.current
+    onResetOverrides()
+    if (spacePrefs.defaults.includeIgnored !== includeIgnored) {
+      reloadExpanded(spacePrefs.defaults.includeIgnored, nextGen)
+    }
   }
 
   const ensureDirLoaded = (dirPath: string): void => {
@@ -291,34 +341,31 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
   const handleDrilldownNavigate = (dirPath: string): void => {
     const next = navigateDrilldown(drilldownNav, dirPath)
     setDrilldownNav(next)
-    ensureDirLoaded(next.currentDir)
+    onPatchMemory({ drilldownDir: next.currentDir })
   }
 
   const handleDrilldownBack = (): void => {
     const next = goBackDrilldown(drilldownNav)
     setDrilldownNav(next)
-    ensureDirLoaded(next.currentDir)
+    onPatchMemory({ drilldownDir: next.currentDir })
   }
 
   const handleDrilldownForward = (): void => {
     const next = goForwardDrilldown(drilldownNav)
     setDrilldownNav(next)
-    ensureDirLoaded(next.currentDir)
+    onPatchMemory({ drilldownDir: next.currentDir })
   }
 
   const handleBrowseModeChange = (nextMode: FileBrowseMode): void => {
-    setBrowseMode(nextMode)
-    saveFileBrowseMode(nextMode)
-    if (nextMode !== 'drilldown') return
-    if (drilldownNav.currentDir) {
-      ensureDirLoaded(drilldownNav.currentDir)
-      return
+    if (nextMode === 'drilldown' && !drilldownNav.currentDir) {
+      const parent = parentDirOf(selectedPath)
+      if (parent) {
+        setDrilldownNav(createDrilldownNav(parent))
+        onPatchMemory({ browseMode: nextMode, drilldownDir: parent })
+        return
+      }
     }
-    const parent = parentDirOf(selectedPath)
-    if (parent) {
-      setDrilldownNav(createDrilldownNav(parent))
-      ensureDirLoaded(parent)
-    }
+    onPatchMemory({ browseMode: nextMode })
   }
 
   const handleCopy = (text: string, label: string): void => {
@@ -347,6 +394,7 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
   )
   const sourceKind = rootTree.data?.source ?? active.source
   const snapshotCommit = rootTree.data?.commit
+  const drilldownRootLabel = resolveDrilldownRootLabel(active, status?.kind)
 
   const sidebarControls = (
     <FilesSidebarControls
@@ -356,10 +404,12 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
       sourceKind={sourceKind}
       snapshotCommit={snapshotCommit}
       includeIgnored={includeIgnored}
+      hasOverrides={spacePrefs.hasOverrides}
       rootHiddenCount={rootHiddenCount}
       selectedPath={selectedPath}
       onSelectView={handleSelectView}
       onToggleIgnored={handleToggleIgnored}
+      onResetOverrides={handleResetOverrides}
       onRefresh={handleRefresh}
       onCopy={handleCopy}
     />
@@ -385,18 +435,13 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
                 rootEntries={rootEntries}
                 rootLoading={rootTree.loading}
                 rootError={rootTree.error}
-                subDirs={subDirs}
+                drilldownState={resolveDrilldownState(activeDrilldownDir, drilldownTree)}
                 drilldownNav={drilldownNav}
-                drilldownRootLabel={
-                  active.scope === 'space'
-                    ? spaceRootLabel(status?.kind)
-                    : active.repoName
-                      ? `${active.repoName} · ${active.target}`
-                      : active.target
-                }
+                drilldownRootLabel={drilldownRootLabel}
                 selectedPath={selectedPath}
                 includeIgnored={includeIgnored}
                 onRetryRoot={rootTree.refresh}
+                onRetryDrilldown={drilldownTree.refresh}
                 onRetryDir={dirPath =>
                   fetchDir(dirPath, active.scope, active.repo, active.target, includeIgnored, genRef.current)
                 }
@@ -444,6 +489,51 @@ export function FilesTab(props: FilesTabProps): JSX.Element {
   )
 }
 
+type DrilldownLoadedState = {
+  entries: FileEntry[]
+  loading: boolean
+  errorMessage?: string
+}
+
+function buildFilesQueryKey(parts: readonly (string | number | boolean)[]): string {
+  return parts.map(part => (typeof part === 'boolean' ? (part ? '1' : '0') : String(part))).join('\u0000')
+}
+
+function resolveDrilldownRootLabel(
+  active: ReturnType<typeof resolveActiveOption>,
+  kind: Status['kind'] | undefined,
+): string {
+  if (active.scope === 'space') return spaceRootLabel(kind)
+  return active.repoName ? `${active.repoName} · ${active.target}` : active.target
+}
+
+function resolveInitialViewChoice(
+  initialRepo: string | undefined,
+  initialTarget: string | undefined,
+  rememberedChoice: string,
+): FileViewChoice {
+  if (initialTarget) return { scope: 'target', repo: initialRepo ?? '', target: initialTarget }
+  if (rememberedChoice) return decodeViewChoice(rememberedChoice)
+  return { scope: 'space', repo: '', target: '' }
+}
+
+function resolveDrilldownState(
+  currentDir: string,
+  query: {
+    data: { dir: string; tree: { entries: FileEntry[] } } | undefined
+    loading: boolean
+    error: import('../../backend/errors.ts').BackendError | undefined
+  },
+): DrilldownLoadedState {
+  if (!currentDir) return { entries: [], loading: false }
+  const matched = query.data?.dir === currentDir
+  return {
+    entries: matched ? (query.data?.tree.entries ?? []) : [],
+    loading: query.loading || (!matched && !query.error),
+    errorMessage: query.error?.message,
+  }
+}
+
 function FilesSideBrowser(props: {
   browseMode: FileBrowseMode
   onBrowseModeChange: (mode: FileBrowseMode) => void
@@ -451,12 +541,13 @@ function FilesSideBrowser(props: {
   rootEntries: FileEntry[]
   rootLoading: boolean
   rootError: import('../../backend/errors.ts').BackendError | undefined
-  subDirs: ReadonlyMap<string, DirectoryState>
+  drilldownState: DrilldownLoadedState
   drilldownNav: DrilldownNavState
   drilldownRootLabel: string
   selectedPath: string
   includeIgnored: boolean
   onRetryRoot: () => void
+  onRetryDrilldown: () => void
   onRetryDir: (dirPath: string) => void
   onSelectTreeEntry: (entry: FileEntry) => void
   onSelectFile: (entry: FileEntry) => void
@@ -471,12 +562,13 @@ function FilesSideBrowser(props: {
     rootEntries,
     rootLoading,
     rootError,
-    subDirs,
+    drilldownState,
     drilldownNav,
     drilldownRootLabel,
     selectedPath,
     includeIgnored,
     onRetryRoot,
+    onRetryDrilldown,
     onRetryDir,
     onSelectTreeEntry,
     onSelectFile,
@@ -486,9 +578,8 @@ function FilesSideBrowser(props: {
   } = props
 
   const currentDir = drilldownNav.currentDir
-  const activeSub = currentDir ? subDirs.get(currentDir) : undefined
-  const drilldownEntries = currentDir ? (activeSub?.entries ?? []) : rootEntries
-  const drilldownLoading = currentDir ? (!activeSub || activeSub.loading) : rootLoading
+  const drilldownEntries = currentDir ? drilldownState.entries : rootEntries
+  const drilldownLoading = currentDir ? drilldownState.loading : rootLoading
 
   return (
     <>
@@ -507,14 +598,14 @@ function FilesSideBrowser(props: {
           rootLabel={drilldownRootLabel}
           entries={drilldownEntries}
           loading={drilldownLoading}
-          errorMessage={currentDir ? activeSub?.error : undefined}
+          errorMessage={currentDir ? drilldownState.errorMessage : undefined}
           rootError={currentDir ? undefined : rootError}
           selectedPath={selectedPath}
           includeIgnored={includeIgnored}
           onNavigateDir={onDrilldownNavigate}
           onBack={onDrilldownBack}
           onForward={onDrilldownForward}
-          onRetry={() => (currentDir ? onRetryDir(currentDir) : onRetryRoot())}
+          onRetry={() => (currentDir ? onRetryDrilldown() : onRetryRoot())}
           onSelectFile={onSelectFile}
         />
       ) : (
@@ -540,10 +631,12 @@ type FilesSidebarControlsProps = {
   sourceKind: 'disk' | 'git'
   snapshotCommit: string | undefined
   includeIgnored: boolean
+  hasOverrides: boolean
   rootHiddenCount: number
   selectedPath: string
   onSelectView: (value: string) => void
   onToggleIgnored: (checked: boolean) => void
+  onResetOverrides: () => void
   onRefresh: () => void
   onCopy: (text: string, label: string) => void
 }
@@ -556,10 +649,12 @@ function FilesSidebarControls(props: FilesSidebarControlsProps): JSX.Element {
     sourceKind,
     snapshotCommit,
     includeIgnored,
+    hasOverrides,
     rootHiddenCount,
     selectedPath,
     onSelectView,
     onToggleIgnored,
+    onResetOverrides,
     onRefresh,
     onCopy,
   } = props
@@ -640,6 +735,14 @@ function FilesSidebarControls(props: FilesSidebarControlsProps): JSX.Element {
           label="显示忽略目录"
           hint={!includeIgnored && rootHiddenCount > 0 ? `已隐藏 ${rootHiddenCount} 项` : undefined}
         />
+        {hasOverrides ? (
+          <div className="cc-files-memory-bar">
+            <span className="cc-files-memory-bar__label">本仓库已独立记忆偏好</span>
+            <button type="button" className="cc-files-tree__link" onClick={onResetOverrides}>
+              恢复全局默认
+            </button>
+          </div>
+        ) : null}
       </div>
 
       <div className="cc-files-crumb" aria-label="当前路径">

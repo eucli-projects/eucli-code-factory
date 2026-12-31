@@ -101,6 +101,49 @@
   gap: 14px;
 }
 
+/* 浏览偏好设置列表 */
+.cc-prefs-list {
+  display: grid;
+  gap: 10px;
+}
+
+.cc-prefs-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  padding: 13px 15px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius);
+  background: var(--cc-surface-muted);
+}
+
+.cc-prefs-row__meta {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.cc-prefs-row__title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--cc-text);
+}
+
+.cc-prefs-row__desc {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--cc-text-muted);
+}
+
+.cc-prefs-row__control {
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+
 /* 颜色主题编辑器 */
 .cc-theme-pill {
   display: inline-flex;
