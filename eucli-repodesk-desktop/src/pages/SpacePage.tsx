@@ -13,6 +13,7 @@ import {
 import { useConfirm } from '../ui/Confirm.tsx'
 import { ErrorBanner } from '../ui/ErrorBanner.tsx'
 import { Loading } from '../ui/Loading.tsx'
+import { useToast } from '../ui/Toast.tsx'
 import { BranchesTab } from './space/BranchesTab.tsx'
 import { FilesTab } from './space/FilesTab.tsx'
 import { GitTab } from './space/GitTab.tsx'
@@ -47,6 +48,7 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
   } = props
   const call = useCall()
   const confirm = useConfirm()
+  const toast = useToast()
   const [filesDirty, setFilesDirty] = React.useState(false)
   const [selectedRepoId, setSelectedRepoId] = React.useState(initialRepo ?? '')
 
@@ -108,12 +110,19 @@ export function SpacePage(props: SpacePageProps): JSX.Element {
     })
   }
 
+  const handleOpenFolder = React.useCallback(() => {
+    void call('spaces.openFolder', { space: spaceId }).catch(error =>
+      toast.error(error, '打开文件夹失败'),
+    )
+  }, [call, spaceId, toast])
+
   const sidebarHeader = (
     <SpaceSidebarHeader
       status={status.data}
       tabItems={view.tabItems}
       activeTab={view.effectiveTab}
       onBack={() => guardLeaveFiles(onBack)}
+      onOpenFolder={handleOpenFolder}
       onTabChange={nextTab => {
         if (nextTab === view.effectiveTab) return
         guardLeaveFiles(() => onTabChange(nextTab, undefined, view.activeRepoOpt))

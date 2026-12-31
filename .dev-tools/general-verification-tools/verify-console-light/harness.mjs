@@ -200,6 +200,7 @@ async function supervise() {
     worktree,
     consoleData,
     consoleReadyUrl: consoleStack.ready.url,
+    openFolderRecord: consoleStack.openFolderRecord,
   })
 
   const shutdown = () => {

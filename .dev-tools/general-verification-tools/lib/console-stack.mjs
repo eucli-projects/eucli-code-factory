@@ -83,9 +83,14 @@ export async function startConsoleStack({
   writeConnectionToml(path.join(consoleData, 'connection.toml'), serverBase, key)
   const token = crypto.randomBytes(24).toString('hex')
   const consoleLog = path.join(logsDir, 'console.log')
+  const openFolderRecord = path.join(tempDir, 'opened-folders.log')
   const backend = spawnLogged(bins.consoleBackend, [], {
     cwd: tempDir,
-    env: sanitizedEnv({ FW_APP_SESSION_TOKEN: token, FW_APP_DATA_DIR: consoleData }),
+    env: sanitizedEnv({
+      FW_APP_SESSION_TOKEN: token,
+      FW_APP_DATA_DIR: consoleData,
+      EUCLI_REPODESK_OPEN_FOLDER_RECORD: openFolderRecord,
+    }),
     logPath: consoleLog,
     label: 'eucli-repodesk-backend',
   })
@@ -131,6 +136,7 @@ export async function startConsoleStack({
     token,
     ready,
     devEndpointFile,
+    openFolderRecord,
     consoleLog,
     viteLog,
     async stop() {

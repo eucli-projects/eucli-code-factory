@@ -3,6 +3,7 @@ import type {
   BrowsePreferencesDoc,
   ConnectionMode,
   ConnectionView,
+  OpenFolderResult,
   WallpaperReadResult,
   WallpaperWriteResult,
 } from './console.ts'
@@ -56,6 +57,7 @@ export type Methods = {
   'spaces.reorder': { params: { ids: string[] }; result: Registration[] }
   'spaces.setIcon': { params: { space: string; iconSvg: string }; result: Registration }
   'spaces.clearIcon': { params: SpaceArg; result: Registration }
+  'spaces.openFolder': { params: SpaceArg; result: OpenFolderResult }
   'spaces.unregister': { params: SpaceArg; result: Record<string, never> }
   'spaces.status': { params: SpaceArg; result: Status }
   'gitview.targets': { params: RepoArg; result: GitTargetList }

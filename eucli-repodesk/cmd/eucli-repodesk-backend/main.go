@@ -50,6 +50,17 @@ func run() error {
 		builtin = console.NewBuiltinManagerWithListen(bundled, filepath.Join(dir, "server"), builtinListen, log.New(os.Stderr, "eucli-repodesk-backend ", log.LstdFlags))
 	}
 	svc := console.NewServiceWithBuiltin(file, requestTimeout, builtin)
+	if recordFile := strings.TrimSpace(os.Getenv("EUCLI_REPODESK_OPEN_FOLDER_RECORD")); recordFile != "" {
+		svc.SetFolderOpener(func(dir string) error {
+			f, err := os.OpenFile(recordFile, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = f.Close() }()
+			_, err = fmt.Fprintln(f, dir)
+			return err
+		})
+	}
 	defer func() {
 		if err := svc.Close(); err != nil {
 			log.Printf("停止内置服务器失败：%v", err)
