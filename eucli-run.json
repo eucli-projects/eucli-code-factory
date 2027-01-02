@@ -1,5 +1,5 @@
 {
-  "$comment": "eucli-repodesk 统一动作清单（eucli-run.json）：对齐 eucli-repo-base@0.1.0 + eucli-test-base@0.11.0 纯 Go 底座，挂载 Go/Rust/Console 业务与实机验证插槽；重型验证默认经 ci-route 路由云端 CI 并保留 *-local 本机兜底。",
+  "$comment": "eucli-repodesk 统一动作清单（eucli-run.json）：对齐 eucli-repo-base + eucli-test-base 纯 Go 底座（版本见 eucli-templates.json），挂载 Go/Rust/Console 业务与实机验证插槽；重型验证默认经 ci-route 路由云端 CI 并保留 *-local 本机兜底。",
   "actions": {
     "package-cli": {
       "command": "go -C .dev-tools/release/eucli-rdd run ./cmd/pack-cli",

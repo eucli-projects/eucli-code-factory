@@ -2,9 +2,9 @@
 
 # `.dev-tools`：开发工具与纯 Go 测试治理底座
 
-本目录与产品源码及正式发版链路物理隔离。通用测试与治理底座对齐 `eucli-test-base@0.11.0`（纯标准库 Go 模块 `eucli-repodesk-devtools`，零第三方依赖）；仓库专属的 CLI 打包发布工具（`release/eucli-rdd/`）、多场景 Git/服务端测试数据生成器（`eucli-testdata/`）及前端/Rust/桌面实机验证原子（`general-verification-tools/`）挂载在同一隔离区内协同工作。
+本目录与产品源码及正式发版链路物理隔离。通用测试与治理底座对齐 `eucli-test-base`（版本以根目录 [`eucli-templates.json`](../eucli-templates.json) 为单一事实源；纯标准库 Go 模块 `eucli-repodesk-devtools`，零第三方依赖）；仓库专属的 CLI 打包发布工具（`release/eucli-rdd/`）、多场景 Git/服务端测试数据生成器（`eucli-testdata/`）及前端/Rust/桌面实机验证原子（`general-verification-tools/`）挂载在同一隔离区内协同工作。
 
-## 一、纯 Go 底座支撑与编排（对齐 `eucli-test-base@0.11.0`）
+## 一、纯 Go 底座支撑与编排（对齐 `eucli-test-base`）
 
 | 模块 / 命令 | 干嘛的 | 什么时候用 |
 | --- | --- | --- |

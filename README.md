@@ -32,7 +32,7 @@
 | [eucli-repodesk-desktop 桌面控制台](eucli-repodesk-desktop/README.md) | `fast-window` 桌面端结构、随包内置服务器与外部服务器切换、Git 视图与打包命令 | 开发、构建或调试桌面控制台时 |
 | [控制台启动配置 (`eucli-repodesk-desktop/launch/`)](eucli-repodesk-desktop/launch/README.md) | 同机多开控制台时的实例名、数据目录与前端开发端口隔离配置 | 本机多分支同时启动多份控制台时 |
 
-### 三、纯 Go 测试与治理底座（对齐 `eucli-test-base@0.11.0`，[总览](.dev-tools/README.md)）
+### 三、纯 Go 测试与治理底座（对齐 `eucli-test-base`，版本见 [`eucli-templates.json`](eucli-templates.json)，[总览](.dev-tools/README.md)）
 
 | 模块 / 验证原子 | 干嘛的 | 什么时候翻阅 |
 | --- | --- | --- |
@@ -86,7 +86,7 @@
 - `eucli-repodesk/`：Go 模块，产出独立 HTTP 服务端 `eucli-rdd`、命令行客户端 `eucli-rd` 与桌面端本地桥接进程 `eucli-repodesk-backend`。
 - `eucli-rdd-gitview/`：Rust 只读 Git 视图子进程（基于 `gitoxide`），随 `eucli-rdd` 同目录运行。
 - `eucli-repodesk-desktop/`：Tauri v2 + React 桌面客户端，构建与发布时把 `eucli-rdd` 与 `eucli-rdd-gitview` 一并随包内置，启动即自动托管直连，同时保留切换外部独立 `eucli-rdd` 服务的能力。
-- `.dev-tools/`：独立纯 Go 测试与治理底座（对齐 `eucli-test-base@0.11.0`）、CLI 打包与版本工具（`release/eucli-rdd/`）、业务测试数据生成器（`eucli-testdata/`）及应用级/实机验证插槽（`general-verification-tools/`）。
+- `.dev-tools/`：独立纯 Go 测试与治理底座（对齐 `eucli-test-base`，版本见 [`eucli-templates.json`](eucli-templates.json)）、CLI 打包与版本工具（`release/eucli-rdd/`）、业务测试数据生成器（`eucli-testdata/`）及应用级/实机验证插槽（`general-verification-tools/`）。
 
 ## 发布（Release）
 
