@@ -9,7 +9,8 @@
 ## 场景速查
 
 - **快速本地自检（全静态门禁 + 全量单测/属性测试）**：`go -C .dev-tools run ./cmd/run-actions --root .. verify-fast`
-- **离线全量验证（含隔离探针、可复现构建、基准与 Go E2E）**：`go -C .dev-tools run ./cmd/run-actions --root .. verify-all-local`（或由 `verify-all` 经 `ci-route` 路由至云端 CI）
+- **离线全量验证（含隔离探针、可复现构建、基准与 Go E2E）**：`go -C .dev-tools run ./cmd/run-actions --root .. verify-all-local`（或由 `verify-all` 经 `ci-route` 路由至云端 CI 并在结束后自动归档当次运行日志）
+- **同步云端日志档案（复盘慢点与故障）**：`go -C .dev-tools run ./cmd/ci-logs --root ..`（或动作 `ci-logs-sync`），增量拉取最近 100 次云端测试与发版完整日志及耗时索引（多分支空间落外层 `runtime/ci-logs/`，单仓落 `.ci-logs/`，自带局部忽略绝不入库）
 - **本机 `eucli-inst` 桌面与 CDP 实机验收**：`go -C .dev-tools run ./cmd/run-actions --root .. verify-e2e`
 
 ## 导航
@@ -31,14 +32,15 @@
 | [eucli-repodesk-desktop 桌面控制台](eucli-repodesk-desktop/README.md) | `fast-window` 桌面端结构、随包内置服务器与外部服务器切换、Git 视图与打包命令 | 开发、构建或调试桌面控制台时 |
 | [控制台启动配置 (`eucli-repodesk-desktop/launch/`)](eucli-repodesk-desktop/launch/README.md) | 同机多开控制台时的实例名、数据目录与前端开发端口隔离配置 | 本机多分支同时启动多份控制台时 |
 
-### 三、纯 Go 测试与治理底座（对齐 `eucli-test-base@0.8.0`，[总览](.dev-tools/README.md)）
+### 三、纯 Go 测试与治理底座（对齐 `eucli-test-base`，版本见 [`eucli-templates.json`](eucli-templates.json)，[总览](.dev-tools/README.md)）
 
 | 模块 / 验证原子 | 干嘛的 | 什么时候翻阅 |
 | --- | --- | --- |
-| [共享支撑底座 (`common/`)](.dev-tools/common/README.md) | 零依赖公共支撑：自隔离会话、进程树回收、哨兵目录、零污染守卫、造数引擎与 CI 路由原语 | 扩展新验证原子或排查隔离机制时 |
-| [跨平台动作执行器 (`run-actions`)](.dev-tools/cmd/run-actions/README.md) | 读取 `eucli-run.json` 顺序编排薄封装动作，防循环依赖并透传退出码 | 维护组合验证入口或排查动作串行调度时 |
-| [云端 CI 路由器 (`ci-route`)](.dev-tools/cmd/ci-route/README.md) | 将 `verify-all` / `verify-instances` 默认路由到 GitHub Actions 云端 CI 并保留 `*-local` 兜底 | 调整云端验证路由或排查未推送拦截时 |
-| [底座测试数据生成器 (`cmd/eucli-testdata`)](.dev-tools/cmd/eucli-testdata/README.md) | 纯 Go 通用测试数据即代码引擎（`list`/`generate`/`clean`）与外部目录注入守卫 | 运行底座造数自检或扩展纯 Go 造数主题时 |
+| [共享支撑底座 (`common/`)](.dev-tools/common/README.md) | 零依赖公共支撑：自隔离会话、进程树回收、哨兵目录、零污染守卫、造数引擎、CI 路由与日志滚动归档原语 | 扩展新验证原子或排查隔离机制时 |
+| [跨平台动作执行器 (`run-actions`)](.dev-tools/cmd/run-actions/README.md) | 读取 `eucli-run.json` 顺序或有界并行编排薄封装动作，防循环依赖并透传退出码 | 维护组合验证入口或排查动作调度时 |
+| [云端 CI 路由器 (`ci-route`)](.dev-tools/cmd/ci-route/README.md) | 将 `verify-all` / `verify-instances` 默认路由到 GitHub Actions 云端 CI（跑完自动归档日志）并保留 `*-local` 兜底 | 调整云端验证路由或排查未推送拦截时 |
+| [云端日志滚动档案 (`ci-logs`)](.dev-tools/cmd/ci-logs/README.md) | 增量拉取最近 100 次云端测试与发版完整日志、作业耗时与汇总索引，自适应单仓/多分支空间落点并自带局部忽略 | 定期复盘云端耗时瓶颈、偶发抖动与历史失败根因时 |
+| [底座测试数据生成器 (`cmd/eucli-testdata`)](.dev-tools/cmd/eucli-testdata/README.md) | **推荐日常开发与排障使用**：纯 Go 通用测试数据即代码引擎（`list`/`generate`/`clean`）与外部目录注入守卫 | 运行底座造数自检或扩展纯 Go 造数主题时 |
 | [静态文档体检 (`verify-doc-check`)](.dev-tools/cmd/verify-doc-check/README.md) | 封装 `edm` 执行严格一跳文档门禁及两跳/死链隔离负向反证 | 排查文档死链、命名、一跳深度或依赖锚点时 |
 | [静态密钥扫描 (`verify-secret-scan`)](.dev-tools/cmd/verify-secret-scan/README.md) | 封装 `gitleaks` 执行 `dir`/`staged`/`git` 三态脱敏扫描与陷阱反证 | 排查或调整密钥扫描规则时 |
 | [Go 静态代码检查 (`verify-static-lint`)](.dev-tools/cmd/verify-static-lint/README.md) | 统一对 `.dev-tools`、`eucli-repodesk` 与 `.dev-tools/release/eucli-rdd` 执行 `gofmt`/`go build`/`go vet`/`golangci-lint` | 排查 Go 编译、类型与 Lint 规则门禁时 |
@@ -48,7 +50,7 @@
 | [云端构建缓存门禁 (`verify-build-cache`)](.dev-tools/cmd/verify-build-cache/README.md) | 已定型摘牌：核查 CI/发版 Go 预装范围、Cargo 共享与分档缓存、`build-override` 优化及脚本防脱靶（`CACHE-01~04`） | 调整 CI/发版工作流或构建脚本缓存策略时 |
 | [测试体系元自检 (`verify-test-system`)](.dev-tools/cmd/verify-test-system/README.md) | 校验导入隔离、单文件行数上限（`SIZE-01`）、配置基线、`CI-01/02`、模板印记与文档洁净度 | 排查测试与治理体系元规范红灯时 |
 | [隔离与进程树自检 (`verify-isolation`)](.dev-tools/cmd/verify-isolation/README.md) | 以独立探针二进制验收并发隔离、锁/端口冲突拒绝、孙进程清零与零污染 | 校验多实例隔离与进程回收契约时 |
-| [底座测试数据验收 (`cmd/verify-testdata`)](.dev-tools/cmd/verify-testdata/README.md) | 校验纯 Go 造数引擎的逐字节确定性指纹、防重追加与目标目录守卫 | 校验底座造数契约时 |
+| [底座测试数据基线与验收 (`cmd/verify-testdata`)](.dev-tools/cmd/verify-testdata/README.md) | 通用基线 + 模板提示：校验纯 Go 造数目录（`--static` 接入 `verify-static-readonly`）与全生命周期确定性指纹、防重追加及目标目录守卫 | 校验底座造数契约并提醒接入业务造数主题时 |
 | [可复现构建验收 (`verify-repro-build`)](.dev-tools/cmd/verify-repro-build/README.md) | 双独立目录与独立缓存核验 `eucli-rd` CLI 逐字节 SHA-256 可复现构建 | 校验构建可复现性与零污染时 |
 | [性能基准验收 (`verify-benchmark`)](.dev-tools/cmd/verify-benchmark/README.md) | 预热多轮中位数/P95 性能门禁与基线退化拦截原子 | 运行或配置性能基准回归门禁时 |
 
@@ -84,7 +86,7 @@
 - `eucli-repodesk/`：Go 模块，产出独立 HTTP 服务端 `eucli-rdd`、命令行客户端 `eucli-rd` 与桌面端本地桥接进程 `eucli-repodesk-backend`。
 - `eucli-rdd-gitview/`：Rust 只读 Git 视图子进程（基于 `gitoxide`），随 `eucli-rdd` 同目录运行。
 - `eucli-repodesk-desktop/`：Tauri v2 + React 桌面客户端，构建与发布时把 `eucli-rdd` 与 `eucli-rdd-gitview` 一并随包内置，启动即自动托管直连，同时保留切换外部独立 `eucli-rdd` 服务的能力。
-- `.dev-tools/`：独立纯 Go 测试与治理底座（对齐 `eucli-test-base@0.8.0`）、CLI 打包与版本工具（`release/eucli-rdd/`）、业务测试数据生成器（`eucli-testdata/`）及应用级/实机验证插槽（`general-verification-tools/`）。
+- `.dev-tools/`：独立纯 Go 测试与治理底座（对齐 `eucli-test-base`，版本见 [`eucli-templates.json`](eucli-templates.json)）、CLI 打包与版本工具（`release/eucli-rdd/`）、业务测试数据生成器（`eucli-testdata/`）及应用级/实机验证插槽（`general-verification-tools/`）。
 
 ## 发布（Release）
 
@@ -107,7 +109,7 @@
 > 注：独立 FastWindow 服务应用发布通道（原根 `fw-app.json` 与 `release-app.yml`）已退役；`eucli-rdd` 在代码层面保持独立可部署的 HTTP 服务端形态，分发上随 `eucli-repodesk-desktop` 桌面包一起交付。
 
 <!-- edm-dep: release.json @ 42097765b067 -->
-<!-- edm-dep: eucli-run.json @ bc7d1870a13e -->
+<!-- edm-dep: eucli-run.json @ f2d7e442abae -->
 <!-- edm-dep: eucli-repodesk/go.mod @ 88ba655512fd -->
 <!-- edm-dep: eucli-rdd-gitview/Cargo.toml @ 88ba655512fd -->
 <!-- edm-dep: eucli-repodesk-desktop/package.json @ 42097765b067 -->
